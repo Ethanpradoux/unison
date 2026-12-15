@@ -98,3 +98,20 @@ fn keeps_titles_that_start_with_or_contain_avec() {
     assert_eq!(base_title("Feat of Strength"), "Feat of Strength");
     assert!(unison_net::matcher::score(&t("Avec le temps", "Léo Ferré", 160), &t("Avec le temps", "Léo Ferré", 161)).is_some());
 }
+
+/// Réponse réduite de `api.php` (le site officiel) : artistes dans `artistMap`, jeton dans `perma_url`.
+const OFFICIAL: &str = r#"{"total":1,"start":1,"results":[
+ {"id":"aRZbUYD7","title":"Tum Hi Ho","subtitle":"Mithoon, Arijit Singh - Aashiqui 2","explicit_content":"1",
+  "perma_url":"https://www.jiosaavn.com/song/tum-hi-ho/EToxUyFpcwQ","image":"https://c.saavncdn.com/430/Aashiqui-2-Hindi-2013-150x150.jpg",
+  "more_info":{"album":"Aashiqui 2","duration":"262","artistMap":{"primary_artists":[{"name":"Mithoon"},{"name":"Arijit Singh"}]},
+  "encrypted_media_url":"ID2ieOjCrwfgWvL5sXl4B1ImC5QfbsDyRofh8YQPTqjR2tIxTY"}}
+]}"#;
+
+#[test]
+fn parses_the_official_api_format() {
+    let rows = parse_search(OFFICIAL).unwrap();
+    assert_eq!(rows.len(), 1);
+    let t = &rows[0].track;
+    assert_eq!((t.id.as_str(), t.artist.as_str(), t.album.as_str()), ("src:saavn::EToxUyFpcwQ", "Mithoon, Arijit Singh", "Aashiqui 2"));
+    assert_eq!((t.duration_ms, t.explicit), (262_000, true));
+}

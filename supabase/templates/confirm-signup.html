@@ -1,29 +1,5 @@
-<!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>Unison</title></head>
-<body style="margin:0;padding:0;background:#0f0820;">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#0f0820;">Confirme ton adresse pour finir de créer ton compte Unison.</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#0f0820" style="background:#0f0820;">
-<tr><td align="center" style="padding:32px 16px;">
-<table role="presentation" width="520" cellpadding="0" cellspacing="0" border="0" bgcolor="#1a1033" style="width:100%;max-width:520px;background:#1a1033;border-radius:20px;border:1px solid #2e2150;">
-<tr><td style="padding:36px 36px 8px 36px;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
-<div style="font-size:26px;line-height:1;font-weight:800;letter-spacing:-0.5px;color:#f7f2ff;">Unison<span style="color:#a78bfa;">.</span></div>
-</td></tr>
-<tr><td style="padding:28px 36px 8px 36px;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#f7f2ff;">
-<h1 style="margin:0 0 12px 0;font-size:21px;line-height:1.3;font-weight:700;color:#f7f2ff;">Confirme ton adresse</h1>
-<p style="margin:0 0 24px 0;font-size:15px;line-height:1.65;color:#d9d0ee;">Bienvenue sur Unison ! Un dernier pas pour créer ton compte : confirme ton adresse e-mail. Ouvre le bouton sur le téléphone où tu as créé le compte, tu y seras connecté directement.</p>
-<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#7c3aed" style="border-radius:999px;background:#7c3aed;"><a href="{{ .SiteURL }}/auth/confirm/?token_hash={{ .TokenHash }}&amp;type=signup" style="display:inline-block;padding:14px 28px;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:999px;">Confirmer mon adresse</a></td></tr></table>
-<p style="margin:24px 0 24px 0;font-size:13px;line-height:1.6;color:#a79bc4;">Le lien est valable une heure. Tu n'as rien demandé ? Ignore simplement ce message.</p>
-</td></tr>
-<tr><td style="padding:0 36px;"><div style="height:1px;background:#2e2150;line-height:1px;font-size:1px;">&nbsp;</div></td></tr>
-<tr><td style="padding:28px 36px 8px 36px;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#f7f2ff;">
-<h2 style="margin:0 0 10px 0;font-size:17px;line-height:1.3;font-weight:700;color:#f7f2ff;">English</h2>
-<p style="margin:0 0 8px 0;font-size:14px;line-height:1.65;color:#d9d0ee;">Welcome to Unison! Confirm your email to finish creating your account. Use the button above on the phone where you created it, and you will be signed in right away.</p>
-<p style="margin:0 0 24px 0;font-size:13px;line-height:1.6;color:#a79bc4;">The link is valid for one hour. Didn't ask for this? Just ignore this email.</p>
-</td></tr>
-<tr><td style="padding:8px 36px 32px 36px;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.6;color:#a79bc4;">
-Si le bouton ne marche pas, copie cette adresse dans ton navigateur / If the button does not work, copy this address into your browser:<br>
-<a href="{{ .SiteURL }}/auth/confirm/?token_hash={{ .TokenHash }}&amp;type=signup" style="color:#c4b5fd;word-break:break-all;">{{ .SiteURL }}/auth/confirm/?token_hash={{ .TokenHash }}&amp;type=signup</a>
-</td></tr>
-</table>
-<table role="presentation" width="520" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:520px;"><tr><td align="center" style="padding:20px 16px 0 16px;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:11px;color:#7d71a0;">Unison &middot; unison.lthb.fr</td></tr></table>
-</td></tr></table></body></html>
+<p>Salut,</p>
+<p>Confirme ton adresse pour finir de créer ton compte Unison. Ouvre ce lien sur le téléphone où tu as créé le compte, tu y seras connecté directement :</p>
+<p><a href="{{ .SiteURL }}/auth/confirm/?token_hash={{ .TokenHash }}&amp;type=signup">{{ .SiteURL }}/auth/confirm/?token_hash={{ .TokenHash }}&amp;type=signup</a></p>
+<p>Confirm your email to finish creating your Unison account. Open the link above on the phone where you created it to be signed in right away.</p>
+<p>Tu n'as rien demandé ? Ignore ce message. / Didn't ask for this? Ignore this email.</p>

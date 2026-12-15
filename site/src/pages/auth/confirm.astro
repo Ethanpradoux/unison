@@ -58,7 +58,7 @@ const release = await latestRelease();
 </Base>
 
 <script>
-  import { readCallback, sessionUser, appIntent } from '../../scripts/auth';
+  import { resolveCallback, sessionUser, appIntent } from '../../scripts/auth';
 
   type Strings = Record<string, string>;
   const root = document.querySelector<HTMLElement>('[data-auth]')!;
@@ -72,7 +72,7 @@ const release = await latestRelease();
     root.querySelectorAll<HTMLElement>('[data-state]').forEach((el) => (el.hidden = el.dataset.state !== state));
 
   // Read the fragment once, then drop it from the address bar and history.
-  const result = readCallback(location);
+  const result = await resolveCallback(location);
   if (result.kind !== 'empty') history.replaceState(null, '', location.pathname);
 
   async function render() {

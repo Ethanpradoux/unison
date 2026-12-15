@@ -79,7 +79,7 @@ const fr = t('fr');
 </Base>
 
 <script>
-  import { readCallback, sessionUser, setPassword } from '../../scripts/auth';
+  import { resolveCallback, sessionUser, setPassword } from '../../scripts/auth';
 
   const root = document.querySelector<HTMLElement>('[data-reset]')!;
   const all = JSON.parse(root.dataset.strings!) as Record<'fr' | 'en', Record<string, string>>;
@@ -91,7 +91,7 @@ const fr = t('fr');
     root.querySelectorAll<HTMLElement>('[data-state]').forEach((el) => (el.hidden = el.dataset.state !== state));
 
   // The recovery session only lives in this page's memory; it leaves the address bar right away.
-  const result = readCallback(location);
+  const result = await resolveCallback(location);
   if (result.kind !== 'empty') history.replaceState(null, '', location.pathname);
 
   async function render() {

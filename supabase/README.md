@@ -28,7 +28,7 @@ There is deliberately no `config.toml`: `supabase config push` would reset every
 | Email confirmation | on |
 | SMTP | `mail.lthb.fr:465`, user and sender `unison@lthb.fr`, name "Unison" (password only in the dashboard) |
 | Email rate limit | 60 / hour |
-| Templates | "Confirm signup" and "Reset password" in French and English, links use `{{ .ConfirmationURL }}` |
+| Templates | "Confirm signup" and "Reset password", French then English, source in `supabase/templates/` (paste into the dashboard or send through the Management API). Subjects: `Confirme ton compte Unison - Confirm your Unison account` and `Nouveau mot de passe Unison - New Unison password`. Links stay on our own domain: `{{ .SiteURL }}/auth/confirm/?token_hash={{ .TokenHash }}&type=signup` and `{{ .SiteURL }}/auth/reset/?token_hash={{ .TokenHash }}&type=recovery`; the page exchanges the token with `POST /auth/v1/verify`. Deploy the site **before** switching the templates. |
 
 Confirmation links land on `https://unison.lthb.fr/auth/confirm/` (the `site/` directory of this repository), which hands
 the session to the Android app. The privacy policy the app links to is `https://unison.lthb.fr/confidentialite/`.

@@ -1,5 +1,9 @@
-// Supabase email-confirmation landing. The default (non-customisable on our plan) email link goes through
-// <project>/auth/v1/verify, which redirects here with the session or an error in the URL fragment.
+// Supabase email landing. Two kinds of link end up here:
+// - ?token_hash=…&type=… (current emails): the link stays on our own domain and we exchange the token for a session
+//   ourselves, with POST <project>/auth/v1/verify. Mail filters are less suspicious of it than of a long supabase.co
+//   address, and link scanners that only fetch the page cannot use up the one-time token.
+// - #access_token=… (older emails): the link went through <project>/auth/v1/verify, which redirected here with the
+//   session or an error in the URL fragment.
 
 export const SUPABASE_URL = 'https://oyoweptpwkgniigkcdbh.supabase.co';
 // Publishable key: meant to be public, the database rules protect the data.
@@ -46,6 +50,56 @@ export function readCallback(loc: { hash: string; search: string }): CallbackRes
       type: hash.get('type') ?? 'signup',
     },
   };
+}
+
+const OTP_TYPES = ['signup', 'recovery', 'email', 'invite', 'magiclink', 'email_change'];
+
+/** Exchanges the one-time token of an email link for a session. */
+export async function verifyTokenHash(tokenHash: string, type: string): Promise<CallbackResult> {
+  if (!OTP_TYPES.includes(type) || !/^[0-9a-f]{16,128}$/i.test(tokenHash)) {
+    return { kind: 'error', code: 'invalid_link', description: '' };
+  }
+  try {
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/verify`, {
+      method: 'POST',
+      headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type, token_hash: tokenHash }),
+      signal: AbortSignal.timeout(10000),
+    });
+    const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!res.ok) {
+      // Supabase answers 403 otp_expired for a link that was already used or is too old.
+      const code = String(body.error_code ?? (res.status === 403 || res.status === 422 ? 'otp_expired' : 'verify_failed'));
+      return { kind: 'error', code, description: String(body.msg ?? body.error_description ?? '') };
+    }
+    const access = body.access_token;
+    const refresh = body.refresh_token;
+    if (typeof access !== 'string' || typeof refresh !== 'string') {
+      return { kind: 'error', code: 'verify_failed', description: '' };
+    }
+    return {
+      kind: 'session',
+      session: {
+        access_token: access,
+        refresh_token: refresh,
+        expires_in: String(body.expires_in ?? '3600'),
+        expires_at: String(body.expires_at ?? ''),
+        token_type: String(body.token_type ?? 'bearer'),
+        type: type === 'recovery' ? 'recovery' : 'signup',
+      },
+    };
+  } catch {
+    return { kind: 'error', code: 'network', description: '' };
+  }
+}
+
+/** What the page was opened with: a token to exchange, or what Supabase put in the fragment. */
+export async function resolveCallback(loc: { hash: string; search: string }): Promise<CallbackResult> {
+  const query = new URLSearchParams(loc.search);
+  const tokenHash = query.get('token_hash');
+  const type = query.get('type');
+  if (tokenHash && type && !query.get('error')) return verifyTokenHash(tokenHash, type);
+  return readCallback(loc);
 }
 
 /**

@@ -89,10 +89,26 @@ class Account(
                 else "La confirmation a échoué (${params["error_description"] ?: code})"
             )
         }
-        val access = params["access_token"] ?: return@withLock AccountResult.Failed("Lien de confirmation incomplet")
-        val refresh = params["refresh_token"] ?: return@withLock AccountResult.Failed("Lien de confirmation incomplet")
         val pending = runCatching { pendingFile.readText().trim() }.getOrNull()
         try {
+            var access = params["access_token"]
+            var refresh = params["refresh_token"]
+            var seconds = params["expires_in"]?.toLongOrNull() ?: 3600
+            // The email link now stays on our own domain (?token_hash=…&type=…): the one-time token is exchanged here.
+            val tokenHash = params["token_hash"]
+            if (access == null && tokenHash != null) {
+                val type = params["type"]?.takeIf { it in OTP_TYPES }
+                    ?: return@withLock AccountResult.Failed("Lien de confirmation incomplet")
+                val (code, body) = post("verify", buildJsonObject { put("type", type); put("token_hash", tokenHash) })
+                if (body.string("error_code") == "otp_expired" || code == 403) {
+                    return@withLock AccountResult.Failed("Ce lien a expiré ou a déjà servi. Connecte-toi avec ton e-mail et ton mot de passe.")
+                }
+                if (code !in 200..299) return@withLock AccountResult.Failed(explain(code, body))
+                access = body.string("access_token")
+                refresh = body.string("refresh_token")
+                seconds = runCatching { body["expires_in"]?.jsonPrimitive?.longOrNull }.getOrNull() ?: 3600
+            }
+            if (access == null || refresh == null) return@withLock AccountResult.Failed("Lien de confirmation incomplet")
             val (code, user) = get("user", access)
             if (code == 401 || code == 403) return@withLock AccountResult.Failed("Ce lien a expiré. Connecte-toi avec ton e-mail et ton mot de passe.")
             if (code !in 200..299) return@withLock AccountResult.Failed(explain(code, user))
@@ -101,7 +117,6 @@ class Account(
             if (pending == null || !email.equals(pending, ignoreCase = true)) {
                 return@withLock AccountResult.Failed("Ce lien ne correspond pas au compte créé sur ce téléphone. Connecte-toi avec ton e-mail et ton mot de passe.")
             }
-            val seconds = params["expires_in"]?.toLongOrNull() ?: 3600
             save(AccountSession(id, email, access, refresh, now() + seconds * 1000))
             runCatching { pendingFile.delete() }
             AccountResult.SignedIn
@@ -239,6 +254,9 @@ class Account(
 }
 
 /** Links that finish an email confirmation, and the parameters Supabase put in them. */
+/** Types of one-time token an email link may carry. */
+private val OTP_TYPES = setOf("signup", "recovery", "email", "invite", "magiclink", "email_change")
+
 object EmailLink {
     private const val WEB = "https://unison.lthb.fr/auth/confirm"
     private const val APP = "unison://auth/callback"

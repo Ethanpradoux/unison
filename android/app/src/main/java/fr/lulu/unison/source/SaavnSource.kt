@@ -17,8 +17,8 @@ import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * JioSaavn comme source : la recherche passe par le petit serveur Rhythmax (celui de saavn.odskyler.com,
- * API publique à https://rthmx.vercel.app/api). Chaque titre renvoyé porte une adresse de flux chiffrée
+ * JioSaavn comme source : la recherche passe par l'API du site officiel (https://www.jiosaavn.com/api.php, la même
+ * que son lecteur web). Chaque titre renvoyé porte une adresse de flux chiffrée
  * (« encrypted_media_url »), déchiffrée ici en DES-ECB/PKCS5 avec la clé publique utilisée par le lecteur
  * officiel : on obtient alors l'adresse directe du fichier AAC chez saavncdn.com. Le débit (96, 160 ou
  * 320 kbps) se choisit en changeant le suffixe du nom de fichier ; par défaut, la meilleure qualité, et
@@ -63,7 +63,7 @@ class SaavnSource(
         val q = query.trim().take(MAX_QUERY)
         if (q.isEmpty()) return emptyList()
         searches[q]?.takeIf { it.until > now() }?.let { return it.value }
-        val url = base.newBuilder().addPathSegment("songs").addQueryParameter("q", q).build()
+        val url = api("search.getResults").addQueryParameter("n", "20").addQueryParameter("p", "1").addQueryParameter("q", q).build()
         val rows = try {
             parseSearch(client.get(url, AddonClient.MAX_SEARCH_BYTES))
         } catch (e: AddonException.NotFound) {
@@ -112,13 +112,19 @@ class SaavnSource(
         streams.keys.removeIf { it.startsWith("$trackId|") }
     }
 
-    // --- API Rhythmax ---
+    // --- API du site JioSaavn ---
+
+    /** Un appel de l'API : le même point d'entrée pour tout, l'opération se donne par « __call ». */
+    private fun api(call: String): HttpUrl.Builder = base.newBuilder()
+        .addQueryParameter("__call", call).addQueryParameter("_format", "json").addQueryParameter("_marker", "0")
+        .addQueryParameter("api_version", "4").addQueryParameter("ctx", "web6dot0")
 
     private suspend fun fetchByToken(token: String): Row? {
-        val url = base.newBuilder().addPathSegment("song").addQueryParameter("token", token).build()
+        val url = api("webapi.get").addQueryParameter("type", "song").addQueryParameter("token", token).build()
         val text = client.get(url, AddonClient.MAX_SEARCH_BYTES)
         val o = runCatching { Store.parseToJsonElement(text) }.getOrNull() as? JsonObject ?: return null
-        return rowOf(o)?.also { knownRows[it.token] = it }
+        val song = (o["songs"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return null
+        return rowOf(song)?.also { knownRows[it.token] = it }
     }
 
     private fun parseSearch(text: String): List<Row> {
@@ -136,8 +142,8 @@ class SaavnSource(
         val durationS = more.str("duration")?.toLongOrNull()?.coerceAtLeast(0) ?: 0
         val album = more.str("album")?.cleanText().orEmpty()
         val cover = o.str("image")?.replace("150x150", "500x500")?.take(2_048).orEmpty()
-        val explicit = (o["isExplicit"] as? JsonPrimitive)?.booleanOrNull == true
-        val artist = artistsFrom(more["artists"]) ?: o.str("subtitle")?.substringBefore(" - ")?.cleanText().orEmpty()
+        val explicit = (o["isExplicit"] as? JsonPrimitive)?.booleanOrNull == true || o.str("explicit_content") == "1"
+        val artist = artistsFrom(more["artistMap"], "primary_artists") ?: artistsFrom(more["artists"], "primary") ?: o.str("subtitle")?.substringBefore(" - ")?.cleanText().orEmpty()
         val track = Track(
             id = SourceTrackId.make(SourceIds.SAAVN, token),
             title = title,
@@ -150,9 +156,9 @@ class SaavnSource(
         return Row(token, track, enc)
     }
 
-    private fun artistsFrom(e: JsonElement?): String? {
+    private fun artistsFrom(e: JsonElement?, key: String): String? {
         val obj = e as? JsonObject ?: return null
-        val primary = obj["primary"] as? JsonArray ?: return null
+        val primary = obj[key] as? JsonArray ?: return null
         val names = primary.take(4).mapNotNull { (it as? JsonObject)?.str("name")?.cleanText()?.takeIf { it.isNotBlank() } }
         return names.joinToString(", ").takeIf { it.isNotBlank() }
     }
@@ -185,7 +191,7 @@ class SaavnSource(
         (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
 
     companion object {
-        const val API_BASE = "https://rthmx.vercel.app/api"
+        const val API_BASE = "https://www.jiosaavn.com/api.php"
         private const val MAX_QUERY = 200
         private const val MAX_TRACKS = 50
         private const val MAX_SEARCHES = 64

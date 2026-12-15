@@ -1,5 +1,5 @@
-//! JioSaavn, source intégrée. La recherche passe par l'API publique Rhythmax ; chaque titre porte une adresse de
-//! flux chiffrée (DES-ECB, clé publique du lecteur officiel) qui donne le fichier AAC chez saavncdn.com.
+//! JioSaavn, source intégrée. La recherche passe par l'API du site officiel (`api.php`, la même que son lecteur web) ;
+//! chaque titre porte une adresse de flux chiffrée (DES-ECB, clé publique du lecteur officiel) qui donne le fichier AAC chez saavncdn.com.
 //! Même comportement et mêmes identifiants de titres (`src:saavn::jeton`) que l'app Android.
 use crate::addon::{self, StreamInfo};
 use crate::matcher;
@@ -14,7 +14,9 @@ use unison_core::model::Track;
 /// Identifiant de la source, réservé : une source importée ne peut pas le prendre.
 pub const ID: &str = "saavn";
 pub const NAME: &str = "JioSaavn";
-const API_BASE: &str = "https://rthmx.vercel.app/api";
+const API: &str = "https://www.jiosaavn.com/api.php";
+/// Paramètres communs à tous les appels de l'API du site.
+const API_PARAMS: &str = "_format=json&_marker=0&api_version=4&ctx=web6dot0";
 const KEY: &[u8; 8] = b"38346591";
 const MAX_QUERY: usize = 200;
 const MAX_KNOWN: usize = 500;
@@ -52,7 +54,8 @@ fn row_of(o: &Value) -> Option<Row> {
     let encrypted_url = text(more, "encrypted_media_url").filter(|e| !e.trim().is_empty())?;
     let seconds: i64 = text(more, "duration").and_then(|d| d.parse().ok()).unwrap_or(0);
     let artists = more
-        .pointer("/artists/primary")
+        .pointer("/artistMap/primary_artists")
+        .or_else(|| more.pointer("/artists/primary"))
         .and_then(Value::as_array)
         .map(|a| a.iter().take(4).filter_map(|x| text(x, "name")).map(|n| clean(&n)).filter(|n| !n.is_empty()).collect::<Vec<_>>().join(", "))
         .filter(|s| !s.is_empty())
@@ -68,7 +71,7 @@ fn row_of(o: &Value) -> Option<Row> {
         album: clean(&text(more, "album").unwrap_or_default()),
         cover,
         duration_ms: seconds.clamp(0, 24 * 3_600) * 1000,
-        explicit: o.get("isExplicit").and_then(Value::as_bool).unwrap_or(false),
+        explicit: o.get("isExplicit").and_then(Value::as_bool).unwrap_or(false) || text(o, "explicit_content").as_deref() == Some("1"),
     };
     Some(Row { token, track, encrypted_url })
 }
@@ -155,7 +158,7 @@ impl Saavn {
         if q.is_empty() {
             return Ok(vec![]);
         }
-        let rows = parse_search(&self.get(format!("{API_BASE}/songs?q={}", urlencoding::encode(&q))).await?)?;
+        let rows = parse_search(&self.get(format!("{API}?__call=search.getResults&{API_PARAMS}&n=20&p=1&q={}", urlencoding::encode(&q))).await?)?;
         Ok(rows
             .into_iter()
             .map(|r| {
@@ -183,8 +186,8 @@ impl Saavn {
         let encrypted = match known {
             Some(e) => e,
             None => {
-                let text = self.get(format!("{API_BASE}/song?token={token}")).await?;
-                let row = serde_json::from_str::<Value>(&text).ok().as_ref().and_then(row_of).ok_or("Titre absent de JioSaavn")?;
+                let text = self.get(format!("{API}?__call=webapi.get&{API_PARAMS}&type=song&token={token}")).await?;
+                let row = serde_json::from_str::<Value>(&text).ok().as_ref().and_then(|v| v.pointer("/songs/0")).and_then(row_of).ok_or("Titre absent de JioSaavn")?;
                 self.remember(token, &row.encrypted_url);
                 row.encrypted_url
             }

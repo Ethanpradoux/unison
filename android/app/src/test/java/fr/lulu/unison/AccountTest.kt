@@ -104,6 +104,26 @@ class AccountTest {
         assertTrue(account.completeEmailLink(confirmLink) is AccountResult.Failed)
     }
 
+    @Test fun aTokenHashLinkOnOurDomainIsExchangedForASession() = runBlocking {
+        reply = 200 to """{"id":"u1","email":"a@b.fr"}"""
+        val account = account()
+        assertEquals(AccountResult.ConfirmEmail, account.signUp("a@b.fr", "secret123"))
+        reply = 200 to """{"access_token":"A1","refresh_token":"r","expires_in":3600,"id":"u1","email":"a@b.fr","user":{"id":"u1","email":"a@b.fr"}}"""
+        val link = "https://unison.lthb.fr/auth/confirm/?token_hash=" + "ab".repeat(32) + "&type=signup"
+        assertEquals(AccountResult.SignedIn, account.completeEmailLink(link))
+        assertTrue(requests.toString(), requests.any { it == "POST /auth/v1/verify" })
+        assertEquals("A1", account.accessToken())
+    }
+
+    @Test fun aTokenHashLinkThatIsUsedUpOrWrongIsExplained() = runBlocking {
+        val account = account()
+        reply = 403 to """{"code":403,"error_code":"otp_expired","msg":"Email link is invalid or has expired"}"""
+        val expired = account.completeEmailLink("https://unison.lthb.fr/auth/confirm/?token_hash=" + "ab".repeat(32) + "&type=signup")
+        assertTrue(expired is AccountResult.Failed && "expiré" in expired.message)
+        val badType = account.completeEmailLink("https://unison.lthb.fr/auth/confirm/?token_hash=abc&type=evil")
+        assertTrue(badType is AccountResult.Failed && "incomplet" in badType.message)
+    }
+
     @Test fun aLinkForAnAccountNotCreatedHereIsRefused() = runBlocking {
         reply = 200 to """{"id":"evil","email":"attacker@x.fr"}"""
         val account = account()

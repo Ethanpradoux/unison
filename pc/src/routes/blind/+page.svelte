@@ -48,7 +48,7 @@
       const [favorites, lists] = await Promise.all([api.favorites(), api.playlists()]);
       const playlists = await Promise.all(lists.map(async (p) => ({ name: p.name, favorite: false, tracks: (await api.playlistTracks(p.pid)).map((r) => r.track) })));
       sources = [{ name: "Favoris", favorite: true, tracks: favorites }, ...playlists];
-      picked = Math.max(0, sources.findIndex((s) => blind.pool(s.tracks, 10000).length >= blind.MIN_TRACKS));
+      picked = Math.max(0, sources.findIndex((s) => blind.pool(s.tracks).length >= blind.MIN_TRACKS));
     } catch (e) {
       player.toast(String(e));
       sources = [];
@@ -149,10 +149,10 @@
     <h3>Sur quoi ?</h3>
     <div class="sources">
       {#each sources as s, i}
-        <button class="source" class:on={picked === i} onclick={() => (picked = i)} disabled={blind.pool(s.tracks, 10000).length < blind.MIN_TRACKS}>
+        <button class="source" class:on={picked === i} onclick={() => (picked = i)} disabled={blind.pool(s.tracks).length < blind.MIN_TRACKS}>
           {#if s.favorite}<Heart size={19} />{:else}<ListMusic size={19} />{/if}
           <span class="ellipsis">{s.name}</span>
-          <small>{plural(blind.pool(s.tracks, 10000).length, "titre", "titres")}</small>
+          <small>{plural(blind.pool(s.tracks).length, "titre", "titres")}</small>
         </button>
       {/each}
     </div>

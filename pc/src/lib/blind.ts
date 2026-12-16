@@ -21,7 +21,7 @@ const key = (t: Track) => `${t.title.trim().toLowerCase()}\u0000${t.artist.trim(
 export const label = (t: Track) => (t.artist.trim() ? `${t.title} — ${t.artist}` : t.title);
 
 /** Titres jouables, sans doublon. */
-export function pool(tracks: Track[], clipMs = 0): Track[] {
+export function pool(tracks: Track[], clipMs = 10_000): Track[] {
   const seen = new Set<string>();
   return tracks.filter((t) => {
     if (!t.title.trim() || (t.durationMs > 0 && t.durationMs < clipMs + REVEAL_MS)) return false;

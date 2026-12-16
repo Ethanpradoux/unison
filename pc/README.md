@@ -29,6 +29,11 @@ Version PC (Linux et Windows) de [Unison](https://github.com/LuckyTheCookie/unis
 
 Garde `yt-dlp` à jour s'il cesse de fonctionner (`yt-dlp -U`, ou `winget upgrade yt-dlp`).
 
+## Installation sous Linux
+Le paquet `.deb` / `.rpm` s'appelle `unison-music`, car `unison` est déjà un autre logiciel (synchronisation de fichiers) dans les dépôts Debian et Ubuntu. Jusqu'à la 2.18.3 il s'appelait `unison`, et une mise à jour du système pouvait le remplacer par cet autre logiciel : si Unison a disparu de tes applications, installe le nouveau paquet, tes données sont conservées. Pour passer de l'un à l'autre, retire d'abord l'ancien :
+- `.deb` : `sudo apt remove unison`, puis `sudo apt install ./Unison-Music_X.Y.Z_amd64.deb`. Sans la première commande, l'installation marche aussi, mais apt peut garder l'outil de synchronisation `unison` à la place de l'ancien paquet.
+- `.rpm` : `sudo dnf remove unison`, puis `sudo dnf install ./Unison-Music-X.Y.Z-1.x86_64.rpm`.
+
 ## Installation sous Windows
 Télécharge `Unison_X.Y.Z_x64-setup.exe` depuis la [dernière release](https://github.com/LuckyTheCookie/unison/releases/latest) et lance-le (pas besoin d'être administrateur). Windows SmartScreen peut prévenir que l'éditeur est inconnu, l'installateur n'étant pas signé : « Informations complémentaires » puis « Exécuter quand même ». Au premier lancement d'**Ensemble**, autorise Unison dans le pare-feu pour que les autres puissent te rejoindre.
 

@@ -90,6 +90,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build the packages
         run: pnpm tauri build
+      # "unison" is another program (a file synchronizer) in the Debian and Ubuntu repositories, with a higher version:
+      # under that name, a system update replaces the app with it.
+      - name: Check the package names
+        run: |
+          deb=$(dpkg-deb -f src-tauri/target/release/bundle/deb/*.deb Package)
+          rpm=$(rpm -qp --qf '%{NAME}' src-tauri/target/release/bundle/rpm/*.rpm)
+          echo "deb: $deb, rpm: $rpm"
+          [ "$deb" = unison-music ] && [ "$rpm" = unison-music ] || { echo "::error::The Linux packages must be named unison-music"; exit 1; }
       - name: Collect
         run: |
           mkdir -p ../out

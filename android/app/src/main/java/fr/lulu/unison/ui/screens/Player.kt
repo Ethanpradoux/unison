@@ -184,7 +184,14 @@ fun PlayerScreen(vm: AppViewModel, page: PlayerPage, onPage: (PlayerPage) -> Uni
                     )
                     // Minuteur armé : le temps restant, sous le titre de la page.
                     if (sleepLabel != null) Text("Arrêt dans $sleepLabel", style = Type.Caption, color = Ink.Accent, maxLines = 1)
+                    // Lecture déportée : le nom de l'appareil, sous le titre de la page.
+                    if (remoteName != null) Text("Sur $remoteName", style = Type.Caption, color = Ink.Accent, maxLines = 1)
                 }
+                // Le choix de l'appareil est en haut pour ne pas pousser « File » hors de la barre du bas.
+                IconBtn(
+                    if (remoteTarget != null) R.drawable.ic_headphone_fill else R.drawable.ic_headphone_line, "Appareils",
+                    { devicesOpen = true }, tint = if (remoteTarget != null) Ink.Accent else Ink.Primary,
+                )
                 // Le minuteur ne sert qu'en écoute seul : à plusieurs, une pause concernerait tout le monde.
                 if (!snap.shared) IconBtn(R.drawable.ic_time_line, "Minuteur de sommeil", { sleepOpen = true }, tint = if (sleepLabel != null) Ink.Accent else Ink.Primary)
                 IconBtn(R.drawable.ic_more_line, "Plus d'options", { track?.let(nav.trackMenu) }, enabled = track != null)
@@ -244,7 +251,6 @@ fun PlayerScreen(vm: AppViewModel, page: PlayerPage, onPage: (PlayerPage) -> Uni
             Transport(vm, snap)
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 PageToggle(R.drawable.ic_lyrics_line, R.drawable.ic_lyrics_fill, "Paroles", page == PlayerPage.Lyrics) { onPage(if (page == PlayerPage.Lyrics) PlayerPage.Art else PlayerPage.Lyrics) }
-                PageToggle(R.drawable.ic_headphone_line, R.drawable.ic_headphone_fill, remoteName ?: "Appareils", remoteTarget != null) { devicesOpen = true }
                 PageToggle(R.drawable.ic_group_line, R.drawable.ic_group_fill, if (snap.shared) "${snap.members.size}" else "Ensemble", snap.shared, onClick = nav.together)
                 PageToggle(R.drawable.ic_queue_line, R.drawable.ic_queue_line, "File", page == PlayerPage.Queue) { onPage(if (page == PlayerPage.Queue) PlayerPage.Art else PlayerPage.Queue) }
             }

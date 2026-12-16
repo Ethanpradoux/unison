@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { blend } from "$lib/blend";
   import QRCode from "qrcode";
   import { Users, Copy, LogOut, Wifi, Link2, Crown } from "@lucide/svelte";
   import * as api from "$lib/api";
@@ -10,6 +11,31 @@
   let busy = $state(false);
   const st = $derived(player.together as any);
   const members = $derived(player.snap.members);
+
+  const mix = $derived(blend(player.snap));
+  async function contribute() {
+    busy = true;
+    const session = player.snap.sessionId;
+    try {
+      const tracks = (await api.favorites()).filter(t => !t.id.startsWith("local:")).slice(0, 5);
+      if (session !== player.snap.sessionId || !player.shared) return;
+      if (tracks.length) await player.cmd({ t: "addMany", tracks });
+      else player.toast("Aucun favori partageable");
+    } catch (e) { player.toast(String(e)); }
+    finally { busy = false; }
+  }
+
+  async function saveMix() {
+    if (!mix || busy) return;
+    busy = true;
+    const tracks = mix.tracks;
+    try {
+      const pid = await api.createPlaylist("Unison Blend");
+      await api.addToPlaylist(pid, tracks);
+      player.toast("Unison Blend enregistré");
+    } catch (e) { player.toast(String(e)); }
+    finally { busy = false; }
+  }
 
   $effect(() => {
     const uri: string | undefined = st.state === "hosting" ? st.joinUri : undefined;
@@ -37,6 +63,19 @@
     <div><h1>Ensemble</h1><p class="muted lead">Écoutez la même musique, au même instant, sur plusieurs appareils du même réseau.</p></div>
   </div>
 
+  {#if (st.state === "hosting" || st.state === "guest") && members.length > 1 && !player.current?.id.startsWith("blind:")}
+    <section class="card glass wide">
+      <h2>Unison Blend</h2>
+      <p class="muted">Ajoutez chacun des titres à la file. Le mix alterne vos choix, jusqu’à 10 par personne.</p>
+      <button class="btn" disabled={busy} onclick={contribute}>Ajouter mes 5 premiers favoris à la file commune</button>
+      {#if mix}
+        {#if mix.percent !== null}<strong>{mix.percent} % des artistes choisis par plusieurs personnes</strong>{/if}
+        {#if mix.artists.length}<p>Artistes en commun · {mix.artists.slice(0, 4).join(", ")}</p>{/if}
+        {#if mix.common.length}<p>Titres en commun · {mix.common.slice(0, 4).join(", ")}</p>{/if}
+        <button class="btn primary" disabled={busy} onclick={saveMix}>Enregistrer le mix ({mix.tracks.length})</button>
+      {/if}
+    </section>
+  {/if}
   {#if st.state === "hosting"}
     <div class="grid">
       <section class="card glass host">

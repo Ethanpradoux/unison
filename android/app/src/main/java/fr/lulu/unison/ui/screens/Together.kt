@@ -76,6 +76,7 @@ import fr.lulu.unison.apkshare.ApkSharer
 import fr.lulu.unison.model.JoinInfo
 import fr.lulu.unison.model.TransportKind
 import fr.lulu.unison.session.LinkStatus
+import fr.lulu.unison.model.blend
 import fr.lulu.unison.ui.AppViewModel
 import fr.lulu.unison.ui.Busy
 import fr.lulu.unison.ui.components.Avatar
@@ -177,6 +178,24 @@ fun TogetherScreen(vm: AppViewModel, onShare: (TransportKind) -> Unit, onScan: (
                     }
 
                     Spacer(Modifier.height(20.dp))
+                    if (snap.shared && snap.blind == null) {
+                        val mix = remember(snap) { snap.blend() }
+                        Text("Unison Blend", style = Type.Heading, color = Ink.Primary)
+                        Text("Ajoutez chacun des titres à la file. Le mix alterne vos choix, jusqu’à 10 par personne.", style = Type.Body, color = Ink.Secondary)
+                        val favorites by vm.favorites.collectAsStateWithLifecycle()
+                        val picks = remember(favorites) { favorites.filterNot { it.id.startsWith("local:") }.take(5) }
+                        if (picks.isNotEmpty()) GlassButton(
+                            "Ajouter mes ${picks.size} premiers favoris à la file commune",
+                            { vm.addAllToQueue(picks) }, Modifier.fillMaxWidth(), icon = R.drawable.ic_play_fill,
+                        )
+                        if (mix != null) {
+                            mix.percent?.let { Text("$it % des artistes choisis par plusieurs personnes", style = Type.Label, color = Ink.Primary) }
+                            if (mix.artists.isNotEmpty()) Text("Artistes en commun · " + mix.artists.take(4).joinToString(), style = Type.Caption, color = Ink.Secondary)
+                            if (mix.common.isNotEmpty()) Text("Titres en commun · " + mix.common.take(4).joinToString(), style = Type.Caption, color = Ink.Secondary)
+                            GlassButton("Enregistrer le mix (${mix.tracks.size})", { vm.createPlaylist("Unison Blend", mix.tracks) }, Modifier.fillMaxWidth(), icon = R.drawable.ic_sparkles_fill)
+                        }
+                        Spacer(Modifier.height(20.dp))
+                    }
                     Text("${snap.members.size} personne${if (snap.members.size > 1) "s" else ""}", style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
                     GlassPanel(Modifier.fillMaxWidth()) {
                         snap.members.forEach { m ->

@@ -90,6 +90,7 @@ A YouTube Music player with a shared queue, offline downloads and word-by-word l
 
 ### 🎧 Listen together
 - **Open your queue to friends** without stopping the music: show a QR code, they scan it and join.
+- **Unison Blend**: in Together, have at least two members add songs. See shared tracks and artists and the percentage of distinct artists picked by multiple members. Save an alternating playlist from the current song and queue, using equal slots (up to ten each) before removing duplicates. No listening history is uploaded.
 - **Shared queue**: anyone can add, reorder, remove, skip or pause.
 - **Millisecond-level sync**: NTP-style clock offset, a shared playback anchor, and drift corrected by tiny speed changes (a seek only for large gaps).
 - **Two connection modes**: same Wi-Fi (WebSocket), or no Wi-Fi at all with Nearby Connections (Bluetooth + Wi-Fi Direct).

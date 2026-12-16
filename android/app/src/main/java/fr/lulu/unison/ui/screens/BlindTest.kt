@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -81,15 +84,37 @@ fun BlindSetupSheet(tracks: List<Track>, vm: AppViewModel, onDismiss: () -> Unit
     var rounds by remember(roundChoices) { mutableStateOf(roundChoices.lastOrNull { it <= 10 } ?: roundChoices.first()) }
     var clip by remember { mutableStateOf(20) }
     Sheet(onDismiss) {
-        Column(Modifier.padding(horizontal = 22.dp)) {
+        var mode by remember { mutableStateOf("Titres") }
+        var faster by remember { mutableStateOf(false) }
+        var death by remember { mutableStateOf(false) }
+        var teams by remember { mutableStateOf(false) }
+        val artists = mode == "Artistes"
+        val pool = remember(playable, artists) {
+            if (artists) playable.filter { it.artist.isNotBlank() }.distinctBy { it.artist.trim().lowercase() } else playable
+        }
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
             Text("Blind test", style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(top = 6.dp))
             Text(
-                "Un extrait au hasard de la playlist : trouve le titre avant les autres. Plus tu réponds vite, plus tu marques.",
+                when (mode) {
+                    "Expert" -> "Écris le titre sans propositions. Accents et ponctuation sont facultatifs."
+                    "Artistes" -> "Trouve l’artiste parmi quatre choix. Un extrait par artiste."
+                    else -> "Trouve le titre parmi quatre choix. Plus tu réponds vite, plus tu marques."
+                },
                 style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(top = 6.dp),
             )
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Titres", "Artistes", "Expert").forEach { label -> Chip(label, mode == label, { mode = label }) }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("−2 s par manche", faster, { faster = !faster })
+                if (!snap.shared) Chip("Mort subite", death, { death = !death })
+                if (snap.members.size >= 4) Chip("Deux équipes", teams, { teams = !teams })
+            }
+            if (teams && snap.members.size >= 4) Text("Équipes alternées par ordre d’arrivée, classées à la moyenne des points.", style = Type.Caption, color = Ink.Secondary)
+            if (artists && pool.size < 4) Text("Il faut quatre artistes différents.", style = Type.Caption, color = Ink.Danger)
             Text("Manches", style = Type.Label, color = Ink.Tertiary, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                roundChoices.forEach { n -> Chip(if (n == playable.size) "Toutes ($n)" else "$n", rounds == n, { rounds = n }) }
+                (roundChoices.filter { it < pool.size } + minOf(pool.size, 1000)).distinct().forEach { n -> Chip(if (n == pool.size) "Toutes ($n)" else "$n", minOf(rounds, pool.size) == n, { rounds = n }) }
             }
             Text("Durée de l'extrait", style = Type.Label, color = Ink.Tertiary, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -104,8 +129,11 @@ fun BlindSetupSheet(tracks: List<Track>, vm: AppViewModel, onDismiss: () -> Unit
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (showInvite) GlassButton("Inviter", { onDismiss(); nav.together() }, Modifier.weight(1f), icon = R.drawable.ic_qrcode_line)
                 PrimaryButton(
-                    "Lancer", { vm.startBlindTest(playable, BlindConfig(rounds, clip)); onDismiss() },
-                    Modifier.weight(1f), icon = R.drawable.ic_play_fill, enabled = playable.size >= 4,
+                    "Lancer", { vm.startBlindTest(pool, BlindConfig(
+                        rounds = minOf(rounds, pool.size), clipSeconds = clip, artistOnly = artists, expert = mode == "Expert",
+                        faster = faster, suddenDeath = death && !snap.shared, teams = teams && snap.members.size >= 4,
+                    )); onDismiss() },
+                    Modifier.weight(1f), icon = R.drawable.ic_play_fill, enabled = pool.size >= 4,
                 )
             }
             if (playable.size < 4) {
@@ -121,17 +149,21 @@ fun BlindPlaylistPicker(vm: AppViewModel, onPicked: (List<Track>) -> Unit, onDis
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     val favorites by vm.favorites.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val snapshot by vm.snapshot.collectAsStateWithLifecycle()
+    val group = (listOfNotNull(snapshot.anchor.item) + snapshot.queue)
+        .filter { it.addedBy != "auto" }.map { it.track }.distinctBy { it.id }
     val usable = playlists.filter { it.count >= 4 }
     Sheet(onDismiss) {
         Text("Blind test sur…", style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
         Column(Modifier.verticalScroll(rememberScrollState())) {
+            if (group.size >= 4) SheetAction(R.drawable.ic_queue_line, "File commune", detail = "${group.size}") { onPicked(group) }
             if (favorites.size >= 4) SheetAction(R.drawable.ic_heart_fill, "Favoris", detail = "${favorites.size}") { onPicked(favorites) }
             usable.forEach { p ->
                 SheetAction(R.drawable.ic_queue_line, p.name, detail = "${p.count}") {
                     scope.launch { onPicked(vm.playlistTracks(p.pid).first().map { it.track.toTrack() }) }
                 }
             }
-            if (usable.isEmpty() && favorites.size < 4) {
+            if (usable.isEmpty() && favorites.size < 4 && group.size < 4) {
                 Text(
                     "Il faut une playlist (ou des favoris) avec au moins 4 titres.",
                     style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
@@ -179,13 +211,17 @@ private fun BlindContent(game: BlindGame, vm: AppViewModel, memberCount: Int, no
                 if (game.phase == BlindPhase.DONE) "Classement" else "Manche ${game.round + 1} / ${game.rounds.size}",
                 style = Type.Title, color = Ink.Primary, modifier = Modifier.weight(1f),
             )
+            if (game.config.teams) {
+                val team = if (game.team(0).any { it.memberId == me }) "A" else "B"
+                Text("Équipe $team · ", style = Type.Caption, color = Ink.Primary)
+            }
             game.scores.firstOrNull { it.memberId == me }?.let {
                 Text("${it.points} pts", style = Type.Label, color = Ink.Accent)
             }
             IconBtn(R.drawable.ic_close_line, "Quitter la partie", onLeave, background = Ink.Fill)
         }
         when (game.phase) {
-            BlindPhase.GUESS -> GuessPhase(game, me, now, memberCount = memberCount, onAnswer = { vm.answerBlind(game.round, it) })
+            BlindPhase.GUESS -> GuessPhase(game, me, now, memberCount, { vm.answerBlind(game.round, it) }, { vm.answerBlindText(game.round, it) })
             BlindPhase.REVEAL -> RevealPhase(game, me, now)
             BlindPhase.DONE -> DonePhase(game, me, isHost = vm.isHost, vm = vm)
         }
@@ -193,7 +229,7 @@ private fun BlindContent(game: BlindGame, vm: AppViewModel, memberCount: Int, no
 }
 
 @Composable
-private fun GuessPhase(game: BlindGame, me: String, now: Long, memberCount: Int, onAnswer: (Int) -> Unit) {
+private fun GuessPhase(game: BlindGame, me: String, now: Long, memberCount: Int, onAnswer: (Int) -> Unit, onText: (String) -> Unit) {
     val round = game.current ?: return
     val mine = game.guessOf(me)
     val countdown = game.roundStartMs - now
@@ -207,7 +243,7 @@ private fun GuessPhase(game: BlindGame, me: String, now: Long, memberCount: Int,
             }
             return@Column
         }
-        val total = game.config.clipMs.coerceAtLeast(1)
+        val total = game.durationMs.coerceAtLeast(1)
         val left = (game.deadlineMs - now).coerceIn(0, total)
         Box(Modifier.fillMaxWidth().height(6.dp).clip(Radius.Pill).background(Ink.FillStrong)) {
             Box(Modifier.fillMaxWidth(left.toFloat() / total).height(6.dp).clip(Radius.Pill).background(if (left < 5_000) Ink.Danger else Ink.Accent))
@@ -217,7 +253,7 @@ private fun GuessPhase(game: BlindGame, me: String, now: Long, memberCount: Int,
         Spacer(Modifier.weight(1f))
         Glyph(R.drawable.ic_headphone_fill, tint = Ink.Accent, size = 56.dp, modifier = Modifier.align(Alignment.CenterHorizontally))
         Text(
-            "Quel est ce titre ?", style = Type.Hero, color = Ink.Primary, textAlign = TextAlign.Center,
+            if (game.config.artistOnly) "Qui chante ?" else "Quel est ce titre ?", style = Type.Hero, color = Ink.Primary, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
         )
         Text(
@@ -226,7 +262,17 @@ private fun GuessPhase(game: BlindGame, me: String, now: Long, memberCount: Int,
             style = Type.Body, color = Ink.Secondary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
         )
         Spacer(Modifier.weight(1f))
-        round.choices.forEachIndexed { i, label ->
+        if (game.config.expert) {
+            var input by remember(game.round) { mutableStateOf("") }
+            Column(Modifier.imePadding()) {
+                OutlinedTextField(
+                    value = input, onValueChange = { input = it.take(256) }, singleLine = true,
+                    enabled = mine == null, modifier = Modifier.fillMaxWidth(),
+                    textStyle = Type.Body.copy(color = Ink.Primary), label = { Text("Titre") },
+                )
+                PrimaryButton("Valider", { onText(input) }, Modifier.fillMaxWidth(), enabled = mine == null && input.isNotBlank())
+            }
+        } else round.choices.forEachIndexed { i, label ->
             ChoiceButton(
                 label = label, letter = 'A' + i,
                 background = if (mine?.choice == i) Ink.Accent.copy(alpha = 0.35f) else Ink.Fill,
@@ -266,7 +312,7 @@ private fun RevealPhase(game: BlindGame, me: String, now: Long) {
         Spacer(Modifier.height(14.dp))
         val seconds = ((game.deadlineMs - now).coerceAtLeast(0) + 999) / 1000
         Text(
-            if (game.isLast) "Classement dans $seconds s" else "Manche suivante dans $seconds s",
+            if (game.isLast || game.eliminated) "Classement dans $seconds s" else "Manche suivante dans $seconds s",
             style = Type.Caption, color = Ink.Tertiary,
         )
         Spacer(Modifier.height(20.dp))
@@ -279,10 +325,23 @@ private fun DonePhase(game: BlindGame, me: String, isHost: Boolean, vm: AppViewM
     val rank = ranking.indexOfFirst { it.memberId == me } + 1
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(6.dp))
+        if (game.config.teams) {
+            val teams = listOf("A", "B").mapIndexed { i, label -> label to game.team(i) }
+            teams.filter { it.second.isNotEmpty() }.sortedByDescending { it.second.map { p -> p.points }.average() }.forEach { (label, players) ->
+                Text("Équipe $label · ${players.sumOf { it.points } / players.size} pts en moyenne", style = Type.Title, color = Ink.Accent)
+                Text(players.joinToString { it.name }, style = Type.Caption, color = Ink.Secondary)
+            }
+        }
         if (ranking.isNotEmpty()) Podium(ranking.take(3), me)
-        if (rank > 0) {
+        val prefs = LocalContext.current.getSharedPreferences("blind-records", 0)
+        val key = game.config.toString()
+        val points = ranking.firstOrNull { it.memberId == me }?.points ?: 0
+        val best = maxOf(points, prefs.getInt(key, 0))
+        LaunchedEffect(key, best) { prefs.edit().putInt(key, best).apply() }
+        Text("Record personnel · $best pts", style = Type.Label, color = Ink.Accent)
+        if (rank > 0 && ranking.size > 1) {
             Text(
-                if (rank == 1) "Tu gagnes !" else "Tu termines ${rank}e sur ${ranking.size}",
+                if (rank == 1) "Premier au classement individuel !" else "Tu termines ${rank}e sur ${ranking.size}",
                 style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(top = 18.dp),
             )
         }
@@ -344,7 +403,7 @@ private fun Scoreboard(game: BlindGame, me: String, limit: Int, gained: Map<Stri
                     Text(s.name + if (s.memberId == me) " (toi)" else "", style = Type.Row, color = Ink.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (detailed) {
                         val avg = s.averageMs?.let { " · ${"%.1f".format(it / 1000.0)} s en moyenne" }.orEmpty()
-                        Text("${s.correct}/${game.rounds.size} bonnes réponses$avg", style = Type.Caption, color = Ink.Tertiary)
+                        Text("${s.correct}/${s.history.size} bonnes réponses$avg", style = Type.Caption, color = Ink.Tertiary)
                     }
                 }
                 val g = gained[s.memberId] ?: 0

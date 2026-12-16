@@ -1,0 +1,55 @@
+package fr.lulu.unison
+
+import fr.lulu.unison.model.*
+import fr.lulu.unison.session.*
+import org.junit.Assert.*
+import org.junit.Test
+
+class BlindModesTest {
+    private var now = 0L
+    private val logic = SessionLogic(now = { now }, random = { 0 })
+    private val tracks = (1..5).map { Track("$it", "L’été $it !", "Artiste $it", durationMs = 180_000) }
+    private fun start(config: BlindConfig, size: Int = 1): SessionSnapshot {
+        val members = (1..size).map { Member("$it", "M$it", it, isHost = it == 1) }
+        return logic.apply(SessionSnapshot(members = members), Cmd.BlindStart(tracks, config), "1")
+    }
+
+    @Test fun expertAnswersAreJudgedByHostAndHiddenUntilReveal() {
+        var s = start(BlindConfig(expert = true), 2)
+        now = s.blind!!.roundStartMs
+        val id = s.blind!!.current!!.track.id
+        assertEquals(s, logic.apply(s, Cmd.BlindAnswer(0, 0), "1"))
+        s = logic.apply(s, Cmd.BlindAnswer(0, -1, "L ETE $id"), "1")
+        assertEquals(-1, s.forGuests().blind!!.guesses.single().choice)
+        s = logic.apply(s, Cmd.BlindAnswer(0, -1, "été"), "2")
+        assertEquals(BlindPhase.REVEAL, s.blind!!.phase)
+        assertEquals(listOf(1, 0), s.blind!!.scores.map { it.correct })
+    }
+
+    @Test fun deathEndsOnFirstMissButSkipsUnreadableClips() {
+        var s = start(BlindConfig(suddenDeath = true))
+        s = logic.blindFailed(s, s.anchor.item!!.uid)
+        assertEquals(1, s.blind!!.round)
+        now = s.blind!!.deadlineMs
+        s = logic.blindTick(s)
+        assertTrue(s.blind!!.eliminated)
+        now = s.blind!!.deadlineMs
+        assertEquals(BlindPhase.DONE, logic.blindTick(s).blind!!.phase)
+    }
+
+    @Test fun artistChoicesTeamsAndProgressiveDeadlines() {
+        var s = start(BlindConfig(artistOnly = true, faster = true, teams = true), 4)
+        val game = s.blind!!
+        assertEquals(listOf("1", "3"), game.team(0).map { it.memberId })
+        game.rounds.forEach {
+            assertEquals(4, it.choices.distinct().size)
+            assertEquals(it.track.artist, it.choices[it.correct])
+        }
+        now = game.deadlineMs
+        s = logic.blindTick(s)
+        now = s.blind!!.deadlineMs
+        val next = logic.blindTick(s).blind!!
+        assertEquals(18_000L, next.deadlineMs - next.roundStartMs)
+        assertEquals(3_000L, game.config.duration(50))
+    }
+}

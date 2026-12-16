@@ -1,0 +1,28 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { artistRounds, duration, matchesTitle } from "../src/lib/blind.ts";
+
+test("artist questions keep four distinct choices and the original track", () => {
+  const songs = ["A", " a ", "B", "C", "", "D"].map((artist, i) =>
+    ({ artist, title: String(i), durationMs: 180000 }));
+  const rounds = artistRounds(songs, 10, 20000, () => 0);
+  assert.equal(rounds.length, 4);
+  for (const r of rounds) {
+    assert.equal(new Set(r.choices).size, 4);
+    assert.equal(r.choices[r.correct], r.track.artist.trim());
+    assert.ok(songs.includes(r.track));
+  }
+  assert.deepEqual(artistRounds(songs.slice(0, 5), 10, 20000), []);
+});
+
+test("expert mode tolerates accents and punctuation without partial matches", () => {
+  assert.ok(matchesTitle("l ETE", "L’été !"));
+  assert.ok(!matchesTitle("été", "L’été !"));
+  assert.ok(!matchesTitle("?", "!"));
+});
+
+test("progressive clips reach a three second floor", () => {
+  assert.equal(duration(10, 2, true), 6000);
+  assert.equal(duration(20, 30, true), 3000);
+  assert.equal(duration(20, 30, false), 20000);
+});

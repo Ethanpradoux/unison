@@ -196,6 +196,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun hostNow(): Long = sessions.hostNow()
 
     fun startBlindTest(tracks: List<Track>, config: BlindConfig) = send(Cmd.BlindStart(tracks, config))
+    fun answerBlindText(round: Int, text: String) = send(Cmd.BlindAnswer(round, -1, text))
     fun answerBlind(round: Int, choice: Int) = send(Cmd.BlindAnswer(round, choice))
     fun endBlindTest() = send(Cmd.BlindEnd)
 

@@ -36,13 +36,23 @@ function shuffle<T>(v: T[], random: () => number): T[] {
 export function rounds(tracks: Track[], count: number, clipMs: number, random: () => number = Math.random): Round[] {
   const all = pool(tracks);
   if (all.length < MIN_TRACKS) return [];
+  return makeRounds(all, count, clipMs, random, false);
+}
+
+export function artistRounds(tracks: Track[], count: number, clipMs: number, random: () => number = Math.random) {
+  const all = artistPool(tracks, clipMs);
+  return all.length < MIN_TRACKS ? [] : makeRounds(all, count, clipMs, random, true);
+}
+
+function makeRounds(all: Track[], count: number, clipMs: number, random: () => number, artistOnly: boolean) {
   return shuffle(all, random).slice(0, Math.max(1, count)).map((track) => {
     // Des propositions d'autres artistes d'abord : elles se confondent moins avec la bonne.
     const rest = shuffle(all.filter((t) => key(t) !== key(track)), random);
     const same = (t: Track) => t.artist.toLowerCase() === track.artist.toLowerCase();
-    const choices = [...rest.filter((t) => !same(t)), ...rest.filter(same)].slice(0, CHOICES - 1).map(label);
+    const display = artistOnly ? (t: Track) => t.artist.trim() : label;
+    const choices = [...rest.filter((t) => !same(t)), ...rest.filter(same)].slice(0, CHOICES - 1).map(display);
     const correct = Math.floor(random() * (choices.length + 1));
-    choices.splice(correct, 0, label(track));
+    choices.splice(correct, 0, display(track));
     // Pas l'intro, mais assez de marge pour toute la manche.
     const room = track.durationMs - (clipMs + REVEAL_MS + 2_000);
     const offsetMs = room <= MIN_OFFSET_MS ? 0 : MIN_OFFSET_MS + Math.floor(random() * (room - MIN_OFFSET_MS));
@@ -72,3 +82,22 @@ export function summary(results: Result[]) {
     averageMs: good.length ? good.reduce((a, r) => a + r.elapsedMs, 0) / good.length : null,
   };
 }
+
+export function artistPool(tracks: Track[], clipMs: number): Track[] {
+  const artists = new Set<string>();
+  return tracks.filter(t => {
+    const id = t.artist.trim().toLowerCase();
+    if (!id || !t.title.trim() || artists.has(id) || (t.durationMs > 0 && t.durationMs < clipMs + REVEAL_MS)) return false;
+    artists.add(id);
+    return true;
+  });
+}
+
+export function matchesTitle(input: string, title: string) {
+  const normalize = (s: string) => s.toLowerCase().normalize("NFD").replace(/[^\p{L}\p{N}]/gu, "");
+  const key = normalize(title);
+  return key ? normalize(input) === key : input.trim() === title.trim();
+}
+
+export const duration = (seconds: number, index: number, faster: boolean) =>
+  (faster ? Math.max(3, seconds - index * 2) : seconds) * 1000;

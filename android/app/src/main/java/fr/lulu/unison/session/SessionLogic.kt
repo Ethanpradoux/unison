@@ -21,7 +21,7 @@ class SessionLogic(
 
     fun apply(s: SessionSnapshot, cmd: Cmd, by: String): SessionSnapshot = when {
         cmd is Cmd.BlindStart -> if (isHost(s, by) && s.blind == null) blind.start(s, cmd.tracks, cmd.config) else s
-        cmd is Cmd.BlindAnswer -> blind.answer(s, by, cmd.round, cmd.choice)
+        cmd is Cmd.BlindAnswer -> blind.answer(s, by, cmd.round, cmd.choice, cmd.text)
         cmd is Cmd.BlindEnd -> if (isHost(s, by)) blind.end(s) else s
         // Pendant une partie, la musique est celle du jeu : on ne touche plus à la file ni à la lecture.
         s.blind != null -> s

@@ -9,8 +9,15 @@ data class BlindConfig(
     val rounds: Int = 10,
     /** Durée d'écoute pour répondre, en secondes. */
     val clipSeconds: Int = 20,
+    val artistOnly: Boolean = false,
+    val expert: Boolean = false,
+    val faster: Boolean = false,
+    val suddenDeath: Boolean = false,
+    val teams: Boolean = false,
 ) {
     val clipMs: Long get() = clipSeconds.coerceIn(MIN_CLIP_S, MAX_CLIP_S) * 1_000L
+
+    fun duration(round: Int) = if (faster) (clipMs - round * 2_000L).coerceAtLeast(3_000L) else clipMs
 
     companion object {
         const val MIN_CLIP_S = 10
@@ -98,6 +105,13 @@ data class BlindGame(
     /** Ce qui jouait avant la partie, en pause : la session le retrouve à la fin. */
     val resume: PlayAnchor? = null,
 ) {
+    val durationMs: Long get() = config.duration(round)
+    val eliminated: Boolean get() = config.suddenDeath && phase == BlindPhase.REVEAL &&
+        scores.singleOrNull()?.history?.lastOrNull() == false
+
+    /** Stable join order, independent of the individual scoreboard. */
+    fun team(index: Int) = scores.filterIndexed { i, _ -> i % 2 == index }
+
     val current: BlindRound? get() = rounds.getOrNull(round)
     val isLast: Boolean get() = round >= rounds.lastIndex
 
@@ -124,6 +138,7 @@ data class BlindGame(
                 else -> BlindRound(Track("", "", ""), emptyList(), -1)
             }
         }
-        return copy(rounds = shown)
+        val visible = if (config.expert && phase == BlindPhase.GUESS) guesses.map { it.copy(choice = -1) } else guesses
+        return copy(rounds = shown, guesses = visible)
     }
 }

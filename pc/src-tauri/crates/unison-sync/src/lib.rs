@@ -383,7 +383,8 @@ impl Syncer {
                     "track_id": track.id, "title": cut(&track.title, 300), "artist": cut(&track.artist, 300),
                     "album": cut(&track.album, 300), "cover": cut(shared_cover(&track.cover), 600),
                     "duration_ms": track.duration_ms.clamp(0, 86_400_000), "explicit": track.explicit,
-                    "added_at": added_at, "deleted": deleted, "changed_at": now,
+                    "added_at": added_at, "deleted": deleted,
+                    "changed_at": merge::changed_at(now, remote.get(id).map(|r| number(r, "changed_at"))),
                 }))
             })
             .collect();
@@ -426,14 +427,31 @@ impl Syncer {
             match action {
                 PlaylistAction::Push { id, pid } => {
                     let (name, created_at, tracks) = &local[&pid];
-                    let shared: Vec<Track> = tracks.iter().map(|t| Track { cover: shared_cover(&t.cover).to_owned(), ..t.clone() }).collect();
-                    let row = json!({
-                        "id": id, "name": cut(name, 300), "tracks": shared, "created_at": created_at,
-                        "deleted": false, "changed_at": now,
-                    });
-                    self.upsert(token, "playlists", "user_id,id", "merge-duplicates", &[row]).await?;
+                    let at = merge::changed_at(now, by_id.get(&id).map(|r| number(r, "changed_at")));
+                    self.push_playlist(token, &id, name, *created_at, tracks, at).await?;
                     *sent = true;
-                    state.playlists.insert(id, Linked { pid, signature: signature(name, tracks), changed_at: now });
+                    state.playlists.insert(id, Linked { pid, signature: signature(name, tracks), changed_at: at });
+                }
+                PlaylistAction::Merge { id, pid } => {
+                    let r = by_id[&id];
+                    let (name, created_at, tracks) = &local[&pid];
+                    let remote_tracks = tracks_of(r);
+                    let ids = |t: &[Track]| t.iter().map(|t| t.id.clone()).collect::<Vec<_>>();
+                    let (base_name, base_ids) = merge::unsign(&state.playlists[&id].signature);
+                    let remote_name = string(r, "name");
+                    let (merged_name, merged_ids) = merge::merge_playlist(
+                        (&base_name, &base_ids),
+                        (name, &ids(tracks)),
+                        (&remote_name, &ids(&remote_tracks)),
+                    );
+                    let known: BTreeMap<&str, &Track> = remote_tracks.iter().chain(tracks.iter()).map(|t| (t.id.as_str(), t)).collect();
+                    let merged: Vec<Track> = merged_ids.iter().filter_map(|id| known.get(id.as_str()).map(|t| (*t).clone())).collect();
+                    let at = merge::changed_at(now, Some(number(r, "changed_at")));
+                    self.library.write_playlist(Some(pid), &merged_name, *created_at, &merged).map_err(text)?;
+                    self.push_playlist(token, &id, &merged_name, *created_at, &merged, at).await?;
+                    *sent = true;
+                    changed += 1;
+                    state.playlists.insert(id, Linked { pid, signature: signature(&merged_name, &merged), changed_at: at });
                 }
                 PlaylistAction::PushDeleted { id } => {
                     let r = by_id[&id];
@@ -468,6 +486,15 @@ impl Syncer {
         // Les liens vers des playlists supprimées des deux côtés ne servent plus.
         state.playlists.retain(|id, l| local.contains_key(&l.pid) || !by_id.get(id).is_some_and(|r| flag(r, "deleted")));
         Ok(changed)
+    }
+
+    async fn push_playlist(&self, token: &str, id: &str, name: &str, created_at: i64, tracks: &[Track], changed_at: i64) -> Result<(), String> {
+        let shared: Vec<Track> = tracks.iter().map(|t| Track { cover: shared_cover(&t.cover).to_owned(), ..t.clone() }).collect();
+        let row = json!({
+            "id": id, "name": cut(name, 300), "tracks": shared, "created_at": created_at,
+            "deleted": false, "changed_at": changed_at,
+        });
+        self.upsert(token, "playlists", "user_id,id", "merge-duplicates", &[row]).await
     }
 
     fn write_remote(&self, r: &Value, pid: Option<i64>, state: &mut State) -> Result<(), String> {

@@ -63,3 +63,48 @@ fn unlinked_playlists_are_matched_pushed_or_created() {
     assert_eq!(plan(&[(1, "x")], &none, &[row("a", false, 1)]), vec![Push { id: "new".into(), pid: 1 }, Create { id: "u".into() }]);
     assert_eq!(plan(&[], &none, &[row("a", true, 1)]), vec![]);
 }
+
+#[test]
+fn a_playlist_changed_on_both_sides_is_merged() {
+    let base = linked(1, "a");
+    assert_eq!(plan(&[(1, "edited")], &base, &[row("other", false, 2)]), vec![Merge { id: "u".into(), pid: 1 }]);
+    // Supprimée de l'autre côté mais modifiée ici : la modification la fait revivre.
+    assert_eq!(plan(&[(1, "edited")], &base, &[row("a", true, 2)]), vec![Push { id: "u".into(), pid: 1 }]);
+}
+
+fn ids(v: &[&str]) -> Vec<String> {
+    v.iter().map(|s| s.to_string()).collect()
+}
+
+#[test]
+fn merging_keeps_every_addition_and_removal() {
+    let base = ids(&["a", "b", "c"]);
+    // Ici : c retiré, d ajouté. Ailleurs : a retiré, e ajouté.
+    let (name, tracks) = merge::merge_playlist(("Mix", &base), ("Mix", &ids(&["a", "b", "d"])), ("Mix", &ids(&["b", "c", "e"])));
+    assert_eq!(name, "Mix");
+    assert_eq!(tracks, ids(&["b", "d", "e"]));
+    // Le même titre ajouté des deux côtés n'apparaît qu'une fois.
+    let (_, tracks) = merge::merge_playlist(("Mix", &base), ("Mix", &ids(&["a", "b", "c", "x"])), ("Mix", &ids(&["a", "b", "c", "x"])));
+    assert_eq!(tracks, ids(&["a", "b", "c", "x"]));
+}
+
+#[test]
+fn merging_keeps_the_name_changed_here_or_else_the_server_one() {
+    let base = ids(&["a"]);
+    assert_eq!(merge::merge_playlist(("Mix", &base), ("Été", &base), ("Hiver", &base)).0, "Été");
+    assert_eq!(merge::merge_playlist(("Mix", &base), ("Mix", &ids(&["a", "b"])), ("Hiver", &base)).0, "Hiver");
+}
+
+#[test]
+fn a_signature_gives_back_name_and_tracks() {
+    assert_eq!(merge::unsign("Mix\na\nb"), ("Mix".to_string(), ids(&["a", "b"])));
+    assert_eq!(merge::unsign("Vide"), ("Vide".to_string(), vec![]));
+}
+
+#[test]
+fn a_change_is_sent_newer_than_the_server_copy() {
+    assert_eq!(merge::changed_at(1_000, None), 1_000);
+    assert_eq!(merge::changed_at(1_000, Some(500)), 1_000);
+    // L'autre appareil avance de quelques minutes : on passe quand même devant, sinon le serveur ignorerait l'envoi.
+    assert_eq!(merge::changed_at(1_000, Some(4_000)), 4_001);
+}

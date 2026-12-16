@@ -74,6 +74,9 @@ pub enum PlaylistAction {
     PushDeleted { id: String },
     /// Remplacer la playlist locale par celle du serveur.
     Replace { id: String, pid: i64 },
+    /// Modifiée des deux côtés depuis la dernière synchro : fusionner (voir [`merge_playlist`]), puis l'écrire ici et
+    /// l'envoyer.
+    Merge { id: String, pid: i64 },
     /// Créer ici une playlist venue du serveur.
     Create { id: String },
     DeleteLocal { pid: i64 },
@@ -99,7 +102,10 @@ pub fn playlists(
                     actions.push(PushDeleted { id: id.clone() });
                 }
             }
-            Some(signature) if *signature != linked.signature => actions.push(Push { id: id.clone(), pid: linked.pid }),
+            Some(signature) if *signature != linked.signature => actions.push(match there {
+                Some(r) if !r.deleted && r.changed_at != linked.changed_at => Merge { id: id.clone(), pid: linked.pid },
+                _ => Push { id: id.clone(), pid: linked.pid },
+            }),
             Some(_) => match there {
                 None => actions.push(Push { id: id.clone(), pid: linked.pid }),
                 Some(r) if r.changed_at != linked.changed_at => actions.push(if r.deleted {
@@ -127,4 +133,36 @@ pub fn playlists(
 pub fn playlists_unchanged(local: &BTreeMap<i64, String>, base: &BTreeMap<String, Linked>) -> bool {
     let linked: BTreeMap<i64, &str> = base.values().map(|l| (l.pid, l.signature.as_str())).collect();
     linked.len() == local.len() && local.iter().all(|(pid, signature)| linked.get(pid) == Some(&signature.as_str()))
+}
+
+/// Nom et titres (identifiants, dans l'ordre) d'une signature : l'état d'une playlist à la dernière synchro.
+pub fn unsign(signature: &str) -> (String, Vec<String>) {
+    let mut lines = signature.split('\n');
+    let name = lines.next().unwrap_or("").to_string();
+    (name, lines.map(str::to_string).collect())
+}
+
+/// Fusion d'une playlist modifiée ici et sur un autre appareil depuis `base`. Le nom changé ici l'emporte, sinon celui
+/// du serveur. Les titres gardent l'ordre d'ici, sans ceux retirés de l'autre côté, et ceux ajoutés de l'autre côté
+/// suivent à la fin : aucun ajout ni retrait n'est perdu.
+pub fn merge_playlist(base: (&str, &[String]), local: (&str, &[String]), remote: (&str, &[String])) -> (String, Vec<String>) {
+    let name = if cut300(local.0) != cut300(base.0) { local.0 } else { remote.0 };
+    let base_ids: BTreeSet<&str> = base.1.iter().map(String::as_str).collect();
+    let local_ids: BTreeSet<&str> = local.1.iter().map(String::as_str).collect();
+    let remote_ids: BTreeSet<&str> = remote.1.iter().map(String::as_str).collect();
+    let mut seen = BTreeSet::new();
+    let kept = local.1.iter().filter(|id| !base_ids.contains(id.as_str()) || remote_ids.contains(id.as_str()));
+    let added = remote.1.iter().filter(|id| !base_ids.contains(id.as_str()) && !local_ids.contains(id.as_str()));
+    let tracks = kept.chain(added).filter(|id| seen.insert(id.as_str())).cloned().collect();
+    (name.to_string(), tracks)
+}
+
+fn cut300(name: &str) -> String {
+    name.chars().take(300).collect()
+}
+
+/// Heure de modification à envoyer : plus récente que celle déjà sur le serveur, même si l'horloge de l'autre
+/// appareil avance. Sinon le serveur garderait sa version sans rien dire (il ignore une modification plus ancienne).
+pub fn changed_at(now: i64, remote: Option<i64>) -> i64 {
+    remote.map_or(now, |r| now.max(r + 1))
 }

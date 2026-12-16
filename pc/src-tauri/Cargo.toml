@@ -3,7 +3,7 @@ members = [".", "crates/*"]
 
 [package]
 name = "unison-linux"
-version = "2.18.3"
+version = "2.18.4"
 description = "A Tauri App"
 authors = ["you"]
 edition = "2024"

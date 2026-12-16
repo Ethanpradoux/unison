@@ -123,8 +123,10 @@ const EVENT_SCHEMA: &str = "
 CREATE TABLE play_event (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, device TEXT NOT NULL DEFAULT '', seq INTEGER, trackId TEXT NOT NULL, title TEXT NOT NULL, artist TEXT NOT NULL, album TEXT NOT NULL, cover TEXT NOT NULL, durationMs INTEGER NOT NULL, playedAt INTEGER NOT NULL);
 CREATE UNIQUE INDEX index_play_event_device_seq ON play_event (device, seq);
 CREATE INDEX index_play_event_playedAt ON play_event (playedAt);
-INSERT INTO play_event (trackId, title, artist, album, cover, durationMs, playedAt) SELECT trackId, title, artist, album, cover, durationMs, playedAt FROM history ORDER BY playedAt;
 ";
+
+/// Plays the history already knows, to seed a brand new log.
+const EVENT_SEED: &str = "INSERT INTO play_event (trackId, title, artist, album, cover, durationMs, playedAt) SELECT trackId, title, artist, album, cover, durationMs, playedAt FROM history ORDER BY playedAt;";
 
 pub struct Library {
     db: Mutex<Connection>,
@@ -166,8 +168,27 @@ impl Library {
         // Le journal des écoutes démarre avec ce que l'historique connaît déjà.
         let has_events: i64 = c.query_row("SELECT COUNT(*) FROM sqlite_master WHERE name = 'play_event'", [], |r| r.get(0))?;
         if has_events == 0 {
-            c.execute_batch(&format!("BEGIN;{EVENT_SCHEMA}COMMIT;"))?;
+            c.execute_batch(&format!("BEGIN;{EVENT_SCHEMA}{EVENT_SEED}COMMIT;"))?;
         } else {
+            let columns: Vec<String> = c.prepare("SELECT name FROM pragma_table_info('play_event')")?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            let has = |name: &str| columns.iter().any(|n| n == name);
+            if !has("id") {
+                // An intermediate build keyed the table on (device, seq) with no id: rebuild it with the current
+                // schema, keeping every play (and its device and seq when it had them).
+                let (device, seq) = (if has("device") { "device" } else { "''" }, if has("seq") { "seq" } else { "NULL" });
+                c.execute_batch(&format!(
+                    "BEGIN;
+                     ALTER TABLE play_event RENAME TO play_event_old;
+                     DROP INDEX IF EXISTS index_play_event_playedAt;
+                     DROP INDEX IF EXISTS index_play_event_device_seq;
+                     {EVENT_SCHEMA}
+                     INSERT INTO play_event (device, seq, trackId, title, artist, album, cover, durationMs, playedAt)
+                       SELECT {device}, {seq}, trackId, title, artist, album, cover, durationMs, playedAt FROM play_event_old ORDER BY {device}, playedAt;
+                     DROP TABLE play_event_old;
+                     COMMIT;"
+                ))?;
+                return Ok(Self { db: Mutex::new(c), revision: Default::default() });
+            }
             // A first version of the Wrapped created play_event without device/seq: add them in place.
             let has_device: i64 = c.query_row("SELECT COUNT(*) FROM pragma_table_info('play_event') WHERE name = 'device'", [], |r| r.get(0))?;
             if has_device == 0 {

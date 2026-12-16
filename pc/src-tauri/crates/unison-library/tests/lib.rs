@@ -107,3 +107,28 @@ fn upgrades_a_wrapped_play_log_and_records_each_play_once() {
     drop(lib);
     let _ = std::fs::remove_file(&path);
 }
+
+/// An intermediate build created play_event keyed on (device, seq) with no id column: it must be rebuilt
+/// without losing plays, and the sync queries must work.
+#[test]
+fn rebuilds_a_play_log_that_has_no_id_column() {
+    let path = std::env::temp_dir().join(format!("unison-lib-noid-{}.db", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    {
+        let c = rusqlite::Connection::open(&path).unwrap();
+        c.execute_batch(
+            "CREATE TABLE play_event (device TEXT NOT NULL, seq INTEGER NOT NULL, trackId TEXT NOT NULL, title TEXT NOT NULL, artist TEXT NOT NULL, album TEXT NOT NULL, cover TEXT NOT NULL, durationMs INTEGER NOT NULL, playedAt INTEGER NOT NULL, PRIMARY KEY (device, seq));
+             CREATE INDEX index_play_event_playedAt ON play_event (playedAt);
+             INSERT INTO play_event VALUES ('phone', 1, 'a', 'A', 'X', '', '', 1000, 1), ('phone', 2, 'b', 'B', 'X', '', '', 1000, 2);",
+        )
+        .unwrap();
+    }
+    let lib = unison_library::Library::open(&path).unwrap();
+    assert_eq!(lib.play_events().unwrap().len(), 2);
+    assert_eq!(lib.local_events_after(0, 10).unwrap().len(), 0);
+    let t = unison_core::model::Track { id: "new".into(), title: "New".into(), artist: "B".into(), duration_ms: 2000, ..Default::default() };
+    lib.record_play(&t, None, false).unwrap();
+    assert_eq!(lib.local_events_after(0, 10).unwrap().len(), 1);
+    drop(lib);
+    let _ = std::fs::remove_file(&path);
+}

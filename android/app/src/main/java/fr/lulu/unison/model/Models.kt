@@ -83,6 +83,11 @@ data class SessionSnapshot(
      * Vide quand l'aléatoire est coupé.
      */
     val queueOrder: List<String> = emptyList(),
+    /**
+     * Titres du tour en cours déjà passés (le titre en cours exclu), dans l'ordre : avec « répéter la file », le tour
+     * suivant repart de là. L'historique ne suffit pas : il est limité et garde ce qui jouait avant la playlist.
+     */
+    val round: List<QueueItem> = emptyList(),
     /** Partie de blind test en cours ; tant qu'elle existe, elle pilote le lecteur et la file ne bouge plus. */
     val blind: BlindGame? = null,
     val version: Long = 0,

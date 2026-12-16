@@ -106,6 +106,10 @@ pub struct SessionSnapshot {
     pub shuffle: bool,
     #[serde(default)]
     pub queue_order: Vec<String>,
+    /// Titres du tour en cours déjà passés (le titre en cours exclu), dans l'ordre : avec « répéter la file », le tour
+    /// suivant repart de là. L'historique ne suffit pas : il est limité et garde ce qui jouait avant la playlist.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub round: Vec<QueueItem>,
     #[serde(default)]
     pub version: i64,
     /// Partie de blind test lancée par un hôte Android. Le PC ne sait pas y jouer : il s'en sert seulement pour
@@ -128,6 +132,7 @@ impl Default for SessionSnapshot {
             autoplay: true,
             shuffle: false,
             queue_order: vec![],
+            round: vec![],
             version: 0,
             blind: None,
         }

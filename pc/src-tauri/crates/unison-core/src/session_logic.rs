@@ -108,6 +108,8 @@ impl SessionLogic {
                 n.queue = queue;
                 n.shuffle = sh;
                 n.queue_order = if sh { items.iter().map(|x| x.uid.clone()).collect() } else { vec![] };
+                // Nouveau tour : les titres de la liste avant celui touché en font partie, pas ce qui jouait avant.
+                n.round = if sh { vec![] } else { items[..i].to_vec() };
                 bump(n)
             }
             Cmd::Remove { uid } => {
@@ -137,6 +139,7 @@ impl SessionLogic {
                 let mut n = s.clone();
                 n.queue = s.queue[i + 1..].iter().chain(s.queue[..i].iter()).cloned().collect();
                 n.history = push_history(&s.history, s.anchor.item.as_ref());
+                n.round = push_round(&s.round, s.anchor.item.as_ref());
                 n.anchor = self.start(s, &s.queue[i]);
                 bump(n)
             }
@@ -151,6 +154,9 @@ impl SessionLogic {
                 } else {
                     let prev = prev.unwrap().clone();
                     n.history.pop();
+                    if n.round.last().is_some_and(|r| r.uid == prev.uid) {
+                        n.round.pop();
+                    }
                     let mut q: Vec<QueueItem> = s.anchor.item.iter().cloned().collect();
                     q.extend(s.queue.iter().cloned());
                     n.queue = q;
@@ -303,15 +309,18 @@ impl SessionLogic {
             let mut n = s.clone();
             n.queue = s.queue[1..].to_vec();
             n.history = push_history(&s.history, current);
+            n.round = push_round(&s.round, current);
             n.anchor = self.start(s, next);
             return bump(n);
         }
         if s.repeat == RepeatMode::All {
             if let Some(c) = current {
-                let mut all = s.history.clone();
+                // Fin de file : on repart du début du tour, en entier (l'historique, lui, est limité).
+                let mut all = s.round.clone();
                 all.push(c.clone());
                 let mut n = s.clone();
                 n.history = vec![];
+                n.round = vec![];
                 if s.shuffle && all.len() > 1 {
                     let mut mixed = (self.shuffler)(all);
                     if mixed[0].uid == c.uid {
@@ -327,8 +336,10 @@ impl SessionLogic {
                 return bump(n);
             }
         }
+        // La file est finie : le prochain titre lancé ouvre un nouveau tour.
         let mut n = s.clone();
         n.history = push_history(&s.history, current);
+        n.round = vec![];
         n.anchor = PlayAnchor::default();
         bump(n)
     }
@@ -375,6 +386,15 @@ fn push_history(h: &[QueueItem], item: Option<&QueueItem>) -> Vec<QueueItem> {
     v.split_off(skip)
 }
 
+fn push_round(r: &[QueueItem], item: Option<&QueueItem>) -> Vec<QueueItem> {
+    let mut v = r.to_vec();
+    if let Some(i) = item {
+        v.push(i.clone());
+    }
+    let skip = v.len().saturating_sub(MAX_BATCH);
+    v.split_off(skip)
+}
+
 fn original_order(s: &SessionSnapshot) -> Vec<QueueItem> {
     let mut rank: HashMap<&str, i64> = HashMap::new();
     for (i, uid) in s.queue_order.iter().enumerate() {
@@ -399,7 +419,7 @@ fn bump(mut s: SessionSnapshot) -> SessionSnapshot {
         s.queue_order
     } else {
         let mut present: HashSet<&str> = HashSet::new();
-        for q in s.queue.iter().chain(s.history.iter()) {
+        for q in s.queue.iter().chain(s.history.iter()).chain(s.round.iter()) {
             present.insert(&q.uid);
         }
         if let Some(a) = &s.anchor.item {

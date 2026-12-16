@@ -428,6 +428,7 @@ class Remote(
             queue = s.queue.filterNot { LocalTrackId.isLocal(it.track.id) }.take(QUEUE_SENT),
             history = s.history.filterNot { LocalTrackId.isLocal(it.track.id) }.takeLast(HISTORY_SENT),
             queueOrder = s.queueOrder.take(QUEUE_SENT), blind = null,
+            round = s.round.filterNot { LocalTrackId.isLocal(it.track.id) }.takeLast(QUEUE_SENT),
         )
 
         /** La lecture en cours dans [s], si elle peut passer sur un autre appareil. */

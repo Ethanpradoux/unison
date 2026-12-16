@@ -70,6 +70,89 @@ fn repeat_all_restarts_queue() {
     assert_eq!(ids(&s.queue), ["b"]);
 }
 
+fn end(l: &SessionLogic, s: &SessionSnapshot) -> SessionSnapshot {
+    l.ended(s, &s.anchor.item.as_ref().unwrap().uid)
+}
+
+fn now_playing(s: &SessionSnapshot) -> &str {
+    s.anchor.item.as_ref().map(|i| i.track.id.as_str()).unwrap_or("")
+}
+
+#[test]
+fn repeat_all_replays_the_whole_long_playlist() {
+    // Plus de titres que l'historique n'en garde (50) : le tour suivant repart quand même du premier.
+    let l = logic();
+    let tracks: Vec<Track> = (0..120).map(|i| track(&format!("t{i}"))).collect();
+    let mut s = l.apply(&SessionSnapshot::default(), &Cmd::PlayAll { tracks, index: 0, shuffle: false }, "me");
+    s = l.apply(&s, &Cmd::Repeat { mode: RepeatMode::All }, "me");
+    for _ in 0..119 {
+        s = end(&l, &s);
+    }
+    assert_eq!(now_playing(&s), "t119");
+    s = end(&l, &s);
+    assert_eq!(now_playing(&s), "t0");
+    let rest: Vec<String> = (1..120).map(|i| format!("t{i}")).collect();
+    assert_eq!(ids(&s.queue), rest);
+}
+
+#[test]
+fn repeat_all_leaves_out_what_played_before_the_playlist() {
+    let l = logic();
+    let mut s = l.apply(&SessionSnapshot::default(), &Cmd::Add { track: track("x"), play_next: false }, "me");
+    s = l.apply(&s, &Cmd::PlayAll { tracks: vec![track("a"), track("b")], index: 0, shuffle: false }, "me");
+    s = l.apply(&s, &Cmd::Repeat { mode: RepeatMode::All }, "me");
+    s = l.apply(&s, &Cmd::Skip, "me");
+    assert_eq!(ids(&s.history), ["x", "a"]);
+    s = end(&l, &s);
+    assert_eq!(now_playing(&s), "a");
+    assert_eq!(ids(&s.queue), ["b"]);
+}
+
+#[test]
+fn repeat_all_keeps_the_tracks_before_the_one_touched() {
+    let l = logic();
+    let tracks = vec![track("a"), track("b"), track("c"), track("d")];
+    let mut s = l.apply(&SessionSnapshot::default(), &Cmd::PlayAll { tracks, index: 2, shuffle: false }, "me");
+    s = l.apply(&s, &Cmd::Repeat { mode: RepeatMode::All }, "me");
+    s = l.apply(&s, &Cmd::Skip, "me");
+    assert_eq!(now_playing(&s), "d");
+    assert_eq!(unison_core::gapless::upcoming(&s).unwrap().track.id, "a");
+    s = end(&l, &s);
+    assert_eq!(now_playing(&s), "a");
+    assert_eq!(ids(&s.queue), ["b", "c", "d"]);
+}
+
+#[test]
+fn previous_takes_the_track_back_out_of_the_round() {
+    let l = logic();
+    let mut s = l.apply(&SessionSnapshot::default(), &Cmd::PlayAll { tracks: vec![track("a"), track("b"), track("c")], index: 0, shuffle: false }, "me");
+    s = l.apply(&s, &Cmd::Repeat { mode: RepeatMode::All }, "me");
+    s = l.apply(&s, &Cmd::Skip, "me");
+    s = l.apply(&s, &Cmd::Previous, "me");
+    assert_eq!(now_playing(&s), "a");
+    assert!(s.round.is_empty());
+    s = l.apply(&s, &Cmd::Skip, "me");
+    s = l.apply(&s, &Cmd::Skip, "me");
+    s = end(&l, &s);
+    assert_eq!(now_playing(&s), "a");
+    assert_eq!(ids(&s.queue), ["b", "c"]);
+}
+
+#[test]
+fn a_finished_queue_starts_a_new_round() {
+    let l = logic();
+    let mut s = l.apply(&SessionSnapshot::default(), &Cmd::PlayAll { tracks: vec![track("a"), track("b")], index: 0, shuffle: false }, "me");
+    s = l.apply(&s, &Cmd::Skip, "me");
+    s = end(&l, &s);
+    assert!(s.anchor.item.is_none());
+    assert!(s.round.is_empty());
+    s = l.apply(&s, &Cmd::Add { track: track("c"), play_next: false }, "me");
+    s = l.apply(&s, &Cmd::Repeat { mode: RepeatMode::All }, "me");
+    s = end(&l, &s);
+    assert_eq!(now_playing(&s), "c");
+    assert!(s.queue.is_empty());
+}
+
 #[test]
 fn pause_and_resume_keep_position() {
     let l = logic();

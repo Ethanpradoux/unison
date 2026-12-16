@@ -25,6 +25,13 @@ object Gapless {
         }
     }
 
+    /** Le passage manuel ignore la répétition du titre. Le prochain tour peut être remélangé. */
+    fun canSkip(s: SessionSnapshot): Boolean =
+        s.anchor.item != null && (s.queue.isNotEmpty() || s.repeat == RepeatMode.ALL)
+
+    fun afterSkip(s: SessionSnapshot): QueueItem? =
+        if (s.repeat == RepeatMode.ONE) s.queue.firstOrNull() else upcoming(s)
+
     /** Ce qu'il faut faire pour que le lecteur joue le titre voulu. */
     sealed interface Step {
         /** C'est déjà le titre du lecteur. */

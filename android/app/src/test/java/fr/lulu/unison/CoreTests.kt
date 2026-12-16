@@ -420,6 +420,16 @@ class GaplessTest {
         assertEquals(a, Gapless.upcoming(snap(a, repeat = RepeatMode.ALL)))
     }
 
+    @Test fun manualSkipUsesTheRoundEvenWhenHistoryDiffers() {
+        val end = snap(a, round = listOf(c), repeat = RepeatMode.ALL).copy(history = listOf(b))
+        assertTrue(Gapless.canSkip(end))
+        assertEquals(c, Gapless.afterSkip(end))
+        assertTrue(Gapless.canSkip(end.copy(shuffle = true)))
+        assertNull(Gapless.afterSkip(end.copy(shuffle = true)))
+        assertFalse(Gapless.canSkip(snap(a)))
+        assertEquals(b, Gapless.afterSkip(snap(a, listOf(b), repeat = RepeatMode.ONE)))
+    }
+
     @Test fun upcomingMatchesWhatTheSessionPlaysNext() {
         // L'enchaînement préparé doit être exactement le titre que la session choisira à la fin.
         val logic = SessionLogic(now = { 0L })

@@ -457,7 +457,7 @@ impl Syncer {
                     let r = by_id[&id];
                     let row = json!({
                         "id": id, "name": string(r, "name"), "tracks": [], "created_at": number(r, "created_at"),
-                        "deleted": true, "changed_at": now,
+                        "deleted": true, "changed_at": merge::changed_at(now, Some(number(r, "changed_at"))),
                     });
                     self.upsert(token, "playlists", "user_id,id", "merge-duplicates", &[row]).await?;
                     *sent = true;

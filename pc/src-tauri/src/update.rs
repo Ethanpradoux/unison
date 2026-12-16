@@ -2,9 +2,9 @@
 //! s'exécute puis relance Unison, et un paquet deb ou rpm est installé par apt / dnf après une demande de mot de passe
 //! (pkexec). Les autres installations (Arch…) renvoient vers la page de la release.
 use serde::Serialize;
-use std::sync::atomic::{AtomicBool, Ordering};
+use tokio::sync::Mutex;
 use tauri::{AppHandle, Emitter};
-use unison_net::update;
+use unison_net::update::{self, Method};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -20,21 +20,6 @@ pub struct Available {
 #[cfg(not(windows))]
 fn appimage() -> Option<std::path::PathBuf> {
     std::env::var_os("APPIMAGE").map(std::path::PathBuf::from).filter(|p| p.is_file())
-}
-
-/// Comment cette installation se met à jour.
-#[derive(Clone, Copy, PartialEq)]
-#[cfg_attr(not(windows), allow(dead_code))]
-enum Method {
-    /// L'AppImage se remplace elle-même.
-    AppImage,
-    /// Installateur Windows, pour une installation faite par l'installateur (qui laisse `uninstall.exe` à côté du
-    /// programme ; une copie isolée de l'exécutable ne l'a pas).
-    Windows,
-    /// Paquet installé par apt.
-    Deb,
-    /// Paquet installé par dnf / zypper.
-    Rpm,
 }
 
 /// Vrai si `cmd args` réussit (sortie ignorée).
@@ -54,7 +39,7 @@ fn method() -> Option<Method> {
         // Un paquet : le système sait à quel paquet appartient l'exécutable, et pkexec peut demander le mot de passe.
         let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
         let exe = exe.as_os_str();
-        if !exe.to_string_lossy().starts_with("/usr/") || !succeeds("which", &["pkexec".as_ref()]) {
+        if !exe.to_string_lossy().starts_with("/usr/") {
             return None;
         }
         if succeeds("dpkg", &["-S".as_ref(), exe]) {
@@ -88,13 +73,25 @@ fn private_dir() -> std::io::Result<std::path::PathBuf> {
     Err(last.unwrap_or_else(|| std::io::Error::other("aucun nom libre")))
 }
 
-/// Fichier de la release qui met à jour cette installation.
-fn asset_for(release: &update::Release, method: Method) -> Option<&update::Asset> {
+#[cfg(not(windows))]
+fn manager(method: Method) -> Option<&'static [&'static str]> {
+    let available = |name: &str| succeeds("which", &[name.as_ref()]);
+    if !available("pkexec") {
+        return None;
+    }
     match method {
-        Method::AppImage => release.appimage.as_ref(),
-        Method::Windows => release.windows.as_ref(),
-        Method::Deb => release.deb.as_ref(),
-        Method::Rpm => release.rpm.as_ref(),
+        Method::Deb if available("apt-get") => Some(&["apt-get", "install", "-y"]),
+        Method::Rpm if available("dnf") => Some(&["dnf", "install", "-y"]),
+        Method::Rpm if available("zypper") => Some(&["zypper", "--non-interactive", "install", "--allow-unsigned-rpm"]),
+        _ => None,
+    }
+}
+
+fn installable(method: Method) -> bool {
+    match method {
+        #[cfg(not(windows))]
+        Method::Deb | Method::Rpm => manager(method).is_some(),
+        _ => true,
     }
 }
 
@@ -103,46 +100,51 @@ fn asset_for(release: &update::Release, method: Method) -> Option<&update::Asset
 pub async fn check_update(app: AppHandle) -> Result<Option<Available>, String> {
     let current = app.package_info().version.to_string();
     let method = method();
-    Ok(update::latest().await?.filter(|r| update::is_newer(&r.version, &current)).map(|r| Available {
-        installable: method.is_some_and(|m| asset_for(&r, m).is_some()),
+    Ok(update::latest(method.unwrap_or_default()).await?.filter(|r| update::is_newer(&r.version, &current)).map(|r| Available {
+        installable: method.is_some_and(installable),
         version: r.version,
         notes: r.notes,
         page: r.page,
     }))
 }
 
-static INSTALLING: AtomicBool = AtomicBool::new(false);
+static INSTALLING: Mutex<()> = Mutex::const_new(());
 
 /// Télécharge la dernière version, remplace l'AppImage (ou lance l'installateur Windows) et relance Unison.
 #[tauri::command]
 pub async fn install_update(app: AppHandle) -> Result<(), String> {
-    if INSTALLING.swap(true, Ordering::SeqCst) {
-        return Err("Mise à jour déjà en cours".into());
-    }
-    let result = async {
-        let method = method().ok_or("Cette installation ne peut pas se mettre à jour toute seule")?;
-        let current = app.package_info().version.to_string();
-        let release = update::latest().await?.filter(|r| update::is_newer(&r.version, &current)).ok_or("Unison est déjà à jour")?;
-        let asset = asset_for(&release, method).ok_or("Cette version n'a pas de paquet pour cet ordinateur")?;
-        let target = match method {
-            #[cfg(not(windows))]
-            Method::AppImage => appimage().ok_or("Cette installation ne peut pas se mettre à jour toute seule")?,
-            _ => {
-                let dir = private_dir().map_err(|e| format!("Écriture impossible : {e}"))?;
-                let name = asset.url.rsplit('/').next().unwrap_or("unison-update");
-                dir.join(name)
-            }
-        };
-        let events = app.clone();
-        update::replace_with(asset, &target, move |p| {
-            let _ = events.emit("update-progress", p);
-        })
-        .await?;
-        Ok::<_, String>((method, target))
-    }
+    let _guard = INSTALLING.try_lock().map_err(|_| "Mise à jour déjà en cours")?;
+    let method = method().ok_or("Cette installation ne peut pas se mettre à jour toute seule")?;
+    #[cfg(not(windows))]
+    let command = match method {
+        Method::Deb | Method::Rpm => manager(method).ok_or("Gestionnaire de paquets introuvable")?,
+        _ => &[] as &[&str],
+    };
+    let current = app.package_info().version.to_string();
+    let release = update::latest(method).await?.filter(|r| update::is_newer(&r.version, &current)).ok_or("Unison est déjà à jour")?;
+    let asset = release.installer(method).ok_or("Cette version n'a pas de paquet pour cet ordinateur")?;
+    let target = match method {
+        #[cfg(not(windows))]
+        Method::AppImage => appimage().ok_or("Cette installation ne peut pas se mettre à jour toute seule")?,
+        _ => {
+            let dir = private_dir().map_err(|e| format!("Écriture impossible : {e}"))?;
+            let name = asset.url.rsplit('/').next().unwrap_or("unison-update");
+            dir.join(name)
+        }
+    };
+    let events = app.clone();
+    let download = update::replace_with(asset, &target, move |p| {
+        let _ = events.emit("update-progress", p);
+    })
     .await;
-    INSTALLING.store(false, Ordering::SeqCst);
-    let (method, target) = result?;
+    if let Err(error) = download {
+        if method != Method::AppImage {
+            if let Some(dir) = target.parent() {
+                let _ = std::fs::remove_dir(dir);
+            }
+        }
+        return Err(error);
+    }
     match method {
         #[cfg(windows)]
         Method::Windows => {
@@ -156,14 +158,7 @@ pub async fn install_update(app: AppHandle) -> Result<(), String> {
         #[cfg(not(windows))]
         Method::Deb | Method::Rpm => {
             // pkexec ouvre la fenêtre d'authentification du système ; le paquet remplace l'ancienne version, puis on relance.
-            let manager: &[&str] = if method == Method::Deb {
-                &["apt-get", "install", "-y"]
-            } else if succeeds("which", &["dnf".as_ref()]) {
-                &["dnf", "install", "-y"]
-            } else {
-                &["zypper", "--non-interactive", "install", "--allow-unsigned-rpm"]
-            };
-            let status = tokio::process::Command::new("pkexec").args(manager).arg(&target).status().await;
+            let status = tokio::process::Command::new("pkexec").args(command).arg(&target).status().await;
             let _ = std::fs::remove_dir_all(target.parent().unwrap_or(&target));
             match status {
                 Ok(s) if s.code() == Some(126) || s.code() == Some(127) => Err("Installation annulée".into()),

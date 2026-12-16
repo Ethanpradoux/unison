@@ -70,6 +70,7 @@ export const homeShortcuts = () => invoke<{ items: PlayContext[] }>("home_shortc
 import type { TogetherStatus } from "./types";
 export const togetherHost = () => invoke<string>("together_host");
 export const togetherJoin = (uri: string) => invoke<void>("together_join", { uri });
+export const togetherKeepQueue = () => invoke<void>("together_keep_queue");
 export const togetherLeave = () => invoke<void>("together_leave");
 export const togetherStatus = () => invoke<TogetherStatus>("together_status");
 

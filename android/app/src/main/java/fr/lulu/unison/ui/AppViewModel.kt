@@ -871,6 +871,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun keepQueue() = viewModelScope.launch {
+        toast(if (sessions.keepQueue()) "File transférée sur cet appareil" else "Transfert indisponible")
+    }
+
     fun leave() = viewModelScope.launch { sessions.leave() }
     fun dismissBusy() { _busy.value = Busy.Idle }
     fun setListenHere(on: Boolean) = sessions.setListenHere(on)

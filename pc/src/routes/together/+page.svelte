@@ -64,6 +64,10 @@
       <ul class="members row">
         {#each members as m (m.id)}<li><span class="dot" style="background:{intColor(m.color)}">{m.name.slice(0, 1).toUpperCase()}</span><span class="n">{m.name}</span></li>{/each}
       </ul>
+      {#if player.current && !player.current.id.startsWith("blind:")}
+        <p>Quitter et remplacer ma file par celle du groupe, sans interrompre les autres.</p>
+        <button class="btn primary" onclick={() => api.togetherKeepQueue().catch(e => player.toast(String(e)))}>Continuer ici</button>
+      {/if}
       <button class="btn" onclick={() => api.togetherLeave()}><LogOut size={17} />Quitter la session</button>
     </section>
   {:else}

@@ -229,6 +229,7 @@ pub fn run() {
             commands::delete_download,
             commands::together_host,
             commands::together_join,
+            commands::together_keep_queue,
             commands::together_leave,
             commands::together_status,
         ])

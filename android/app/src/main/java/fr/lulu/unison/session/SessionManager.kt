@@ -169,6 +169,16 @@ class SessionManager(
         local.unshare()
     }
 
+    suspend fun keepQueue() = gate.withLock {
+        val guest = _guest.value ?: return@withLock false
+        val s = guest.snapshot.value
+        if (s.blind != null || s.anchor.item == null || local.snapshot.value.blind != null) return@withLock false
+        val anchor = s.anchor.copy(positionMs = s.anchor.positionAt(guest.hostNow()))
+        local.take(s.copy(anchor = anchor, history = emptyList()))
+        leaveGuest()
+        true
+    }
+
     private suspend fun leaveGuest() {
         val g = _guest.value ?: return
         _active.value = local

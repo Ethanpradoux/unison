@@ -610,8 +610,15 @@ impl Controller {
 
     /// Remplace l'état (reçu de l'hôte) côté invité.
     pub fn adopt(&self, snap: SessionSnapshot) {
+        self.apply_snapshot(snap, false);
+    }
+
+    pub(crate) fn apply_snapshot(&self, snap: SessionSnapshot, guest_only: bool) {
         {
             let mut st = self.st.lock().unwrap();
+            if guest_only && !matches!(st.role, Role::Guest) {
+                return;
+            }
             if snap.version < st.snap.version && snap.session_id == st.snap.session_id {
                 return;
             }

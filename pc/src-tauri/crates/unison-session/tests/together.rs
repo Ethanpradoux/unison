@@ -52,7 +52,13 @@ fn host_and_guest_share_queue() {
     assert!(rt.block_on(unison_session::join(&guest2, &bad)).is_err());
 
     // Départ de l'invité.
-    unison_session::leave(&guest);
+    unison_session::together::keep_queue(&guest).unwrap();
+    let solo = guest.snapshot();
+    assert_eq!(solo.members.len(), 1);
+    assert_eq!(solo.anchor.item.unwrap().track.id, "a");
+    assert_eq!(solo.queue, host.snapshot().queue);
+    assert_ne!(solo.session_id, host.snapshot().session_id);
+    assert!(unison_session::together::keep_queue(&guest).is_err());
     assert!(wait(|| host.snapshot().members.len() == 1, 5), "départ non vu");
     unison_session::host_stop(&host);
 }

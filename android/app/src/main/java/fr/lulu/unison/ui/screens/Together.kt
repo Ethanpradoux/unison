@@ -211,6 +211,13 @@ fun TogetherScreen(vm: AppViewModel, onShare: (TransportKind) -> Unit, onScan: (
                         }
                     }
 
+                    if (!vm.isHost && snap.blind == null && snap.anchor.item != null) {
+                        Spacer(Modifier.height(14.dp))
+                        ChoiceCard(
+                            R.drawable.ic_play_fill, "Continuer ici",
+                            "Quitter la session et remplacer ma file par celle du groupe, sans interrompre les autres.",
+                        ) { vm.keepQueue() }
+                    }
                     if (vm.isHost) {
                         Spacer(Modifier.height(14.dp))
                         ChoiceCard(

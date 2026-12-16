@@ -13,10 +13,16 @@
   /** Temps laissé à un extrait pour démarrer avant de passer au suivant. */
   const LOAD_TIMEOUT_MS = 20_000;
 
-  let sources = $state<{ name: string; favorite: boolean; tracks: Track[] }[] | null>(null);
+  let library = $state<{ name: string; favorite: boolean; tracks: Track[] }[] | null>(null);
   let picked = $state(0);
   let count = $state(10);
   let seconds = $state(20);
+  let mode = $state("Titres");
+  let faster = $state(false);
+  let death = $state(false);
+  let input = $state("");
+  let record = $state(0);
+  const recordKey = $derived(["blind", mode, count, seconds, faster, death].join("-"));
 
   let phase = $state<"setup" | "loading" | "guess" | "reveal" | "done">("setup");
   let rounds = $state<blind.Round[]>([]);
@@ -31,8 +37,12 @@
   let ticker: ReturnType<typeof setInterval> | undefined;
   let unlisten: (() => void) | undefined;
 
+  const sources = $derived(mode === "Artistes"
+    ? library?.map(s => ({ ...s, tracks: blind.artistPool(s.tracks, seconds * 1000) })) : library);
   const round = $derived(rounds[at]);
   const total = $derived(blind.summary(results));
+  const duration = $derived(blind.duration(seconds, at, faster));
+  const eliminated = $derived(death && phase === "reveal" && results.at(-1)?.ok === false);
   const source = $derived(sources?.[picked]);
   const playable = $derived(source ? blind.pool(source.tracks, seconds * 1000).length : 0);
 
@@ -47,11 +57,11 @@
     try {
       const [favorites, lists] = await Promise.all([api.favorites(), api.playlists()]);
       const playlists = await Promise.all(lists.map(async (p) => ({ name: p.name, favorite: false, tracks: (await api.playlistTracks(p.pid)).map((r) => r.track) })));
-      sources = [{ name: "Favoris", favorite: true, tracks: favorites }, ...playlists];
-      picked = Math.max(0, sources.findIndex((s) => blind.pool(s.tracks).length >= blind.MIN_TRACKS));
+      library = [{ name: "Favoris", favorite: true, tracks: favorites }, ...playlists];
+      picked = Math.max(0, library.findIndex((s) => blind.pool(s.tracks).length >= blind.MIN_TRACKS));
     } catch (e) {
       player.toast(String(e));
-      sources = [];
+      library = [];
     }
   });
 
@@ -67,8 +77,11 @@
   }
 
   async function start() {
-    const next = blind.rounds(source!.tracks, count, seconds * 1000);
-    if (!next.length) return;
+    const next = (mode === "Artistes" ? blind.artistRounds : blind.rounds)(source!.tracks, count, seconds * 1000);
+    if (!next.length) {
+      player.toast(mode === "Artistes" ? "Choisis au moins quatre artistes avec des extraits assez longs" : "Pas assez de titres");
+      return;
+    }
     try { await invoke("blind_start"); }
     catch (e) { player.toast(String(e)); return; }
     rounds = next;
@@ -80,6 +93,7 @@
     stopTimers();
     at = i;
     chosen = null;
+    input = "";
     phase = "loading";
     uid = "";
     try { uid = await invoke<string>("blind_clip", { track: rounds[i].track, offsetMs: rounds[i].offsetMs }); }
@@ -94,9 +108,9 @@
     stopTimers();
     phase = "guess";
     startedAt = performance.now();
-    left = seconds * 1000;
-    ticker = setInterval(() => (left = Math.max(0, seconds * 1000 - (performance.now() - startedAt))), 100);
-    timer = setTimeout(() => reveal(null), seconds * 1000);
+    left = duration;
+    ticker = setInterval(() => (left = Math.max(0, duration - (performance.now() - startedAt))), 100);
+    timer = setTimeout(() => reveal(null), duration);
   }
 
   function reveal(choice: number | null) {
@@ -105,7 +119,7 @@
     chosen = choice;
     const elapsedMs = performance.now() - startedAt;
     const ok = choice === round.correct;
-    results = [...results, { ok, elapsedMs, points: ok ? blind.points(elapsedMs, seconds * 1000) : 0 }];
+    results = [...results, { ok, elapsedMs, points: ok ? blind.points(elapsedMs, duration) : 0 }];
     phase = "reveal";
     // La musique continue pendant la révélation.
     timer = setTimeout(advance, blind.REVEAL_MS);
@@ -113,9 +127,14 @@
 
   function advance() {
     stopTimers();
-    if (at + 1 < rounds.length) play(at + 1);
+    if (!eliminated && at + 1 < rounds.length) play(at + 1);
     else {
       phase = "done";
+      record = total.points;
+      try {
+        record = Math.max(record, Number(localStorage.getItem(recordKey)) || 0);
+        localStorage.setItem(recordKey, String(record));
+      } catch { /* The game also works when storage is disabled. */ }
       invoke("blind_end");
     }
   }
@@ -129,7 +148,7 @@
   function key(e: KeyboardEvent) {
     if (phase === "setup") return;
     if (e.key === "Escape") quit();
-    else if (phase === "guess" && ["1", "2", "3", "4"].includes(e.key) && Number(e.key) <= round.choices.length) reveal(Number(e.key) - 1);
+    else if (mode !== "Expert" && phase === "guess" && ["1", "2", "3", "4"].includes(e.key) && Number(e.key) <= round.choices.length) reveal(Number(e.key) - 1);
   }
 
   /** Les pages sont dans un conteneur animé, qui bornerait le plein écran : on remonte le jeu à côté de lui. */
@@ -146,6 +165,16 @@
 
   {#if sources}
     <p class="muted">Devine le titre à partir d'un extrait. Plus tu réponds vite, plus tu marques.</p>
+    <h3>Mode</h3>
+    <div class="chips">
+      {#each ["Titres", "Artistes", "Expert"] as name}
+        <button class="chip" class:active={mode === name} onclick={() => (mode = name)}>{name}</button>
+      {/each}
+      <button class="chip" class:active={faster} aria-pressed={faster} onclick={() => (faster = !faster)}>−2 s par manche</button>
+      <button class="chip" class:active={death} aria-pressed={death} onclick={() => (death = !death)}>Mort subite</button>
+    </div>
+    {#if mode === "Artistes"}<p>Un extrait par artiste · {playable} disponibles. Il faut quatre artistes différents.</p>{/if}
+    {#if mode === "Expert"}<p>Écris le titre sans propositions. Accents et ponctuation sont facultatifs.</p>{/if}
     <h3>Sur quoi ?</h3>
     <div class="sources">
       {#each sources as s, i}
@@ -182,21 +211,32 @@
           <p class="muted">Chargement de l'extrait</p>
         {:else if phase === "guess"}
           <div class="count">{Math.ceil(left / 1000)}</div>
-          <div class="time"><i style="width:{(left / (seconds * 1000)) * 100}%"></i></div>
-          <h2>Quel est ce titre ?</h2>
+          <div class="time"><i style="width:{(left / duration) * 100}%"></i></div>
+          <h2>{mode === "Artistes" ? "Qui chante ?" : "Quel est ce titre ?"}</h2>
+          {#if mode === "Expert"}
+            <form onsubmit={(e) => {
+              e.preventDefault();
+              if (input.trim()) reveal(blind.matchesTitle(input, round.track.title) ? round.correct : -1);
+            }}>
+              <input aria-label="Titre" placeholder="Titre" maxlength="256" bind:value={input} autocomplete="off" />
+              <button class="btn primary" disabled={!input.trim()}>Valider</button>
+            </form>
+          {:else}
           <div class="choices">
             {#each round.choices as c, i}<button onclick={() => reveal(i)}><kbd>{i + 1}</kbd>{c}</button>{/each}
           </div>
+          {/if}
         {:else if phase === "reveal"}
           {@const r = results[results.length - 1]}
           <Cover src={round.track.cover} size={200} radius={20} />
           <h2>{round.track.title}</h2>
           <p class="muted">{round.track.artist}</p>
-          <p class="verdict" class:ok={r.ok}>{r.ok ? `Bien joué ! +${r.points} points` : chosen === null ? "Temps écoulé" : `Raté : ${round.choices[chosen]}`}</p>
-          <button class="btn primary" onclick={advance}>{at + 1 < rounds.length ? "Manche suivante" : "Voir le score"}</button>
+          <p class="verdict" class:ok={r.ok}>{r.ok ? `Bien joué ! +${r.points} points` : chosen === null ? "Temps écoulé" : `Raté : ${chosen === -1 ? input : round.choices[chosen]}`}</p>
+          <button class="btn primary" onclick={advance}>{!eliminated && at + 1 < rounds.length ? "Manche suivante" : "Voir le score"}</button>
         {:else}
           <Trophy size={54} />
           <div class="count">{total.points}</div>
+          <p>Record personnel · {record} pts</p>
           <h2>{total.correct} / {total.total} bonnes réponses</h2>
           <p class="muted">
             Meilleure série : {total.bestStreak}{#if total.averageMs !== null}{" · "}réponse en {(total.averageMs / 1000).toFixed(1)} s en moyenne{/if}
@@ -215,7 +255,9 @@
   .source.on { border-color: var(--c1); background: var(--surface-2); }
   .source:disabled { opacity: 0.4; cursor: default; }
   .source span { flex: 1; min-width: 0; } .source small { color: var(--muted); font-weight: 500; }
-  .chips { display: flex; gap: 8px; }
+  form { display: flex; gap: 12px; }
+  form input { padding: 12px; background: var(--surface-2); color: inherit; border-radius: 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
   .start { margin-top: 28px; }
   .game { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: radial-gradient(120% 100% at 50% 0%, #3b2393, #0b0b14 70%); }
   header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 26px; }

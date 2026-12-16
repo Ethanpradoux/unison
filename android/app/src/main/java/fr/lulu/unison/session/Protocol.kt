@@ -68,7 +68,7 @@ sealed interface Cmd {
 
     /** Réponse à la manche [round] : indice de la proposition choisie. */
     @Serializable @SerialName("blindAnswer")
-    data class BlindAnswer(val round: Int, val choice: Int) : Cmd
+    data class BlindAnswer(val round: Int, val choice: Int, val text: String? = null) : Cmd
 
     /** Ferme la partie (hôte seulement) : la session retrouve sa file. */
     @Serializable @SerialName("blindEnd")

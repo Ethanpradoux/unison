@@ -32,6 +32,8 @@ class BlindLogic(
         if (pool.size < MIN_TRACKS) return s
         val picked = pool.take(config.rounds.coerceIn(1, pool.size))
         val rounds = picked.map { round(it, pool, config) }
+        if (config.artistOnly && (pool.any { it.artist.isBlank() } ||
+                pool.distinctBy { it.artist.trim().lowercase() }.size < CHOICES)) return s
         val startAt = now() + FIRST_DELAY_MS
         val game = BlindGame(
             config = config,
@@ -45,12 +47,16 @@ class BlindLogic(
     }
 
     /** Réponse de [by] à la manche [round]. La première réponse compte ; elle est ignorée hors de la phase de jeu. */
-    fun answer(s: SessionSnapshot, by: String, round: Int, choice: Int): SessionSnapshot {
+    fun answer(s: SessionSnapshot, by: String, round: Int, index: Int, text: String? = null): SessionSnapshot {
         val g = s.blind ?: return s
         val r = g.current ?: return s
         val t = now()
         if (g.phase != BlindPhase.GUESS || round != g.round) return s
         if (t < g.roundStartMs || t >= g.deadlineMs) return s
+        val choice = if (g.config.expert) {
+            if (text.isNullOrBlank() || text.length > 256) return s
+            if (matchesTitle(text, r.track.title)) r.correct else (r.correct + 1) % r.choices.size
+        } else index
         if (choice !in r.choices.indices || g.guessOf(by) != null || s.member(by) == null) return s
         val withGuess = s.copy(blind = g.copy(guesses = g.guesses + BlindGuess(by, choice, t - g.roundStartMs)), version = s.version + 1)
         return if (allAnswered(withGuess)) reveal(withGuess) else withGuess
@@ -90,7 +96,7 @@ class BlindLogic(
     private fun reveal(s: SessionSnapshot): SessionSnapshot {
         val g = s.blind ?: return s
         val r = g.current ?: return s
-        val scored = g.guesses.map { if (it.choice == r.correct) it.copy(points = points(it.elapsedMs, g.config.clipMs)) else it }
+        val scored = g.guesses.map { if (it.choice == r.correct) it.copy(points = points(it.elapsedMs, g.durationMs)) else it }
         val scores = withMembers(g.scores, s.members).map { sc ->
             val won = scored.firstOrNull { it.memberId == sc.memberId && it.choice == r.correct }
             if (won == null) sc.copy(history = sc.history + false)
@@ -103,7 +109,7 @@ class BlindLogic(
     private fun next(s: SessionSnapshot): SessionSnapshot {
         val g = s.blind ?: return s
         val scores = withMembers(g.scores, s.members)
-        if (g.isLast) {
+        if (g.isLast || g.eliminated) {
             return s.copy(
                 blind = g.copy(phase = BlindPhase.DONE, deadlineMs = 0, scores = scores),
                 anchor = PlayAnchor(),
@@ -116,7 +122,7 @@ class BlindLogic(
             round = i,
             phase = BlindPhase.GUESS,
             roundStartMs = startAt,
-            deadlineMs = startAt + g.config.clipMs,
+            deadlineMs = startAt + g.config.duration(i),
             guesses = emptyList(),
             scores = scores,
         )
@@ -133,9 +139,12 @@ class BlindLogic(
     private fun round(track: Track, pool: List<Track>, config: BlindConfig): BlindRound {
         // Des propositions d'autres artistes d'abord : elles se confondent moins avec la bonne.
         val (sameArtist, others) = shuffle(pool.filter { key(it) != key(track) }).partition { it.artist.equals(track.artist, ignoreCase = true) }
-        val choices = (others + sameArtist).take(CHOICES - 1).map(::label).toMutableList()
+        val choices = if (config.artistOnly) {
+            others.map { it.artist.trim() }.filter { it.isNotEmpty() && !it.equals(track.artist.trim(), true) }
+                .distinctBy { it.lowercase() }.take(CHOICES - 1).toMutableList()
+        } else (others + sameArtist).take(CHOICES - 1).map(::label).toMutableList()
         val correct = random(choices.size + 1)
-        choices.add(correct, label(track))
+        choices.add(correct, if (config.artistOnly) track.artist.trim() else label(track))
         return BlindRound(track, choices, correct, offsetFor(track, config))
     }
 
@@ -156,6 +165,13 @@ class BlindLogic(
     }
 
     companion object {
+        fun matchesTitle(input: String, title: String): Boolean {
+            fun normalize(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD)
+                .filter { it.isLetterOrDigit() }
+            val key = normalize(title)
+            return if (key.isEmpty()) input.trim() == title.trim() else normalize(input) == key
+        }
+
         const val MIN_TRACKS = 4
         const val MAX_POOL = 1_000
         const val CHOICES = 4

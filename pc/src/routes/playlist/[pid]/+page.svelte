@@ -54,17 +54,18 @@
         </div>
       </div>
     </div>
-    {#key pid}
-      <TrackSearch {tracks}>
-        {#snippet children(i)}
-          {@const r = rows[i]}
-          {#key r.rowId}
-            <TrackRow track={r.track} index={i} onplay={() => player.play(tracks, i, false, ctx)} extra={[{ label: "Retirer de la playlist", danger: true, run: () => drop([r.rowId]) }]} removal={{ label: "Retirer de la playlist", item: r.rowId, run: drop }} />
-          {/key}
-        {/snippet}
-      </TrackSearch>
-    {/key}
-    {#if !rows.length}
+    {#if rows.length}
+      {#key pid}
+        <TrackSearch {tracks}>
+          {#snippet children(i)}
+            {@const r = rows[i]}
+            {#key r.rowId}
+              <TrackRow track={r.track} index={i} onplay={() => player.play(tracks, i, false, ctx)} extra={[{ label: "Retirer de la playlist", danger: true, run: () => drop([r.rowId]) }]} removal={{ label: "Retirer de la playlist", item: r.rowId, run: drop }} />
+            {/key}
+          {/snippet}
+        </TrackSearch>
+      {/key}
+    {:else}
       <div class="muted empty">Cette playlist est vide. Ajoute des titres avec le menu ⋮ de n'importe quel morceau.</div>
     {/if}
   {/if}

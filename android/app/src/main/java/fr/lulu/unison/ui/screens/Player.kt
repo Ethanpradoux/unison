@@ -81,6 +81,7 @@ import fr.lulu.unison.lyrics.LyricLine
 import fr.lulu.unison.lyrics.Lyrics
 import fr.lulu.unison.model.QueueItem
 import fr.lulu.unison.model.RepeatMode
+import fr.lulu.unison.playback.Gapless
 import fr.lulu.unison.model.SessionSnapshot
 import fr.lulu.unison.session.Cmd
 import fr.lulu.unison.lyrics.LyricFade
@@ -205,7 +206,8 @@ fun PlayerScreen(vm: AppViewModel, page: PlayerPage, onPage: (PlayerPage) -> Uni
                         PlayerPage.Art -> ArtPage(
                             cover = track?.cover,
                             playing = snap.anchor.playing,
-                            nextCover = nextCover(snap),
+                            nextCover = Gapless.afterSkip(snap)?.track?.cover,
+                            hasNext = Gapless.canSkip(snap),
                             // « Précédent » recommence le titre après 5 s : la pochette voisine est alors la même.
                             previousCover = { if (vm.positionMs() > 5_000) track?.cover else snap.history.lastOrNull()?.track?.cover ?: track?.cover },
                             onNext = { vm.send(Cmd.Skip) },
@@ -271,13 +273,6 @@ private fun PageToggle(iconOff: Int, iconOn: Int, label: String, active: Boolean
     }
 }
 
-/** Pochette du titre que « suivant » lancerait, ou null s'il n'y en a pas. */
-private fun nextCover(snap: SessionSnapshot): String? = when {
-    snap.queue.isNotEmpty() -> snap.queue.first().track.cover
-    snap.repeat == RepeatMode.ALL && snap.history.isNotEmpty() -> snap.history.first().track.cover
-    else -> null
-}
-
 /**
  * Pochette qu'on fait glisser pour changer de titre : vers la gauche le suivant, vers la droite le précédent.
  * Elle suit le doigt (avec un léger basculement), part au-delà d'un seuil ou d'un geste vif, et revient en
@@ -288,6 +283,7 @@ private fun ArtPage(
     cover: String?,
     playing: Boolean,
     nextCover: String?,
+    hasNext: Boolean,
     previousCover: () -> String?,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
@@ -307,7 +303,7 @@ private fun ArtPage(
     var leaving by remember { mutableStateOf<String?>(null) }
     var leavingSince by remember { mutableLongStateOf(0L) }
     val currentCover by rememberUpdatedState(cover)
-    val canNext by rememberUpdatedState(nextCover != null)
+    val canNext by rememberUpdatedState(hasNext)
 
     // Le nouveau titre est arrivé : la pochette voisine, déjà au centre, devient la pochette courante sans saut.
     LaunchedEffect(cover) {

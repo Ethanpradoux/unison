@@ -34,10 +34,34 @@ pub struct Release {
     pub rpm: Option<Asset>,
 }
 
+/// Comment cette installation se met à jour.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Method {
+    /// L'AppImage se remplace elle-même.
+    AppImage,
+    /// Installateur Windows, pour une installation faite par l'installateur (qui laisse `uninstall.exe` à côté du
+    /// programme ; une copie isolée de l'exécutable ne l'a pas).
+    Windows,
+    /// Paquet installé par apt.
+    Deb,
+    /// Paquet installé par dnf / zypper.
+    Rpm,
+}
+
+impl Default for Method {
+    fn default() -> Self {
+        if cfg!(windows) { Self::Windows } else { Self::AppImage }
+    }
+}
+
 impl Release {
-    /// Paquet qui met à jour ce système : l'installateur sous Windows, l'AppImage ailleurs.
-    pub fn installer(&self) -> Option<&Asset> {
-        if cfg!(windows) { self.windows.as_ref() } else { self.appimage.as_ref() }
+    pub fn installer(&self, method: Method) -> Option<&Asset> {
+        match method {
+            Method::AppImage => self.appimage.as_ref(),
+            Method::Windows => self.windows.as_ref(),
+            Method::Deb => self.deb.as_ref(),
+            Method::Rpm => self.rpm.as_ref(),
+        }
     }
 }
 
@@ -60,12 +84,12 @@ pub fn is_newer(candidate: &str, current: &str) -> bool {
     (0..a.len().max(b.len())).map(|i| (at(&a, i), at(&b, i))).find(|(x, y)| x != y).is_some_and(|(x, y)| x > y)
 }
 
-/// Release la plus récente qui contient le paquet de ce système (voir [`Release::installer`]), dans la liste renvoyée
+/// Release la plus récente qui contient le paquet demandé (voir [`Release::installer`]), dans la liste renvoyée
 /// par GitHub (déjà triée du plus récent au plus ancien). Une release sans paquet PC (correctif Android seul, ou
 /// construction PC ratée) est sautée.
-pub fn pick_release(text: &str) -> Option<Release> {
+pub fn pick_release(text: &str, method: Method) -> Option<Release> {
     let list: Value = serde_json::from_str(text).ok()?;
-    list.as_array()?.iter().filter_map(release_of).find(|r| r.installer().is_some())
+    list.as_array()?.iter().filter_map(release_of).find(|r| r.installer(method).is_some())
 }
 
 /// Lit une release ; `None` pour un brouillon, une préversion, un autre tag que `vX.Y.Z` ou une réponse incomplète.
@@ -111,7 +135,7 @@ fn client() -> Result<reqwest::Client, String> {
 }
 
 /// Dernière release publiée, ou `None` s'il n'y en a pas encore.
-pub async fn latest() -> Result<Option<Release>, String> {
+pub async fn latest(method: Method) -> Result<Option<Release>, String> {
     let r = client()?
         .get(format!("https://api.github.com/repos/{REPO}/releases?per_page=30"))
         .header("Accept", "application/vnd.github+json")
@@ -125,7 +149,7 @@ pub async fn latest() -> Result<Option<Release>, String> {
     if !r.status().is_success() {
         return Err(format!("GitHub a répondu {}", r.status()));
     }
-    Ok(pick_release(&r.text().await.map_err(|e| e.to_string())?))
+    Ok(pick_release(&r.text().await.map_err(|e| e.to_string())?, method))
 }
 
 /// Télécharge `asset` et remplace `target` par ce fichier, rendu exécutable. `target` n'est touché

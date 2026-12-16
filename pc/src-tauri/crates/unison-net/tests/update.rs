@@ -31,7 +31,7 @@ fn reads_release_and_appimage() {
     assert_eq!((r.version.as_str(), r.notes.as_str()), ("0.2.0", "Nouveautés"));
     assert_eq!(r.appimage, Some(Asset { url: GOOD.into(), sha256: HASH.into(), size: 12 }));
     assert_eq!(r.windows, Some(Asset { url: SETUP.into(), sha256: HASH.into(), size: 34 }));
-    assert_eq!(r.installer(), if cfg!(windows) { r.windows.as_ref() } else { r.appimage.as_ref() });
+    assert_eq!(r.installer(Method::default()), if cfg!(windows) { r.windows.as_ref() } else { r.appimage.as_ref() });
 }
 
 #[test]
@@ -51,7 +51,7 @@ fn ignores_drafts_and_prereleases() {
 #[tokio::test]
 #[ignore = "réseau"]
 async fn live_latest() {
-    latest().await.unwrap();
+    latest(Method::default()).await.unwrap();
 }
 
 /// Sert `body` une fois en HTTP local.
@@ -101,11 +101,11 @@ fn picks_the_newest_release_that_has_an_appimage() {
     let android_only = r#"{"tag_name":"v2.18.0","html_url":"https://github.com/LuckyTheCookie/unison/releases/tag/v2.18.0","assets":[{"name":"Unison-v2.18.0.apk","browser_download_url":"x"}]}"#;
     let old = r#"{"tag_name":"pc-v0.9.0","html_url":"https://github.com/LuckyTheCookie/unison/releases/tag/pc-v0.9.0","assets":[]}"#;
     let both = release(GOOD, &format!("sha256:{HASH}"), "");
-    let r = pick_release(&format!("[{android_only},{old},{both}]")).unwrap();
+    let r = pick_release(&format!("[{android_only},{old},{both}]"), Method::default()).unwrap();
     assert_eq!(r.version, "0.2.0");
     assert!(r.appimage.is_some());
     assert!(parse_release(old).is_none());
-    assert!(pick_release(&format!("[{android_only}]")).is_none());
+    assert!(pick_release(&format!("[{android_only}]"), Method::default()).is_none());
 }
 
 #[test]
@@ -114,7 +114,7 @@ fn skips_releases_without_a_package_for_this_system() {
     let linux_only = r#"{"tag_name":"v0.3.0","html_url":"https://github.com/LuckyTheCookie/unison/releases/tag/v0.3.0","assets":[
         {"name":"Unison_0.3.0_amd64.AppImage","size":12,"browser_download_url":"https://github.com/LuckyTheCookie/unison/releases/download/v0.3.0/Unison_0.3.0_amd64.AppImage","digest":"sha256:0429218966f227cdf62c114e100ed905eaa89279a58f615de8b70e7550836fc7"}]}"#;
     let both = release(GOOD, &format!("sha256:{HASH}"), "");
-    let r = pick_release(&format!("[{linux_only},{both}]")).unwrap();
+    let r = pick_release(&format!("[{linux_only},{both}]"), Method::default()).unwrap();
     assert_eq!(r.version, if cfg!(windows) { "0.2.0" } else { "0.3.0" });
 }
 
@@ -126,6 +126,10 @@ fn reads_deb_and_rpm_packages() {
         {{"name":"Unison-Music_0.2.0_amd64.deb","size":5,"browser_download_url":"{base}/Unison-Music_0.2.0_amd64.deb","digest":"sha256:{HASH}"}},
         {{"name":"Unison-Music-0.2.0-1.x86_64.rpm","size":6,"browser_download_url":"{base}/Unison-Music-0.2.0-1.x86_64.rpm","digest":"sha256:{HASH}"}}]}}"#
     );
+    let list = format!("[{},{}]", release(GOOD, &format!("sha256:{HASH}"), ""), json);
+    assert!(pick_release(&list, Method::Deb).unwrap().deb.is_some());
+    assert!(pick_release(&list, Method::Rpm).unwrap().rpm.is_some());
+    assert!(pick_release(&format!("[{json}]"), Method::AppImage).is_none());
     let r = parse_release(&json).unwrap();
     assert_eq!(r.deb.map(|a| a.size), Some(5));
     assert_eq!(r.rpm.map(|a| a.size), Some(6));

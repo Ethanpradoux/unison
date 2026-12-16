@@ -354,7 +354,8 @@ class LibrarySync(
                     val r = byId.getValue(action.id)
                     upsert(token, "playlists", "user_id,id", "merge-duplicates", listOf(buildJsonObject {
                         put("id", action.id); put("name", r.string("name")); put("tracks", JsonArray(emptyList()))
-                        put("created_at", r.long("created_at")); put("deleted", true); put("changed_at", t)
+                        put("created_at", r.long("created_at")); put("deleted", true)
+                        put("changed_at", LibraryMerge.changedAt(t, r.long("changed_at")))
                     }))
                     links.remove(action.id)
                     sent = true

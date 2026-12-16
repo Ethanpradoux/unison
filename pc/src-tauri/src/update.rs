@@ -67,6 +67,27 @@ fn method() -> Option<Method> {
     }
 }
 
+/// Dossier neuf, à nous seuls, où télécharger le paquet. Il ne doit pas exister avant : sous Linux le paquet est
+/// ensuite installé en root, et un dossier de /tmp créé à l'avance par un autre compte lui permettrait de remplacer
+/// le fichier entre la vérification de l'empreinte et l'installation.
+fn private_dir() -> std::io::Result<std::path::PathBuf> {
+    let mut builder = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let mut last = None;
+    for attempt in 0..16u32 {
+        let dir = std::env::temp_dir().join(format!("unison-update-{}-{stamp:x}-{attempt}", std::process::id()));
+        // create (et non create_dir_all) échoue si le dossier existe déjà : on essaie alors un autre nom.
+        match builder.create(&dir) {
+            Ok(()) => return Ok(dir),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => last = Some(e),
+            Err(e) => return Err(e),
+        }
+    }
+    Err(last.unwrap_or_else(|| std::io::Error::other("aucun nom libre")))
+}
+
 /// Fichier de la release qui met à jour cette installation.
 fn asset_for(release: &update::Release, method: Method) -> Option<&update::Asset> {
     match method {
@@ -107,8 +128,7 @@ pub async fn install_update(app: AppHandle) -> Result<(), String> {
             #[cfg(not(windows))]
             Method::AppImage => appimage().ok_or("Cette installation ne peut pas se mettre à jour toute seule")?,
             _ => {
-                let dir = std::env::temp_dir().join(format!("unison-update-{}", std::process::id()));
-                std::fs::create_dir_all(&dir).map_err(|e| format!("Écriture impossible : {e}"))?;
+                let dir = private_dir().map_err(|e| format!("Écriture impossible : {e}"))?;
                 let name = asset.url.rsplit('/').next().unwrap_or("unison-update");
                 dir.join(name)
             }

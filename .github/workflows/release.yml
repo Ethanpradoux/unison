@@ -103,6 +103,11 @@ jobs:
           rpm=$(rpm -qp --qf '%{NAME}' src-tauri/target/release/bundle/rpm/*.rpm)
           echo "deb: $deb, rpm: $rpm"
           [ "$deb" = unison-music ] && [ "$rpm" = unison-music ] || { echo "::error::The Linux packages must be named unison-music"; exit 1; }
+          # Not a single file in common with the old "unison" package (/usr/bin/unison-linux...): rpm can't replace a
+          # package by version through Tauri, so the new one must install next to it without a file conflict.
+          if dpkg-deb -c src-tauri/target/release/bundle/deb/*.deb | grep -q unison-linux || rpm -qlp src-tauri/target/release/bundle/rpm/*.rpm | grep -q unison-linux; then
+            echo "::error::The Linux packages still ship files named unison-linux"; exit 1
+          fi
       - name: Collect
         run: |
           mkdir -p ../out

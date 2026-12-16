@@ -78,9 +78,9 @@
   .tabs button { display: flex; align-items: center; gap: 7px; padding: 8px 16px; border-radius: 999px; font-weight: 650; color: var(--muted); transition: all 0.25s; }
   .tabs button.active { background: rgba(255,255,255,0.16); color: var(--text); }
   .tabs b { font-size: 11px; background: var(--c1); color: #fff; border-radius: 999px; padding: 1px 7px; }
-  .body { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(340px, 46%) 1fr; gap: clamp(30px, 5vw, 90px); padding: 20px clamp(30px, 6vw, 110px) 34px; align-items: center; }
-  .left { display: flex; flex-direction: column; gap: 22px; max-width: 560px; justify-self: center; width: 100%; }
-  .art { position: relative; width: min(100%, 52vh); aspect-ratio: 1; align-self: center; transition: transform 0.7s var(--ease); }
+  .body { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(340px, 46%) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: clamp(30px, 5vw, 90px); padding: 20px clamp(30px, 6vw, 110px) 34px; align-items: center; }
+  .left { display: flex; flex-direction: column; gap: clamp(12px, 3vh - 6px, 22px); min-width: 0; max-width: 560px; justify-self: center; width: 100%; }
+  .art { position: relative; width: min(100%, 52vh, 100vh - 350px); aspect-ratio: 1; align-self: center; transition: transform 0.7s var(--ease); }
   .art.paused { transform: scale(0.9); }
   .glow { position: absolute; inset: 8%; border-radius: 30px; background: linear-gradient(135deg, var(--c1), var(--c2)); filter: blur(40px); opacity: 0.5; transform: translateY(6%); }
   .art :global(.cover) { position: relative; box-shadow: 0 40px 80px -20px rgba(0,0,0,0.8); }
@@ -88,6 +88,13 @@
   .titles { flex: 1; min-width: 0; } h1 { font-size: clamp(24px, 2.6vw, 34px); } .artist { font-size: 17px; font-weight: 600; margin-top: 4px; }
   .ctl { position: relative; display: flex; justify-content: center; align-items: center; }
   .sleep { position: absolute; right: 0; }
-  .right { height: 100%; min-height: 0; max-height: calc(100vh - 110px); }
-  @media (max-width: 1000px) { .body { grid-template-columns: 1fr; overflow-y: auto; } .right { height: 60vh; } }
+  .right { align-self: stretch; min-width: 0; min-height: 0; }
+  @media (max-width: 1150px), (max-height: 700px) {
+    .body { padding: 14px 28px 20px; gap: 28px; }
+    .ctl { padding-right: 42px; }
+  }
+  @media (max-width: 800px) {
+    .body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; overflow-y: auto; }
+    .right { height: 60vh; }
+  }
 </style>

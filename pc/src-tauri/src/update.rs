@@ -1,6 +1,6 @@
-//! Commandes de mise à jour. L'AppImage se remplace elle-même, et sous Windows l'installateur de la nouvelle version
-//! s'exécute puis relance Unison ; un paquet (deb, rpm, Arch) est géré par le système, on renvoie alors vers la page
-//! de la release.
+//! Commandes de mise à jour. L'AppImage se remplace elle-même, sous Windows l'installateur de la nouvelle version
+//! s'exécute puis relance Unison, et un paquet deb ou rpm est installé par apt / dnf après une demande de mot de passe
+//! (pkexec). Les autres installations (Arch…) renvoient vers la page de la release.
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Emitter};
@@ -22,21 +22,68 @@ fn appimage() -> Option<std::path::PathBuf> {
     std::env::var_os("APPIMAGE").map(std::path::PathBuf::from).filter(|p| p.is_file())
 }
 
-/// Vrai si Unison peut se mettre à jour tout seul : lancé depuis une AppImage, ou sous Windows installé par
-/// l'installateur (qui laisse `uninstall.exe` à côté du programme ; une copie isolée de l'exécutable ne l'a pas).
-fn self_updating() -> bool {
+/// Comment cette installation se met à jour.
+#[derive(Clone, Copy, PartialEq)]
+#[cfg_attr(not(windows), allow(dead_code))]
+enum Method {
+    /// L'AppImage se remplace elle-même.
+    AppImage,
+    /// Installateur Windows, pour une installation faite par l'installateur (qui laisse `uninstall.exe` à côté du
+    /// programme ; une copie isolée de l'exécutable ne l'a pas).
+    Windows,
+    /// Paquet installé par apt.
+    Deb,
+    /// Paquet installé par dnf / zypper.
+    Rpm,
+}
+
+/// Vrai si `cmd args` réussit (sortie ignorée).
+#[cfg(not(windows))]
+fn succeeds(cmd: &str, args: &[&std::ffi::OsStr]) -> bool {
+    std::process::Command::new(cmd).args(args).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().map(|s| s.success()).unwrap_or(false)
+}
+
+fn method() -> Option<Method> {
     #[cfg(windows)]
-    return std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join("uninstall.exe").is_file())).unwrap_or(false);
+    return std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join("uninstall.exe").is_file())).unwrap_or(false).then_some(Method::Windows);
     #[cfg(not(windows))]
-    appimage().is_some()
+    {
+        if appimage().is_some() {
+            return Some(Method::AppImage);
+        }
+        // Un paquet : le système sait à quel paquet appartient l'exécutable, et pkexec peut demander le mot de passe.
+        let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
+        let exe = exe.as_os_str();
+        if !exe.to_string_lossy().starts_with("/usr/") || !succeeds("which", &["pkexec".as_ref()]) {
+            return None;
+        }
+        if succeeds("dpkg", &["-S".as_ref(), exe]) {
+            Some(Method::Deb)
+        } else if succeeds("rpm", &["-qf".as_ref(), exe]) {
+            Some(Method::Rpm)
+        } else {
+            None
+        }
+    }
+}
+
+/// Fichier de la release qui met à jour cette installation.
+fn asset_for(release: &update::Release, method: Method) -> Option<&update::Asset> {
+    match method {
+        Method::AppImage => release.appimage.as_ref(),
+        Method::Windows => release.windows.as_ref(),
+        Method::Deb => release.deb.as_ref(),
+        Method::Rpm => release.rpm.as_ref(),
+    }
 }
 
 /// Version plus récente que celle-ci, ou `None` si Unison est à jour.
 #[tauri::command]
 pub async fn check_update(app: AppHandle) -> Result<Option<Available>, String> {
     let current = app.package_info().version.to_string();
+    let method = method();
     Ok(update::latest().await?.filter(|r| update::is_newer(&r.version, &current)).map(|r| Available {
-        installable: r.installer().is_some() && self_updating(),
+        installable: method.is_some_and(|m| asset_for(&r, m).is_some()),
         version: r.version,
         notes: r.notes,
         page: r.page,
@@ -52,42 +99,62 @@ pub async fn install_update(app: AppHandle) -> Result<(), String> {
         return Err("Mise à jour déjà en cours".into());
     }
     let result = async {
-        if !self_updating() {
-            return Err("Cette installation ne peut pas se mettre à jour toute seule".to_string());
-        }
+        let method = method().ok_or("Cette installation ne peut pas se mettre à jour toute seule")?;
         let current = app.package_info().version.to_string();
         let release = update::latest().await?.filter(|r| update::is_newer(&r.version, &current)).ok_or("Unison est déjà à jour")?;
-        let asset = release.installer().ok_or("Cette version n'a pas de paquet pour cet ordinateur")?;
-        #[cfg(windows)]
-        let target = {
-            let dir = std::env::temp_dir().join("unison-update");
-            std::fs::create_dir_all(&dir).map_err(|e| format!("Écriture impossible : {e}"))?;
-            dir.join(format!("Unison_{}_x64-setup.exe", release.version))
+        let asset = asset_for(&release, method).ok_or("Cette version n'a pas de paquet pour cet ordinateur")?;
+        let target = match method {
+            #[cfg(not(windows))]
+            Method::AppImage => appimage().ok_or("Cette installation ne peut pas se mettre à jour toute seule")?,
+            _ => {
+                let dir = std::env::temp_dir().join(format!("unison-update-{}", std::process::id()));
+                std::fs::create_dir_all(&dir).map_err(|e| format!("Écriture impossible : {e}"))?;
+                let name = asset.url.rsplit('/').next().unwrap_or("unison-update");
+                dir.join(name)
+            }
         };
-        #[cfg(not(windows))]
-        let target = appimage().ok_or("Cette installation ne peut pas se mettre à jour toute seule")?;
         let events = app.clone();
         update::replace_with(asset, &target, move |p| {
             let _ = events.emit("update-progress", p);
         })
         .await?;
-        Ok::<_, String>(target)
+        Ok::<_, String>((method, target))
     }
     .await;
     INSTALLING.store(false, Ordering::SeqCst);
-    let target = result?;
-    #[cfg(windows)]
-    {
-        // Mode passif (/P : une barre de progression, aucune question), mise à jour de l'installation existante
-        // (/UPDATE), puis l'installateur relance Unison (/R). Unison se ferme tout de suite pour que ses fichiers
-        // puissent être remplacés.
-        std::process::Command::new(&target).args(["/P", "/R", "/UPDATE"]).spawn().map_err(|e| format!("Installateur impossible à lancer : {e}"))?;
-        app.exit(0);
-        Ok(())
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = target;
-        app.restart()
+    let (method, target) = result?;
+    match method {
+        #[cfg(windows)]
+        Method::Windows => {
+            // Mode passif (/P : une barre de progression, aucune question), mise à jour de l'installation existante
+            // (/UPDATE), puis l'installateur relance Unison (/R). Unison se ferme tout de suite pour que ses fichiers
+            // puissent être remplacés.
+            std::process::Command::new(&target).args(["/P", "/R", "/UPDATE"]).spawn().map_err(|e| format!("Installateur impossible à lancer : {e}"))?;
+            app.exit(0);
+            Ok(())
+        }
+        #[cfg(not(windows))]
+        Method::Deb | Method::Rpm => {
+            // pkexec ouvre la fenêtre d'authentification du système ; le paquet remplace l'ancienne version, puis on relance.
+            let manager: &[&str] = if method == Method::Deb {
+                &["apt-get", "install", "-y"]
+            } else if succeeds("which", &["dnf".as_ref()]) {
+                &["dnf", "install", "-y"]
+            } else {
+                &["zypper", "--non-interactive", "install", "--allow-unsigned-rpm"]
+            };
+            let status = tokio::process::Command::new("pkexec").args(manager).arg(&target).status().await;
+            let _ = std::fs::remove_dir_all(target.parent().unwrap_or(&target));
+            match status {
+                Ok(s) if s.code() == Some(126) || s.code() == Some(127) => Err("Installation annulée".into()),
+                Ok(s) if s.success() => app.restart(),
+                Ok(s) => Err(format!("L'installation a échoué ({s})")),
+                Err(e) => Err(format!("pkexec impossible à lancer : {e}")),
+            }
+        }
+        #[cfg(not(windows))]
+        _ => app.restart(),
+        #[cfg(windows)]
+        _ => Ok(()),
     }
 }

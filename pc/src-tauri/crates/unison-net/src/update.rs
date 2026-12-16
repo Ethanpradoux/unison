@@ -28,6 +28,10 @@ pub struct Release {
     pub appimage: Option<Asset>,
     /// Installateur Windows (NSIS, `…_x64-setup.exe`) de cette version, seulement si GitHub en donne l'empreinte.
     pub windows: Option<Asset>,
+    /// Paquet Debian / Ubuntu (`…_amd64.deb`), pour les installations faites avec apt.
+    pub deb: Option<Asset>,
+    /// Paquet Fedora / openSUSE (`….x86_64.rpm`), pour les installations faites avec dnf.
+    pub rpm: Option<Asset>,
 }
 
 impl Release {
@@ -97,7 +101,9 @@ fn release_of(o: &Value) -> Option<Release> {
     };
     let appimage = asset(|name| name.ends_with(".AppImage") && (name.contains("amd64") || name.contains("x86_64")));
     let windows = asset(|name| name.ends_with("_x64-setup.exe"));
-    Some(Release { version, notes: str_of(o, "body").trim().chars().take(4_000).collect(), page, appimage, windows })
+    let deb = asset(|name| name.ends_with(".deb") && name.contains("amd64"));
+    let rpm = asset(|name| name.ends_with(".rpm") && name.contains("x86_64"));
+    Some(Release { version, notes: str_of(o, "body").trim().chars().take(4_000).collect(), page, appimage, windows, deb, rpm })
 }
 
 fn client() -> Result<reqwest::Client, String> {

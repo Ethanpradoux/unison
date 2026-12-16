@@ -1,9 +1,14 @@
 name: Android
 on:
   push:
+    branches: [main]
     paths: ["android/**", "protocol/**", ".github/workflows/android.yml"]
   pull_request:
     paths: ["android/**", "protocol/**", ".github/workflows/android.yml"]
+# A new push to the same branch or PR cancels the run still going.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-24.04

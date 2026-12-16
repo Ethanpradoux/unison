@@ -60,7 +60,7 @@ export function build(card: Card, random: () => number = Math.random): Question[
   if (card.streak >= 3) {
     const n = card.streak;
     ask(`Quelle est la plus longue série de jours d'affilée avec de la musique chez ${who} ?`, `${n} jours`,
-      [Math.floor(n / 2), n + 3, n * 2, n - 2].map((k) => `${Math.max(1, k)} jours`), `Une série de ${n} jours.`);
+      [Math.floor(n / 2), n + 3, n * 2, n - 2].map((k) => `${Math.max(1, k)} ${k <= 1 ? "jour" : "jours"}`), `Une série de ${n} jours.`);
   }
   const persona = PERSONAS[card.persona];
   ask(`Quel type d'auditeur est ${who} ?`, persona.title, (Object.keys(PERSONAS) as Persona[]).map((k) => PERSONAS[k].title), persona.tagline);

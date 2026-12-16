@@ -21,7 +21,16 @@ const key = (t: Track) => `${t.title.trim().toLowerCase()}\u0000${t.artist.trim(
 export const label = (t: Track) => (t.artist.trim() ? `${t.title} — ${t.artist}` : t.title);
 
 /** Titres jouables, sans doublon. */
-export const pool = (tracks: Track[]) => [...new Map(tracks.filter((t) => t.title.trim()).map((t) => [key(t), t])).values()];
+export function pool(tracks: Track[], clipMs = 0): Track[] {
+  const seen = new Set<string>();
+  return tracks.filter((t) => {
+    if (!t.title.trim() || (t.durationMs > 0 && t.durationMs < clipMs + REVEAL_MS)) return false;
+    const id = key(t);
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+}
 
 function shuffle<T>(v: T[], random: () => number): T[] {
   const a = [...v];
@@ -34,7 +43,7 @@ function shuffle<T>(v: T[], random: () => number): T[] {
 
 /** Manches tirées au hasard, ou aucune s'il y a trop peu de titres. */
 export function rounds(tracks: Track[], count: number, clipMs: number, random: () => number = Math.random): Round[] {
-  const all = pool(tracks);
+  const all = pool(tracks, clipMs);
   if (all.length < MIN_TRACKS) return [];
   return shuffle(all, random).slice(0, Math.max(1, count)).map((track) => {
     // Des propositions d'autres artistes d'abord : elles se confondent moins avec la bonne.

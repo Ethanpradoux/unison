@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.lulu.unison.R
+import fr.lulu.unison.session.BlindLogic
 import fr.lulu.unison.model.BlindConfig
 import fr.lulu.unison.model.BlindGame
 import fr.lulu.unison.model.BlindPhase
@@ -74,12 +75,13 @@ private val Good = Color(0xFF4CD27A)
 fun BlindSetupSheet(tracks: List<Track>, vm: AppViewModel, onDismiss: () -> Unit, showInvite: Boolean = true) {
     val nav = LocalNav.current
     val snap by vm.snapshot.collectAsStateWithLifecycle()
-    val playable = remember(tracks) { tracks.distinctBy { it.title.trim().lowercase() + "|" + it.artist.trim().lowercase() } }
+    var clip by remember { mutableStateOf(20) }
+    val playable = remember(tracks, clip) { BlindLogic.playable(tracks, clip * 1000L) }
+    val limit = minOf(playable.size, BlindLogic.MAX_POOL)
     val roundChoices = remember(playable) {
-        (listOf(5, 10, 15, 20, 30).filter { it < playable.size } + playable.size).distinct().filter { it <= 50 || it == playable.size }
+        (listOf(5, 10, 15, 20, 30).filter { it < limit } + limit)
     }
     var rounds by remember(roundChoices) { mutableStateOf(roundChoices.lastOrNull { it <= 10 } ?: roundChoices.first()) }
-    var clip by remember { mutableStateOf(20) }
     Sheet(onDismiss) {
         Column(Modifier.padding(horizontal = 22.dp)) {
             Text("Blind test", style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(top = 6.dp))
@@ -109,7 +111,7 @@ fun BlindSetupSheet(tracks: List<Track>, vm: AppViewModel, onDismiss: () -> Unit
                 )
             }
             if (playable.size < 4) {
-                Text("Il faut au moins 4 titres différents dans la playlist.", style = Type.Caption, color = Ink.Danger, modifier = Modifier.padding(top = 8.dp))
+                Text("Il faut 4 titres différents assez longs. Essaie un extrait plus court.", style = Type.Caption, color = Ink.Danger, modifier = Modifier.padding(top = 8.dp))
             }
         }
     }

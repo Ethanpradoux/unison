@@ -35,6 +35,19 @@ class BlindTestTest {
     /** Avance l'horloge de [ms] et laisse l'hôte faire avancer la partie. */
     private fun tick(s: SessionSnapshot, ms: Long): SessionSnapshot { clock += ms; return logic.blindTick(s) }
 
+    @Test fun poolChecksLengthBeforeDeduplicationAndKeepsUnknownDurations() {
+        val a = tracks.first()
+        val unknown = tracks.last().copy(durationMs = 0)
+        val input = listOf(a.copy(durationMs = 26_999), a, a.copy(title = " TITRE 1 "), unknown)
+        assertEquals(listOf(a, unknown), BlindLogic.playable(input, 20_000))
+    }
+
+    @Test fun lateTracksAreEligibleBeforeCapping() {
+        val many = (1..1001).map { Track("id$it", "Titre $it", "Artiste") }
+        val game = logic.apply(solo(), Cmd.BlindStart(many, config.copy(rounds = 1000)), "h").blind!!
+        assertTrue(game.rounds.any { it.track == many.last() })
+    }
+
     @Test fun startBuildsRoundsWithFourChoicesAndTheCorrectOne() {
         val s = started()
         val g = s.blind!!
@@ -179,7 +192,7 @@ class BlindTestTest {
 
     @Test fun clipOffsetLeavesRoomForTheWholeRound() {
         // random = 0 : l'extrait part du plus tôt possible (hors intro) ; un titre trop court part du début.
-        val short = tracks.map { it.copy(durationMs = 25_000) }
+        val short = tracks.map { it.copy(durationMs = 27_000) }
         val s = logic.apply(solo(), Cmd.BlindStart(short, config), "h")
         s.blind!!.rounds.forEach { assertEquals(0L, it.offsetMs) }
         started().blind!!.rounds.forEach { assertEquals(BlindLogic.MIN_OFFSET_MS, it.offsetMs) }

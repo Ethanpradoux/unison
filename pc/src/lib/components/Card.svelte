@@ -1,12 +1,14 @@
 <script lang="ts">
   import { Play } from "@lucide/svelte";
+  import { menu } from "../ui.svelte";
+  import type { Track } from "../types";
   import Cover from "./Cover.svelte";
-  let { title, subtitle = "", image = "", href, round = false, onplay, onclick, width = 176 }: {
-    title: string; subtitle?: string; image?: string; href?: string; round?: boolean; onplay?: () => void; onclick?: () => void; width?: number;
+  let { track, title, subtitle = "", image = "", href, round = false, onplay, onclick, width = 176 }: {
+    track?: Track; title: string; subtitle?: string; image?: string; href?: string; round?: boolean; onplay?: () => void; onclick?: () => void; width?: number;
   } = $props();
 </script>
 
-<a class="card" {href} style="width:{width}px" onclick={(e) => { if (!href) { e.preventDefault(); onclick?.(); } }}>
+<a class="card" oncontextmenu={(e) => track && menu.show(e, track)} {href} style="width:{width}px" onclick={(e) => { if (!href) { e.preventDefault(); onclick?.(); } }}>
   <div class="art">
     <Cover src={image} size="100%" radius={round ? 999 : 16} round={round} />
     {#if onplay}

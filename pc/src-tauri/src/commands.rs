@@ -285,6 +285,16 @@ pub fn favorites(s: State<'_, AppState>) -> R<Vec<Track>> {
 }
 
 #[tauri::command]
+pub fn hidden_recommendations(s: State<'_, AppState>) -> R<Vec<String>> {
+    s.lib.hidden_recommendations().map_err(e)
+}
+
+#[tauri::command]
+pub fn set_hidden_recommendation(s: State<'_, AppState>, id: String, hidden: bool) -> R<()> {
+    s.lib.set_hidden_recommendation(&id, hidden).map_err(e)
+}
+
+#[tauri::command]
 pub fn favorite_ids(s: State<'_, AppState>) -> R<Vec<String>> {
     s.lib.favorite_ids().map_err(e)
 }

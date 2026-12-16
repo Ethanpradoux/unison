@@ -3,6 +3,7 @@
   import { Play, Shuffle, Heart, ListMusic, Disc3, Mic2 } from "@lucide/svelte";
   import * as api from "$lib/api";
   import { player } from "$lib/player.svelte";
+  import { menu } from "$lib/ui.svelte";
   import Shelf from "$lib/components/Shelf.svelte";
   import Card from "$lib/components/Card.svelte";
   import Cover from "$lib/components/Cover.svelte";
@@ -11,10 +12,17 @@
   import { periodKey, periodLabel, type Period } from "$lib/wrapped/stats";
   import type { HistoryEntry, PlayContext, Section, Track, YtItem } from "$lib/types";
 
-  let sections = $state<Section[]>([]);
+  let rawSections = $state<Section[]>([]);
+  const sections = $derived(rawSections.map(s => ({ ...s,
+    items: s.items.filter(i => i.type !== "song" || !player.hidden.has(i.id))
+  })).filter(s => s.items.length));
   let shortcuts = $state<PlayContext[]>([]);
   let recent = $state<HistoryEntry[]>([]);
-  let personal = $state<api.Personal | null>(null);
+  let rawPersonal = $state<api.Personal | null>(null);
+  const personal = $derived(rawPersonal && { ...rawPersonal,
+    forYou: rawPersonal.forYou.filter(t => !player.hidden.has(t.id)),
+    discover: rawPersonal.discover.filter(t => !player.hidden.has(t.id))
+  });
   let subs = $state<import("$lib/types").Subscription[]>([]);
   let loading = $state(true);
   let error = $state("");
@@ -24,9 +32,9 @@
     events().then((log) => (wrapped = fresh(log))).catch(() => {});
     api.homeShortcuts().then((s) => (shortcuts = s.items)).catch(() => {});
     api.history(24).then((h) => (recent = h)).catch(() => {});
-    api.homePersonal().then((p) => (personal = p)).catch(() => {});
+    api.homePersonal().then((p) => (rawPersonal = p)).catch(() => {});
     api.subscriptions().then((v) => (subs = v)).catch(() => {});
-    try { sections = await api.home(); } catch (e) { error = String(e); }
+    try { rawSections = await api.home(); } catch (e) { error = String(e); }
     loading = false;
   });
 
@@ -78,14 +86,14 @@
   {#if recentTracks.length}
     <Shelf title="Réécouter">
       {#each recentTracks.slice(0, 16) as t (t.id)}
-        <Card title={t.title} subtitle={t.artist} image={t.cover} onplay={() => player.play(recentTracks, recentTracks.indexOf(t))} onclick={() => player.play(recentTracks, recentTracks.indexOf(t))} />
+        <Card track={t} title={t.title} subtitle={t.artist} image={t.cover} onplay={() => player.play(recentTracks, recentTracks.indexOf(t))} onclick={() => player.play(recentTracks, recentTracks.indexOf(t))} />
       {/each}
     </Shelf>
   {/if}
 
   {#if personal?.forYou.length}
     <Shelf title="Pour toi">
-      {#each personal.forYou as t, i (t.id)}<Card title={t.title} subtitle={t.artist} image={t.cover} onplay={() => player.play(personal!.forYou, i)} onclick={() => player.play(personal!.forYou, i)} />{/each}
+      {#each personal.forYou as t, i (t.id)}<Card track={t} title={t.title} subtitle={t.artist} image={t.cover} onplay={() => player.play(personal!.forYou, i)} onclick={() => player.play(personal!.forYou, i)} />{/each}
     </Shelf>
   {/if}
   {#if subs.length}
@@ -95,7 +103,7 @@
   {/if}
   {#if personal?.discover.length}
     <Shelf title="À découvrir">
-      {#each personal.discover as t, i (t.id)}<Card title={t.title} subtitle={t.artist} image={t.cover} onplay={() => player.play(personal!.discover, i)} onclick={() => player.play(personal!.discover, i)} />{/each}
+      {#each personal.discover as t, i (t.id)}<Card track={t} title={t.title} subtitle={t.artist} image={t.cover} onplay={() => player.play(personal!.discover, i)} onclick={() => player.play(personal!.discover, i)} />{/each}
     </Shelf>
   {/if}
   {#if personal?.similarArtists.length}
@@ -105,7 +113,7 @@
   {/if}
   {#if personal?.mostPlayed.length}
     <Shelf title="Les plus écoutés">
-      {#each personal.mostPlayed as t, i (t.id)}<Card title={t.title} subtitle={t.artist} image={t.cover} onplay={() => player.play(personal!.mostPlayed, i)} onclick={() => player.play(personal!.mostPlayed, i)} />{/each}
+      {#each personal.mostPlayed as t, i (t.id)}<Card track={t} title={t.title} subtitle={t.artist} image={t.cover} onplay={() => player.play(personal!.mostPlayed, i)} onclick={() => player.play(personal!.mostPlayed, i)} />{/each}
     </Shelf>
   {/if}
 
@@ -122,7 +130,7 @@
         <div class="section-head"><h2>{s.title}</h2></div>
         <div class="quickgrid">
           {#each tr.slice(0, 12) as t, i (t.id)}
-            <button class="q" onclick={() => player.play(tr, i)}>
+            <button class="q" oncontextmenu={(e) => menu.show(e, t)} onclick={() => player.play(tr, i)}>
               <Cover src={t.cover} size={52} radius={10} />
               <span class="qi"><span class="ellipsis b">{t.title}</span><span class="ellipsis muted s">{t.artist}</span></span>
             </button>

@@ -192,6 +192,8 @@ pub fn run() {
             commands::account_delete,
             commands::set_name,
             commands::favorites,
+            commands::hidden_recommendations,
+            commands::set_hidden_recommendation,
             commands::favorite_ids,
             commands::toggle_favorite,
             commands::add_favorites,

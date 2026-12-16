@@ -222,6 +222,9 @@ fn trimmed(mut s: SessionSnapshot) -> SessionSnapshot {
     let old = s.history.len().saturating_sub(HISTORY_SENT);
     s.history.drain(..old);
     s.queue_order.truncate(QUEUE_SENT);
+    s.round.retain(|i| !unison_library::local::is_local(&i.track.id));
+    let old = s.round.len().saturating_sub(QUEUE_SENT);
+    s.round.drain(..old);
     s
 }
 

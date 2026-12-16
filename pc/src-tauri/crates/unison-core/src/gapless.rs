@@ -8,11 +8,11 @@ pub fn upcoming(s: &SessionSnapshot) -> Option<QueueItem> {
     if let Some(first) = s.queue.first() {
         return Some(first.clone());
     }
-    if s.repeat == RepeatMode::All && s.shuffle && !s.history.is_empty() {
+    if s.repeat == RepeatMode::All && s.shuffle && !s.round.is_empty() {
         return None;
     }
     if s.repeat == RepeatMode::All {
-        return Some(s.history.first().unwrap_or(current).clone());
+        return Some(s.round.first().unwrap_or(current).clone());
     }
     None
 }

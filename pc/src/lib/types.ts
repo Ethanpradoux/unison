@@ -42,6 +42,8 @@ export interface Snapshot {
   autoplay: boolean;
   shuffle: boolean;
   queueOrder: string[];
+  /** Titres déjà passés du tour en cours (absent quand il est vide). */
+  round?: QueueItem[];
   version: number;
 }
 

@@ -116,7 +116,7 @@ class HostSession(
     fun take(from: SessionSnapshot) = mutate {
         if (it.shared || it.blind != null) it else it.copy(
             queue = from.queue, history = from.history, anchor = from.anchor.copy(hostTimeMs = hostNow()),
-            repeat = from.repeat, shuffle = from.shuffle, autoplay = from.autoplay, queueOrder = from.queueOrder,
+            repeat = from.repeat, shuffle = from.shuffle, autoplay = from.autoplay, queueOrder = from.queueOrder, round = from.round,
             version = it.version + 1,
         )
     }

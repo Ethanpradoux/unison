@@ -56,6 +56,8 @@ class SessionLogic(
                 queue = if (shuffle) shuffler(items.filterIndexed { j, _ -> j != i }) else items.drop(i + 1),
                 shuffle = shuffle,
                 queueOrder = if (shuffle) items.map { it.uid } else emptyList(),
+                // Nouveau tour : les titres de la liste avant celui touché en font partie, pas ce qui jouait avant.
+                round = if (shuffle) emptyList() else items.take(i),
             ).bump()
         }
 
@@ -80,6 +82,7 @@ class SessionLogic(
                 // Les titres sautés restent dans la file, derrière ceux qui suivent le titre choisi.
                 queue = s.queue.drop(i + 1) + s.queue.take(i),
                 history = pushHistory(s.history, s.anchor.item),
+                round = pushRound(s.round, s.anchor.item),
                 anchor = start(s, s.queue[i]),
             ).bump()
         }
@@ -94,6 +97,7 @@ class SessionLogic(
             } else {
                 s.copy(
                     history = s.history.dropLast(1),
+                    round = if (s.round.lastOrNull()?.uid == prev.uid) s.round.dropLast(1) else s.round,
                     queue = listOfNotNull(s.anchor.item) + s.queue,
                     anchor = start(s, prev),
                 ).bump()
@@ -199,20 +203,24 @@ class SessionLogic(
         }
         val next = s.queue.firstOrNull()
         if (next != null) {
-            return s.copy(queue = s.queue.drop(1), history = pushHistory(s.history, current), anchor = start(s, next)).bump()
+            return s.copy(
+                queue = s.queue.drop(1), history = pushHistory(s.history, current), round = pushRound(s.round, current),
+                anchor = start(s, next),
+            ).bump()
         }
         if (s.repeat == RepeatMode.ALL && current != null) {
-            // Fin de file : on repart du début avec tout ce qui a été joué.
-            val all = s.history + current
+            // Fin de file : on repart du début du tour, en entier (l'historique, lui, est limité).
+            val all = s.round + current
             if (s.shuffle && all.size > 1) {
                 // En aléatoire, chaque tour est remélangé, sans rejouer tout de suite le titre qui vient de finir.
                 var mixed = shuffler(all)
                 if (mixed.first().uid == current.uid) mixed = mixed.drop(1) + mixed.first()
-                return s.copy(history = emptyList(), queue = mixed.drop(1), anchor = start(s, mixed.first())).bump()
+                return s.copy(history = emptyList(), round = emptyList(), queue = mixed.drop(1), anchor = start(s, mixed.first())).bump()
             }
-            return s.copy(history = emptyList(), queue = all.drop(1), anchor = start(s, all.first())).bump()
+            return s.copy(history = emptyList(), round = emptyList(), queue = all.drop(1), anchor = start(s, all.first())).bump()
         }
-        return s.copy(history = pushHistory(s.history, current), anchor = PlayAnchor()).bump()
+        // La file est finie : le prochain titre lancé ouvre un nouveau tour.
+        return s.copy(history = pushHistory(s.history, current), round = emptyList(), anchor = PlayAnchor()).bump()
     }
 
     /** Le lecteur de l'hôte a fini [uid] : on enchaîne (sans effet si on est déjà passé à autre chose). */
@@ -247,6 +255,9 @@ class SessionLogic(
     private fun pushHistory(h: List<QueueItem>, item: QueueItem?): List<QueueItem> =
         if (item == null) h else (h + item).takeLast(MAX_HISTORY)
 
+    private fun pushRound(r: List<QueueItem>, item: QueueItem?): List<QueueItem> =
+        if (item == null) r else (r + item).takeLast(MAX_BATCH)
+
     /**
      * Nouvelle version de l'état. L'ordre d'origine ne garde que les titres encore présents (historique compris,
      * pour « répéter la file ») : il reste borné.
@@ -259,6 +270,7 @@ class SessionLogic(
                 val present = HashSet<String>(queue.size + history.size + 1)
                 queue.forEach { present += it.uid }
                 history.forEach { present += it.uid }
+                round.forEach { present += it.uid }
                 anchor.item?.let { present += it.uid }
                 queueOrder.filter { it in present }
             }

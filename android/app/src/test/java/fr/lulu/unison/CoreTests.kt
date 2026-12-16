@@ -229,6 +229,57 @@ class SessionLogicTest {
         assertEquals(listOf("a", "b"), looped.run(Cmd.SetShuffle(false)).ids())
     }
 
+    @Test fun repeatAllReplaysTheWholeLongPlaylist() {
+        // Plus de titres que l'historique n'en garde (50) : le tour suivant repart quand même du premier.
+        val tracks = (0 until 120).map { t("t$it") }
+        var s = solo.run(Cmd.PlayTracks(tracks), Cmd.SetRepeat(RepeatMode.ALL))
+        repeat(119) { s = logic.ended(s, s.anchor.item!!.uid) }
+        assertEquals("t119", s.anchor.item?.track?.id)
+        s = logic.ended(s, s.anchor.item!!.uid)
+        assertEquals("t0", s.anchor.item?.track?.id)
+        assertEquals((1 until 120).map { "t$it" }, s.ids())
+    }
+
+    @Test fun repeatAllLeavesOutWhatPlayedBeforeThePlaylist() {
+        // Un titre écouté avant de lancer la playlist reste dans l'historique (« précédent »), pas dans la boucle.
+        var s = solo.run(Cmd.AddTrack(t("x")), Cmd.PlayTracks(listOf(t("a"), t("b"))), Cmd.SetRepeat(RepeatMode.ALL), Cmd.Skip)
+        assertEquals(listOf("x", "a"), s.history.map { it.track.id })
+        s = logic.ended(s, s.anchor.item!!.uid)
+        assertEquals("a", s.anchor.item?.track?.id)
+        assertEquals(listOf("b"), s.ids())
+    }
+
+    @Test fun repeatAllKeepsTheTracksBeforeTheOneTouched() {
+        // Lancer la playlist depuis son 3e titre : le tour suivant la reprend depuis le début.
+        var s = solo.run(Cmd.PlayTracks(listOf(t("a"), t("b"), t("c"), t("d")), 2), Cmd.SetRepeat(RepeatMode.ALL), Cmd.Skip)
+        assertEquals("d", s.anchor.item?.track?.id)
+        assertEquals(s.round.first().track.id, Gapless.upcoming(s)?.track?.id)
+        s = logic.ended(s, s.anchor.item!!.uid)
+        assertEquals("a", s.anchor.item?.track?.id)
+        assertEquals(listOf("b", "c", "d"), s.ids())
+    }
+
+    @Test fun previousTakesTheTrackBackOutOfTheRound() {
+        var s = solo.run(Cmd.PlayTracks(listOf(t("a"), t("b"), t("c"))), Cmd.SetRepeat(RepeatMode.ALL), Cmd.Skip, Cmd.Previous)
+        assertEquals("a", s.anchor.item?.track?.id)
+        assertTrue(s.round.isEmpty())
+        s = s.run(Cmd.Skip, Cmd.Skip)
+        s = logic.ended(s, s.anchor.item!!.uid)
+        assertEquals("a", s.anchor.item?.track?.id)
+        assertEquals(listOf("b", "c"), s.ids())
+    }
+
+    @Test fun aFinishedQueueStartsANewRound() {
+        var s = solo.run(Cmd.PlayTracks(listOf(t("a"), t("b"))), Cmd.Skip)
+        s = logic.ended(s, s.anchor.item!!.uid)
+        assertNull(s.anchor.item)
+        assertTrue(s.round.isEmpty())
+        s = s.run(Cmd.AddTrack(t("c")), Cmd.SetRepeat(RepeatMode.ALL))
+        s = logic.ended(s, s.anchor.item!!.uid)
+        assertEquals("c", s.anchor.item?.track?.id)
+        assertTrue(s.queue.isEmpty())
+    }
+
     @Test fun shuffleOrderStaysBounded() {
         var s = solo.run(Cmd.AddTracks(listOf(t("a"), t("b"), t("c"))), Cmd.SetShuffle(true), Cmd.Clear)
         assertEquals(listOf("a"), s.queueOrder.map { uid -> listOf("u1" to "a", "u2" to "b", "u3" to "c").toMap()[uid] })
@@ -356,8 +407,8 @@ class GaplessTest {
     private fun t(id: String) = Track(id, "Titre $id", "Artiste")
     private fun q(uid: String) = QueueItem(uid, t(uid), "me")
     private val a = q("a"); private val b = q("b"); private val c = q("c")
-    private fun snap(current: QueueItem?, queue: List<QueueItem> = emptyList(), history: List<QueueItem> = emptyList(), repeat: RepeatMode = RepeatMode.OFF) =
-        SessionSnapshot(anchor = fr.lulu.unison.model.PlayAnchor(current, 0, 0, true), queue = queue, history = history, repeat = repeat)
+    private fun snap(current: QueueItem?, queue: List<QueueItem> = emptyList(), round: List<QueueItem> = emptyList(), repeat: RepeatMode = RepeatMode.OFF) =
+        SessionSnapshot(anchor = fr.lulu.unison.model.PlayAnchor(current, 0, 0, true), queue = queue, history = round, round = round, repeat = repeat)
 
     @Test fun upcomingFollowsTheSessionRules() {
         assertEquals(b, Gapless.upcoming(snap(a, listOf(b, c))))
@@ -365,7 +416,7 @@ class GaplessTest {
         assertNull(Gapless.upcoming(snap(null, listOf(b))))
         assertEquals(a, Gapless.upcoming(snap(a, listOf(b), repeat = RepeatMode.ONE)))
         // Répéter la file : au bout, on repart du premier titre joué.
-        assertEquals(c, Gapless.upcoming(snap(a, history = listOf(c, b), repeat = RepeatMode.ALL)))
+        assertEquals(c, Gapless.upcoming(snap(a, round = listOf(c, b), repeat = RepeatMode.ALL)))
         assertEquals(a, Gapless.upcoming(snap(a, repeat = RepeatMode.ALL)))
     }
 
@@ -374,7 +425,7 @@ class GaplessTest {
         val logic = SessionLogic(now = { 0L })
         val cases = listOf(
             snap(a, listOf(b, c)), snap(a), snap(a, listOf(b), repeat = RepeatMode.ONE),
-            snap(a, history = listOf(c, b), repeat = RepeatMode.ALL), snap(a, repeat = RepeatMode.ALL),
+            snap(a, round = listOf(c, b), repeat = RepeatMode.ALL), snap(a, repeat = RepeatMode.ALL),
         )
         for (s in cases) assertEquals(logic.advance(s).anchor.item?.uid, Gapless.upcoming(s)?.uid)
     }

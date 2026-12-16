@@ -484,6 +484,7 @@ impl Controller {
             next.queue.clear();
             next.history.clear();
             next.queue_order.clear();
+            next.round.clear();
             next.shuffle = false;
             next.repeat = RepeatMode::Off;
             next.autoplay = false;
@@ -590,6 +591,7 @@ impl Controller {
             next.shuffle = from.shuffle;
             next.autoplay = from.autoplay;
             next.queue_order = from.queue_order;
+            next.round = from.round;
             next.version += 1;
             st.ctx = None;
             st.snap = next.clone();

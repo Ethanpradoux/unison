@@ -195,7 +195,7 @@ private fun LocalList(
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             if (selection.active) SelectionTopBar(selection, shown ?: tracks.indices.toList())
-            else SearchableTopBar(query, { query = it }, "Dans cette liste…", nav.back, canSearch = tracks.size > 1) { actions() }
+            else SearchableTopBar(query, { query = it }, "Dans cette liste…", nav.back) { actions() }
             LazyColumn(contentPadding = PaddingValues(bottom = LocalBottomInset.current + if (selection.active) 110.dp else 24.dp)) {
                 if (shown != null) {
                     if (shown.isEmpty()) item { Notice("Aucun titre", detail = "Rien ne correspond à « $query » ici.", icon = R.drawable.ic_search_line) }

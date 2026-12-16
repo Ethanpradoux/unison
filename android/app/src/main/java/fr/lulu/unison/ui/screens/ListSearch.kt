@@ -45,12 +45,11 @@ fun SearchableTopBar(
     onQuery: (String?) -> Unit,
     hint: String,
     onBack: () -> Unit,
-    canSearch: Boolean,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     if (query == null) {
         TopBar("", onBack = onBack) {
-            if (canSearch) IconBtn(R.drawable.ic_search_line, "Chercher dans la liste", { onQuery("") }, tint = Ink.Secondary)
+            fr.lulu.unison.ui.components.GlassButton("Rechercher", { onQuery("") }, icon = R.drawable.ic_search_line)
             actions()
         }
         return

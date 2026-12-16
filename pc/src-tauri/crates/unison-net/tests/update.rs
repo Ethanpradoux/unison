@@ -117,3 +117,16 @@ fn skips_releases_without_a_package_for_this_system() {
     let r = pick_release(&format!("[{linux_only},{both}]")).unwrap();
     assert_eq!(r.version, if cfg!(windows) { "0.2.0" } else { "0.3.0" });
 }
+
+#[test]
+fn reads_deb_and_rpm_packages() {
+    let base = "https://github.com/LuckyTheCookie/unison/releases/download/v0.2.0";
+    let json = format!(
+        r#"{{"tag_name":"v0.2.0","html_url":"https://github.com/LuckyTheCookie/unison/releases/tag/v0.2.0","assets":[
+        {{"name":"Unison-Music_0.2.0_amd64.deb","size":5,"browser_download_url":"{base}/Unison-Music_0.2.0_amd64.deb","digest":"sha256:{HASH}"}},
+        {{"name":"Unison-Music-0.2.0-1.x86_64.rpm","size":6,"browser_download_url":"{base}/Unison-Music-0.2.0-1.x86_64.rpm","digest":"sha256:{HASH}"}}]}}"#
+    );
+    let r = parse_release(&json).unwrap();
+    assert_eq!(r.deb.map(|a| a.size), Some(5));
+    assert_eq!(r.rpm.map(|a| a.size), Some(6));
+}

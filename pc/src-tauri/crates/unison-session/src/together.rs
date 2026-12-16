@@ -346,7 +346,7 @@ async fn guest_loop(
                 m = stream.next() => {
                     match m {
                         Some(Ok(Message::Text(t))) => match Msg::decode(t.as_str()) {
-                            Some(Msg::State { snapshot }) => { attempt = 0; c.adopt(snapshot) }
+                            Some(Msg::State { snapshot }) => { attempt = 0; c.apply_snapshot(snapshot, true) }
                             Some(Msg::Pong { client_time, host_time }) => {
                                 c.st.lock().unwrap().clock.add_sample(client_time, host_time, system_now());
                             }
@@ -397,6 +397,40 @@ async fn guest_loop(
             return;
         }
     }
+}
+
+/// Detach the guest at the current host position without sending playback commands.
+pub fn keep_queue(c: &Controller) -> Result<(), String> {
+    let me = c.me();
+    let snap = {
+        let mut net = c.net.lock().unwrap();
+        let mut st = c.st.lock().unwrap();
+        if !matches!(net.as_ref().map(|l| &l.kind), Some(Kind::Guest { .. }))
+            || !matches!(st.role, Role::Guest) || st.snap.blind.is_some() || st.snap.anchor.item.is_none()
+        {
+            return Err("Transfert indisponible".into());
+        }
+        let now = system_now();
+        let mut n = st.snap.clone();
+        n.anchor.position_ms = n.anchor.position_at(st.clock.host_now(now));
+        n.anchor.host_time_ms = now;
+        n.session_id = token(8);
+        n.host_name = me.name.clone();
+        n.members = vec![Member { is_host: true, ..me }];
+        n.transport = TransportKind::Local;
+        n.history.clear();
+        n.version += 1;
+        st.role = Role::Solo;
+        st.snap = n.clone();
+        if let Some(link) = net.take() {
+            let _ = link.stop.send(true);
+        }
+        n
+    };
+    c.set_context(None);
+    c.publish(snap);
+    (c.ui)(UiEvent::Together { status: Status::Idle });
+    Ok(())
 }
 
 pub fn leave(c: &Controller) {

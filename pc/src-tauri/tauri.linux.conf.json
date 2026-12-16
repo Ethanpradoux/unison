@@ -9,7 +9,9 @@
         "replaces": ["unison (<< 2.19~)"]
       },
       "rpm": {
-        "desktopTemplate": "linux/unison.desktop.hbs"
+        "desktopTemplate": "linux/unison.desktop.hbs",
+        "conflicts": ["unison < 2.19"],
+        "obsoletes": ["unison < 2.19"]
       }
     }
   }

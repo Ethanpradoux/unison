@@ -460,7 +460,7 @@ pub async fn together_join(s: State<'_, AppState>, uri: String) -> R<()> {
 }
 
 #[tauri::command]
-pub fn together_keep_queue(s: State<'_, AppState>) -> Result<(), String> {
+pub fn together_keep_queue(s: State<'_, AppState>) -> R<()> {
     unison_session::together::keep_queue(&s.ctl)
 }
 

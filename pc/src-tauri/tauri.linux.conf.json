@@ -1,6 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Unison-Music",
+  "mainBinaryName": "unison-music",
   "bundle": {
     "linux": {
       "deb": {
@@ -9,9 +10,7 @@
         "replaces": ["unison (<< 2.19~)"]
       },
       "rpm": {
-        "desktopTemplate": "linux/unison.desktop.hbs",
-        "conflicts": ["unison < 2.19"],
-        "obsoletes": ["unison < 2.19"]
+        "desktopTemplate": "linux/unison.desktop.hbs"
       }
     }
   }

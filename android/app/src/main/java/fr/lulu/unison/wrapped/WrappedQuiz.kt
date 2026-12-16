@@ -61,7 +61,7 @@ object WrappedQuiz {
             val right = card.streak
             out += question(
                 "Quelle est la plus longue série de jours d'affilée avec de la musique chez $who ?",
-                "$right jours", listOf(right / 2, right + 3, right * 2, right - 2).map { "${maxOf(1, it)} jours" }, random,
+                "$right jours", listOf(right / 2, right + 3, right * 2, right - 2).map { if (it <= 1) "1 jour" else "$it jours" }, random,
                 "Une série de $right jours.",
             )
         }

@@ -34,7 +34,7 @@
   const round = $derived(rounds[at]);
   const total = $derived(blind.summary(results));
   const source = $derived(sources?.[picked]);
-  const playable = $derived(source ? blind.pool(source.tracks).length : 0);
+  const playable = $derived(source ? blind.pool(source.tracks, seconds * 1000).length : 0);
 
   onMount(async () => {
     // Une partie restée ouverte (page rechargée) est refermée.
@@ -156,14 +156,14 @@
         </button>
       {/each}
     </div>
+    <h3>Durée d'un extrait</h3>
+    <div class="chips">{#each [10, 20, 30] as n}<button class="chip" class:active={seconds === n} onclick={() => (seconds = n)}>{n} s</button>{/each}</div>
     {#if playable >= blind.MIN_TRACKS}
       <h3>Nombre de manches</h3>
       <div class="chips">{#each [5, 10, 15, 20] as n}<button class="chip" class:active={count === n} onclick={() => (count = n)}>{n}</button>{/each}</div>
-      <h3>Durée d'un extrait</h3>
-      <div class="chips">{#each [10, 20, 30] as n}<button class="chip" class:active={seconds === n} onclick={() => (seconds = n)}>{n} s</button>{/each}</div>
       <button class="btn primary start" onclick={start}><Trophy size={18} />Lancer ({plural(Math.min(count, playable), "manche", "manches")})</button>
     {:else}
-      <p class="muted">Il faut au moins {blind.MIN_TRACKS} titres dans tes favoris ou dans une playlist.</p>
+      <p class="muted">Il faut au moins {blind.MIN_TRACKS} titres différents assez longs. Essaie un extrait plus court.</p>
     {/if}
   {/if}
 </div>

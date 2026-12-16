@@ -290,7 +290,8 @@ class LibrarySync(
                 put("track_id", track.id); put("title", track.title.take(300)); put("artist", track.artist.take(300))
                 put("album", track.album.take(300)); put("cover", SyncGate.sharedCover(track.cover).take(600))
                 put("duration_ms", track.durationMs.coerceIn(0, MAX_DURATION)); put("explicit", track.explicit)
-                put("added_at", addedAt); put("deleted", deleted); put("changed_at", t)
+                put("added_at", addedAt); put("deleted", deleted)
+                put("changed_at", LibraryMerge.changedAt(t, remote[id]?.long("changed_at")))
             }
         }
         upsert(token, "favorites", "user_id,track_id", "merge-duplicates", rows)
@@ -327,12 +328,26 @@ class LibrarySync(
             when (action) {
                 is LibraryMerge.Action.Push -> {
                     val p = local.getValue(action.pid)
-                    upsert(token, "playlists", "user_id,id", "merge-duplicates", listOf(buildJsonObject {
-                        put("id", action.id); put("name", p.name.take(300))
-                        put("tracks", buildJsonArray { p.tracks.forEach { add(it.toPlaylistJson()) } })
-                        put("created_at", p.createdAt); put("deleted", false); put("changed_at", t)
-                    }))
-                    links[action.id] = LibraryMerge.Linked(p.pid, signature(p.name, p.tracks), t)
+                    val at = LibraryMerge.changedAt(t, byId[action.id]?.long("changed_at"))
+                    pushPlaylist(token, action.id, p.name, p.createdAt, p.tracks, at)
+                    links[action.id] = LibraryMerge.Linked(p.pid, signature(p.name, p.tracks), at)
+                    sent = true
+                }
+                is LibraryMerge.Action.Merge -> {
+                    val p = local.getValue(action.pid)
+                    val r = byId.getValue(action.id)
+                    val remoteTracks = r.tracks()
+                    val (name, ids) = LibraryMerge.mergePlaylist(
+                        LibraryMerge.unsign(links.getValue(action.id).signature),
+                        p.name to p.tracks.map { it.id },
+                        r.string("name") to remoteTracks.map { it.id },
+                    )
+                    val known = (p.tracks + remoteTracks).associateBy { it.id }
+                    val tracks = ids.mapNotNull { known[it] }
+                    val at = LibraryMerge.changedAt(t, r.long("changed_at"))
+                    store.writePlaylist(p.pid, name, p.createdAt, tracks)
+                    pushPlaylist(token, action.id, name, p.createdAt, tracks, at)
+                    links[action.id] = LibraryMerge.Linked(p.pid, signature(name, tracks), at)
                     sent = true
                 }
                 is LibraryMerge.Action.PushDeleted -> {
@@ -360,6 +375,14 @@ class LibrarySync(
         // Les liens vers des playlists supprimées des deux côtés ne servent plus.
         links.entries.removeAll { (id, l) -> l.pid !in local && byId[id]?.flag("deleted") == true }
         save(start.copy(playlists = links.toMap()))
+    }
+
+    private fun pushPlaylist(token: String, id: String, name: String, createdAt: Long, tracks: List<Track>, changedAt: Long) {
+        upsert(token, "playlists", "user_id,id", "merge-duplicates", listOf(buildJsonObject {
+            put("id", id); put("name", name.take(300))
+            put("tracks", buildJsonArray { tracks.forEach { add(it.toPlaylistJson()) } })
+            put("created_at", createdAt); put("deleted", false); put("changed_at", changedAt)
+        }))
     }
 
     /** Ce qui fait qu'une playlist a changé : son nom, ses titres et leur ordre. */

@@ -45,6 +45,43 @@ class LibrarySyncTest {
         assertEquals(listOf(Action.PushDeleted("u")), plan(emptyMap(), LibraryMerge.Remote("u", "a", false, 1)))
     }
 
+    @Test fun aPlaylistChangedOnBothSidesIsMerged() {
+        val base = mapOf("u" to LibraryMerge.Linked(1, "a", 1))
+        fun plan(local: Map<Long, String>, remote: LibraryMerge.Remote) = LibraryMerge.playlists(local, base, listOf(remote)) { "new" }
+        assertEquals(listOf(Action.Merge("u", 1)), plan(mapOf(1L to "edited"), LibraryMerge.Remote("u", "other", false, 2)))
+        // Supprimée de l'autre côté mais modifiée ici : la modification la fait revivre.
+        assertEquals(listOf(Action.Push("u", 1)), plan(mapOf(1L to "edited"), LibraryMerge.Remote("u", "a", true, 2)))
+    }
+
+    @Test fun mergingKeepsEveryAdditionAndRemoval() {
+        val base = listOf("a", "b", "c")
+        // Ici : c retiré, d ajouté. Ailleurs : a retiré, e ajouté.
+        val (name, tracks) = LibraryMerge.mergePlaylist("Mix" to base, "Mix" to listOf("a", "b", "d"), "Mix" to listOf("b", "c", "e"))
+        assertEquals("Mix", name)
+        assertEquals(listOf("b", "d", "e"), tracks)
+        // Le même titre ajouté des deux côtés n'apparaît qu'une fois.
+        val both = listOf("a", "b", "c", "x")
+        assertEquals(both, LibraryMerge.mergePlaylist("Mix" to base, "Mix" to both, "Mix" to both).second)
+    }
+
+    @Test fun mergingKeepsTheNameChangedHereOrElseTheServerOne() {
+        val base = listOf("a")
+        assertEquals("Été", LibraryMerge.mergePlaylist("Mix" to base, "Été" to base, "Hiver" to base).first)
+        assertEquals("Hiver", LibraryMerge.mergePlaylist("Mix" to base, "Mix" to listOf("a", "b"), "Hiver" to base).first)
+    }
+
+    @Test fun aSignatureGivesBackNameAndTracks() {
+        assertEquals("Mix" to listOf("a", "b"), LibraryMerge.unsign("Mix\na\nb"))
+        assertEquals("Vide" to emptyList<String>(), LibraryMerge.unsign("Vide"))
+    }
+
+    @Test fun aChangeIsSentNewerThanTheServerCopy() {
+        assertEquals(1_000L, LibraryMerge.changedAt(1_000, null))
+        assertEquals(1_000L, LibraryMerge.changedAt(1_000, 500))
+        // L'autre appareil avance de quelques minutes : on passe quand même devant, sinon le serveur ignorerait l'envoi.
+        assertEquals(4_001L, LibraryMerge.changedAt(1_000, 4_000))
+    }
+
     @Test fun onlyTheTablesThatMovedAreReadAgain() {
         val before = SyncGate.Marks("1", "2", "3")
         val all = SyncGate.Parts(plays = true, favorites = true, playlists = true)

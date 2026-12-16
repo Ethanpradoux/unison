@@ -4,6 +4,7 @@
   import { Play, Shuffle, Pencil, Trash2, Check } from "@lucide/svelte";
   import * as api from "$lib/api";
   import { player } from "$lib/player.svelte";
+  import TrackSearch from "$lib/components/TrackSearch.svelte";
   import TrackRow from "$lib/components/TrackRow.svelte";
   import Cover from "$lib/components/Cover.svelte";
   import { longDuration, plural } from "$lib/format";
@@ -53,11 +54,19 @@
         </div>
       </div>
     </div>
-    {#each rows as r, i (r.rowId)}
-      <TrackRow track={r.track} index={i} onplay={() => player.play(tracks, i, false, ctx)} extra={[{ label: "Retirer de la playlist", danger: true, run: () => drop([r.rowId]) }]} removal={{ label: "Retirer de la playlist", item: r.rowId, run: drop }} />
-    {:else}
+    {#key pid}
+      <TrackSearch {tracks}>
+        {#snippet children(i)}
+          {@const r = rows[i]}
+          {#key r.rowId}
+            <TrackRow track={r.track} index={i} onplay={() => player.play(tracks, i, false, ctx)} extra={[{ label: "Retirer de la playlist", danger: true, run: () => drop([r.rowId]) }]} removal={{ label: "Retirer de la playlist", item: r.rowId, run: drop }} />
+          {/key}
+        {/snippet}
+      </TrackSearch>
+    {/key}
+    {#if !rows.length}
       <div class="muted empty">Cette playlist est vide. Ajoute des titres avec le menu ⋮ de n'importe quel morceau.</div>
-    {/each}
+    {/if}
   {/if}
 </div>
 

@@ -247,7 +247,7 @@ fun CollectionScreen(browseId: String, vm: AppViewModel) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             if (selection.active) SelectionTopBar(selection, shown ?: tracks.indices.toList())
-            else SearchableTopBar(query, { query = it }, "Dans cette liste…", nav.back, canSearch = tracks.size > 1)
+            else SearchableTopBar(query, { query = it }, "Dans cette liste…", nav.back)
             LoadBox(load, onRetry = { attempt++ }) { page ->
                 val from = PlayContext.collection(browseId, page.title, page.artist.ifBlank { page.subtitle }, page.thumbnail, page.isAlbum)
                 LazyColumn(contentPadding = PaddingValues(bottom = LocalBottomInset.current + if (selection.active) 110.dp else 24.dp)) {

@@ -5,6 +5,7 @@
   import { onMount } from "svelte";
   import * as api from "$lib/api";
   import { player } from "$lib/player.svelte";
+  import TrackSearch from "$lib/components/TrackSearch.svelte";
   import TrackRow from "$lib/components/TrackRow.svelte";
   import Card from "$lib/components/Card.svelte";
   import Cover from "$lib/components/Cover.svelte";
@@ -81,7 +82,14 @@
   {#if tab === "favorites"}
     {#if favs.length}
       <p class="muted sub">{plural(favs.length, "titre", "titres")}</p>
-      {#each favs as t, i (t.id)}<TrackRow track={t} index={i} onplay={() => player.play(favs, i, false, favCtx)} extra={[{ label: "Retirer des favoris", danger: true, run: () => unfavorite([t]) }]} removal={{ label: "Retirer des favoris", item: t, run: unfavorite }} />{/each}
+      <TrackSearch tracks={favs}>
+        {#snippet children(i)}
+          {@const t = favs[i]}
+          {#key t.id}
+          <TrackRow track={t} index={i} onplay={() => player.play(favs, i, false, favCtx)} extra={[{ label: "Retirer des favoris", danger: true, run: () => unfavorite([t]) }]} removal={{ label: "Retirer des favoris", item: t, run: unfavorite }} />
+          {/key}
+        {/snippet}
+      </TrackSearch>
     {:else}
       <div class="empty"><Heart size={42} /><h2>Aucun favori pour l'instant</h2><p class="muted">Appuie sur le cœur d'un titre pour le retrouver ici.</p></div>
     {/if}

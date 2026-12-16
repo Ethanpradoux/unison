@@ -402,6 +402,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- Bibliothèque ---
 
+    val hiddenRecommendations = graph.hiddenRecommendations
+    fun toggleRecommendation(id: String) {
+        graph.toggleRecommendation(id)
+        toast(if (id in hiddenRecommendations.value) "Retiré des recommandations" else "Recommandations réactivées")
+    }
+
     fun toggleFavorite(track: Track) = viewModelScope.launch {
         val on = track.id !in favoriteIds.value
         library.setFavorite(track, on)

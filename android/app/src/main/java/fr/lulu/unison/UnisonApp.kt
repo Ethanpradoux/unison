@@ -223,7 +223,17 @@ class AppGraph(private val app: Application) {
     val updates = UpdateManager(app, http)
     val subscriptions = Subscriptions(library, catalog, scope)
     val importer = Importer(app, library, catalog, scope, followArtists = subscriptions::importArtists)
-    private val autoQueue = AutoQueue(sessions, catalog, scope, subscriptions) { settings.value.preferMyArtists }
+    private val feedback = app.getSharedPreferences("recommendations", 0)
+    private val hidden = kotlinx.coroutines.flow.MutableStateFlow(feedback.getStringSet("hidden", null).orEmpty().toSet())
+    val hiddenRecommendations: kotlinx.coroutines.flow.StateFlow<Set<String>> = hidden
+
+    fun toggleRecommendation(id: String) {
+        val next = if (id in hidden.value) hidden.value - id else hidden.value + id
+        feedback.edit().putStringSet("hidden", next).apply()
+        hidden.value = next
+    }
+
+    private val autoQueue = AutoQueue(sessions, catalog, scope, subscriptions, { hidden.value }) { settings.value.preferMyArtists }
 
     /** L'appareil visé pendant qu'on pilote, et si quelque chose empêcherait [SessionManager.control] d'agir. */
     private data class Gate(val target: String?, val blocked: Boolean)

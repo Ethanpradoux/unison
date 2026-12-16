@@ -126,6 +126,12 @@ fun TrackMenu(
         Spacer(Modifier.height(6.dp))
         SheetAction(R.drawable.ic_next_fill, "Lire ensuite") { vm.playNext(track); onDismiss() }
         SheetAction(R.drawable.ic_queue_line, "Ajouter à la file") { vm.addToQueue(track); onDismiss() }
+        val hidden by vm.hiddenRecommendations.collectAsStateWithLifecycle()
+        val excluded = track.id in hidden
+        SheetAction(
+            if (excluded) R.drawable.ic_eye_line else R.drawable.ic_eye_off_line,
+            if (excluded) "Recommander à nouveau ce titre" else "Ne plus me recommander ce titre",
+        ) { vm.toggleRecommendation(track.id); onDismiss() }
         val fav = track.id in favorites
         SheetAction(if (fav) R.drawable.ic_heart_fill else R.drawable.ic_heart_line, if (fav) "Retirer des favoris" else "Ajouter aux favoris", tint = if (fav) Ink.Accent else Ink.Primary) {
             vm.toggleFavorite(track); onDismiss()

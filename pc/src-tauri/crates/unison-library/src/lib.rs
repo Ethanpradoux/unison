@@ -19,6 +19,7 @@ pub type Result<T> = std::result::Result<T, LibError>;
 const TRACK_COLS: &str = "trackId, title, artist, album, cover, durationMs, explicit";
 
 const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS hidden_recommendation (trackId TEXT NOT NULL PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS favorite (trackId TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, artist TEXT NOT NULL, album TEXT NOT NULL, cover TEXT NOT NULL, durationMs INTEGER NOT NULL, explicit INTEGER NOT NULL, addedAt INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS history (trackId TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, artist TEXT NOT NULL, album TEXT NOT NULL, cover TEXT NOT NULL, durationMs INTEGER NOT NULL, explicit INTEGER NOT NULL, playedAt INTEGER NOT NULL, plays INTEGER NOT NULL, heat REAL NOT NULL DEFAULT 0, heatAt INTEGER NOT NULL DEFAULT 0, ctx TEXT);
 CREATE TABLE IF NOT EXISTS play_context (key TEXT NOT NULL PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, subtitle TEXT NOT NULL, thumbnail TEXT NOT NULL, lastAt INTEGER NOT NULL, heat REAL NOT NULL, heatAt INTEGER NOT NULL);
@@ -227,6 +228,19 @@ impl Library {
             let mut s = c.prepare(&format!("SELECT {TRACK_COLS} FROM favorite ORDER BY addedAt DESC"))?;
             s.query_map([], |r| track_of(r, 0))?.collect()
         })
+    }
+
+    pub fn hidden_recommendations(&self) -> Result<Vec<String>> {
+        self.with(|c| c.prepare("SELECT trackId FROM hidden_recommendation")?.query_map([], |r| r.get(0))?.collect())
+    }
+
+    pub fn set_hidden_recommendation(&self, id: &str, hidden: bool) -> Result<()> {
+        let sql = if hidden {
+            "INSERT OR IGNORE INTO hidden_recommendation (trackId) VALUES (?)"
+        } else {
+            "DELETE FROM hidden_recommendation WHERE trackId = ?"
+        };
+        self.with(|c| c.execute(sql, [id]).map(|_| ()))
     }
 
     pub fn favorite_ids(&self) -> Result<Vec<String>> {

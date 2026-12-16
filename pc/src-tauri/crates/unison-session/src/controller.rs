@@ -716,10 +716,11 @@ impl Controller {
             let (seed, uid2) = (item.track.id.clone(), uid.clone());
             self.rt.spawn(async move {
                 if let Ok(tracks) = this.yt.radio(&seed).await {
-                    let known: HashSet<String> = {
+                    let mut known: HashSet<String> = {
                         let st = this.st.lock().unwrap();
                         st.snap.history.iter().map(|h| h.track.id.clone()).collect()
                     };
+                    known.extend(this.lib.hidden_recommendations().unwrap_or_default());
                     let tracks: Vec<Track> = tracks.into_iter().filter(|t| !known.contains(&t.id)).take(25).collect();
                     let still = this.st.lock().unwrap().snap.anchor.item.as_ref().map(|i| i.uid.clone());
                     if !tracks.is_empty() && still.as_deref() == Some(&uid2) {

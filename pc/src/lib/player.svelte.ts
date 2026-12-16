@@ -48,11 +48,25 @@ class PlayerStore {
     return Math.max(0, Math.min(base + elapsed, a.item.track.durationMs || Infinity));
   }
 
+  hidden = $state(new Set<string>());
+
+  async toggleRecommendation(id: string) {
+    const hide = !this.hidden.has(id);
+    try {
+      await api.setHiddenRecommendation(id, hide);
+      const next = new Set(this.hidden);
+      if (hide) next.add(id); else next.delete(id);
+      this.hidden = next;
+      this.toast(hide ? "Retiré des recommandations" : "Recommandations réactivées");
+    } catch (e) { this.toast(String(e)); }
+  }
+
   async init() {
     if (this.started) return;
     this.started = true;
     await listen<UiEvent>("unison", (e) => this.onEvent(e.payload));
     await listen("library-synced", () => { this.libraryVersion++; this.refreshFavorites(); });
+    this.hidden = new Set(await api.hiddenRecommendations().catch(() => []));
     this.apply(await api.snapshot());
     const s = await api.getSettings();
     this.volume = s.volume;

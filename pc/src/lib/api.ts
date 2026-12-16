@@ -44,6 +44,8 @@ export const accountDelete = () => invoke<void>("account_delete");
 export const setName = (name: string, color: number) => invoke<Settings>("set_name", { name, color });
 
 export const favorites = () => invoke<Track[]>("favorites");
+export const hiddenRecommendations = () => invoke<string[]>("hidden_recommendations");
+export const setHiddenRecommendation = (id: string, hidden: boolean) => invoke<void>("set_hidden_recommendation", { id, hidden });
 export const favoriteIds = () => invoke<string[]>("favorite_ids");
 export const toggleFavorite = (track: Track) => invoke<boolean>("toggle_favorite", { track });
 export const addFavorites = (tracks: Track[]) => invoke<void>("add_favorites", { tracks });

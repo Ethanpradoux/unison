@@ -94,13 +94,19 @@ fun HomeScreen(vm: AppViewModel) {
     val history by vm.history.collectAsStateWithLifecycle()
     val favorites by vm.favorites.collectAsStateWithLifecycle()
     val mostPlayed by vm.mostPlayed.collectAsStateWithLifecycle()
-    val forYou by vm.forYou.collectAsStateWithLifecycle()
+    val hidden by vm.hiddenRecommendations.collectAsStateWithLifecycle()
+    fun visible(sections: List<Section>) = sections.map { section ->
+        section.copy(items = section.items.filterNot { it is SongItem && it.track.id in hidden })
+    }.filter { it.items.isNotEmpty() }
+    val rawForYou by vm.forYou.collectAsStateWithLifecycle()
+    val forYou = rawForYou.filterNot { it.id in hidden }
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     val mixing by vm.mixing.collectAsStateWithLifecycle()
     val session by vm.sessionSummary.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
     val artistFeed by vm.artistFeed.collectAsStateWithLifecycle()
-    val discover by vm.discover.collectAsStateWithLifecycle()
+    val rawDiscover by vm.discover.collectAsStateWithLifecycle()
+    val discover = visible(rawDiscover)
     val hello = remember { greeting() }
     val haptics = LocalHapticFeedback.current
 
@@ -193,7 +199,8 @@ fun HomeScreen(vm: AppViewModel) {
                 }
             }
             if (feed.releases.isNotEmpty()) item(key = "mine-new", contentType = "section") { SectionBlock(Section("Sorties de tes artistes", feed.releases), vm) }
-            if (feed.popular.size >= 3) item(key = "mine-songs", contentType = "section") { SectionBlock(Section("Titres de tes artistes", feed.popular.map { SongItem(it) }), vm) }
+            val popular = feed.popular.filterNot { it.id in hidden }
+            if (popular.size >= 3) item(key = "mine-songs", contentType = "section") { SectionBlock(Section("Titres de tes artistes", popular.map { SongItem(it) }), vm) }
         }
 
         if (personal && discover.isNotEmpty()) {
@@ -205,7 +212,7 @@ fun HomeScreen(vm: AppViewModel) {
                 Notice("YouTube Music ne répond pas", detail = h.message, icon = R.drawable.ic_wifi_line, action = "Réessayer", onAction = vm::loadHome)
             }
             is Load.Ready -> {
-                val sections = if (personal) h.value.take(2) else h.value
+                val sections = visible(h.value).let { if (personal) it.take(2) else it }
                 if (personal && sections.isNotEmpty()) item(key = "discover", contentType = "head") { DiscoverHead() }
                 items(sections, key = { "s:" + it.title }, contentType = { "section" }) { section -> SectionBlock(section, vm) }
             }

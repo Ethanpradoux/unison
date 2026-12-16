@@ -27,6 +27,7 @@ class AutoQueue(
     private val catalog: MusicCatalog,
     private val scope: CoroutineScope,
     private val subscriptions: Subscriptions? = null,
+    private val hidden: () -> Set<String> = { emptySet() },
     /** « Privilégier mes artistes » (réglages). */
     private val preferMyArtists: () -> Boolean = { false },
 ) {
@@ -46,7 +47,7 @@ class AutoQueue(
                 val mine = if (subscriptions != null && preferMyArtists() && radio.isNotEmpty()) {
                     runCatching { subscriptions.radioPicks(current.track, radio, known, BATCH / MINE_EVERY) }.getOrDefault(emptyList())
                 } else emptyList()
-                val tracks = RadioMix.mix(radio, mine, known, BATCH, MINE_EVERY)
+                val tracks = RadioMix.mix(radio, mine, known + hidden(), BATCH, MINE_EVERY)
                 if (tracks.isNotEmpty()) sessions.local.send(Cmd.AddTracks(tracks, auto = true))
             }
         }

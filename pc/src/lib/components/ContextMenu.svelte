@@ -1,13 +1,13 @@
 <script lang="ts">
-  import { ListStart, ListPlus, Heart, ListMusic, Link, Plus, ChevronRight, Play, Download } from "@lucide/svelte";
+  import { EyeOff, Eye, ListStart, ListPlus, Heart, ListMusic, Link, Plus, ChevronRight, Play, Download } from "@lucide/svelte";
   import * as api from "../api";
   import { menu } from "../ui.svelte";
   import { player } from "../player.svelte";
 
   let el: HTMLDivElement | undefined = $state();
   const pos = $derived.by(() => {
-    const w = 250, h = 60 + 44 * (6 + menu.extra.length);
-    return { x: Math.min(menu.x, window.innerWidth - w - 12), y: Math.min(menu.y, window.innerHeight - h - 12) };
+    const w = 250, h = 60 + 44 * (8 + menu.extra.length);
+    return { x: Math.min(menu.x, window.innerWidth - w - 12), y: Math.max(8, Math.min(menu.y, window.innerHeight - h - 12)) };
   });
   const fav = $derived(menu.track ? player.isFav(menu.track.id) : false);
   function run(f: () => void) { f(); menu.close(); }
@@ -22,6 +22,10 @@
     <button onclick={() => run(() => player.addNext(t))}><ListStart size={17} />Lire ensuite</button>
     <button onclick={() => run(() => player.addToQueue(t))}><ListPlus size={17} />Ajouter à la file</button>
     <button onclick={() => run(() => player.toggleFav(t))}><Heart size={17} fill={fav ? "currentColor" : "none"} />{fav ? "Retirer des favoris" : "Ajouter aux favoris"}</button>
+    <button onclick={() => run(() => player.toggleRecommendation(t.id))}>
+      {#if player.hidden.has(t.id)}<Eye size={17} />Recommander à nouveau ce titre
+      {:else}<EyeOff size={17} />Ne plus me recommander ce titre{/if}
+    </button>
     <div class="sep"></div>
     <button class="has-sub" onclick={() => (menu.sub = !menu.sub)}><ListMusic size={17} />Ajouter à une playlist<ChevronRight size={16} class="chev" /></button>
     {#if menu.sub}
@@ -42,7 +46,7 @@
 {/if}
 
 <style>
-  .menu { position: fixed; z-index: 100; width: 250px; padding: 6px; border-radius: 16px; box-shadow: 0 24px 60px -10px rgba(0,0,0,0.8); background: rgba(24,24,34,0.92); animation: pop 0.16s var(--ease); transform-origin: top left; }
+  .menu { position: fixed; z-index: 100; width: 250px; max-height: calc(100vh - 16px); overflow-y: auto; padding: 6px; border-radius: 16px; box-shadow: 0 24px 60px -10px rgba(0,0,0,0.8); background: rgba(24,24,34,0.92); animation: pop 0.16s var(--ease); transform-origin: top left; }
   @keyframes pop { from { opacity: 0; transform: scale(0.95) translateY(-4px); } }
   button { display: flex; align-items: center; gap: 11px; width: 100%; padding: 10px 12px; border-radius: 10px; font-weight: 600; text-align: left; transition: background 0.12s; }
   button:hover { background: var(--surface-3); }

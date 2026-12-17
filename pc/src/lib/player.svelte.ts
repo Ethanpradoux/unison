@@ -11,7 +11,8 @@ const empty: Snapshot = {
 const DEFAULT_PALETTE = ["#7c5cff", "#ff5c93", "#3ec8ff"];
 
 class PlayerStore {
-  snap = $state<Snapshot>(empty);
+  /** Toujours remplacé en entier (jamais modifié sur place) : pas de proxy profond sur toute la file à chaque état. */
+  snap = $state.raw<Snapshot>(empty);
   loading = $state(false);
   volume = $state(1);
   bass = $state(0);

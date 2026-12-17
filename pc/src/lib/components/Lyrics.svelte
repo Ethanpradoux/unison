@@ -42,7 +42,7 @@
             for (let k = 0; k < line.words.length; k++) {
               const w = line.words[k];
               const p = Math.max(0, Math.min(1, (pos - w.startMs) / Math.max(1, w.endMs - w.startMs)));
-              ws[k]?.style.setProperty("--p", `${(p * 100).toFixed(1)}%`);
+              ws[k]?.style.setProperty("--p", p >= 1 ? "calc(100% + 0.6em)" : `${(p * 100).toFixed(1)}%`);
             }
           } else if (el) {
             const next = l.lines[i + 1]?.timeMs ?? line.timeMs + 5000;
@@ -97,12 +97,14 @@
   .w, .lw { position: relative; white-space: pre-wrap; color: rgba(255,255,255,0.55); --p: 0%; }
   .lw { display: block; }
   .w::after, .lw::after { content: attr(data-t); position: absolute; left: 0; top: 0; white-space: pre-wrap; color: #fff; pointer-events: none;
-    clip-path: inset(0 calc(100% - var(--p)) 0 0); }
+    clip-path: inset(-0.6em calc(100% - var(--p)) -0.6em -0.6em); }
   .lw::after { width: 100%; }
   .line.past .w, .line.plain .w, .line.past .lw, .line.plain .lw { --p: 100%; }
   .line:not(.active) .w { color: #fff; }
   .line:not(.active) .w::after { display: none; }
-  .line.active .w { text-shadow: 0 0 14px color-mix(in srgb, var(--c1) 55%, transparent); }
+  /* Le halo n'est que sur la copie blanche (opaque) : sur le texte gris translucide, l'ombre transparaissait à travers les
+     lettres. Le clip-path déborde de 0.6em pour ne pas couper le halo, et un mot fini passe --p au-delà de 100%. */
+  .line.active .w::after { text-shadow: 0 0 14px color-mix(in srgb, var(--c1) 70%, transparent), 0 0 4px rgba(255,255,255,0.35); }
   .interlude { display: flex; gap: 8px; padding: 14px 6px; opacity: 0.25; height: 52px; align-items: center; transition: opacity 0.4s; }
   .interlude.on { opacity: 1; }
   .interlude i { width: 11px; height: 11px; border-radius: 50%; background: #fff; }

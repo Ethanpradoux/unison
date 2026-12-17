@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { player } from "../player.svelte";
   import type { LyricLine } from "../types";
   import { Mic2 } from "@lucide/svelte";
@@ -20,38 +21,55 @@
     box.scrollTo({ top: el.offsetTop - box.clientHeight * 0.38 + el.clientHeight / 2, behavior: smooth ? "smooth" : "instant" });
   }
 
+  // Ligne en cours et ses mots, gardés tant qu'elle ne change pas : rien à rechercher dans la page à chaque image.
+  let lineEl: HTMLElement | null = null;
+  let wordEls: NodeListOf<HTMLElement> | null = null;
+
   $effect(() => {
     lyr;
     active = -1;
+    lineEl = null;
+    wordEls = null;
     if (box) box.scrollTop = 0;
-    let raf = 0;
-    const loop = () => {
-      const l = player.lyrics;
-      if (l && l.synced && box) {
-        const pos = player.position();
-        const i = indexAt(l.lines, pos);
-        if (i !== active) {
-          active = i;
-          if (performance.now() > userUntil && i >= 0) scrollTo(i);
-        }
-        if (i >= 0) {
-          const line = l.lines[i];
-          const el = box.querySelector<HTMLElement>(`[data-i="${i}"]`);
-          if (el && line.words) {
-            const ws = el.querySelectorAll<HTMLElement>(".w");
-            for (let k = 0; k < line.words.length; k++) {
-              const w = line.words[k];
-              const p = Math.max(0, Math.min(1, (pos - w.startMs) / Math.max(1, w.endMs - w.startMs)));
-              ws[k]?.style.setProperty("--p", p >= 1 ? "calc(100% + 0.6em)" : `${(p * 100).toFixed(1)}%`);
-            }
-          } else if (el) {
-            const next = l.lines[i + 1]?.timeMs ?? line.timeMs + 5000;
-            el.style.setProperty("--p", `${Math.min(100, Math.max(0, ((pos - line.timeMs) / (next - line.timeMs)) * 100)).toFixed(1)}%`);
-          }
-        }
+  });
+
+  function frame() {
+    const l = player.lyrics;
+    if (!l || !l.synced || !box) return;
+    const pos = player.position();
+    const i = indexAt(l.lines, pos);
+    if (i !== active || (lineEl && !lineEl.isConnected)) {
+      const changed = i !== active;
+      active = i;
+      lineEl = i >= 0 ? box.querySelector<HTMLElement>(`[data-i="${i}"]`) : null;
+      wordEls = lineEl ? lineEl.querySelectorAll<HTMLElement>(".w") : null;
+      if (changed && performance.now() > userUntil && i >= 0) scrollTo(i);
+    }
+    if (i < 0 || !lineEl) return;
+    const line = l.lines[i];
+    if (line.words && wordEls) {
+      for (let k = 0; k < line.words.length; k++) {
+        const w = line.words[k];
+        const p = Math.max(0, Math.min(1, (pos - w.startMs) / Math.max(1, w.endMs - w.startMs)));
+        wordEls[k]?.style.setProperty("--p", p >= 1 ? "calc(100% + 0.6em)" : `${(p * 100).toFixed(1)}%`);
       }
-      raf = requestAnimationFrame(loop);
-    };
+    } else {
+      const next = l.lines[i + 1]?.timeMs ?? line.timeMs + 5000;
+      lineEl.style.setProperty("--p", `${Math.min(100, Math.max(0, ((pos - line.timeMs) / (next - line.timeMs)) * 100)).toFixed(1)}%`);
+    }
+  }
+
+  // Le chant n'est suivi que lecteur ouvert : fermé, il reste monté mais caché sous l'écran. À chaque image pendant la
+  // lecture ; à l'arrêt, quelques fois par seconde suffisent pour suivre une recherche.
+  $effect(() => {
+    if (!player.nowPlayingOpen) return;
+    untrack(frame);
+    if (!player.playing) {
+      const id = setInterval(frame, 250);
+      return () => clearInterval(id);
+    }
+    let raf = 0;
+    const loop = () => { frame(); raf = requestAnimationFrame(loop); };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
   });

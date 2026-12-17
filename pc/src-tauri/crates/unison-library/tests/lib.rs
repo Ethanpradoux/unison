@@ -35,6 +35,27 @@ fn playlists_crud_and_order() {
 }
 
 #[test]
+fn moving_a_track_keeps_the_order_after_removals() {
+    let l = Library::in_memory().unwrap();
+    let pid = l.create_playlist("Mix").unwrap();
+    l.append_to_playlist(pid, &[t("a"), t("x"), t("b"), t("y"), t("c"), t("d")]).unwrap();
+    // Des retraits laissent des trous dans les rangs (1, 3, 5, 6).
+    let rows = l.playlist_tracks(pid).unwrap();
+    l.remove_playlist_track(rows[1].row_id).unwrap();
+    l.remove_playlist_track(rows[3].row_id).unwrap();
+    let ids = |l: &Library| l.playlist_tracks(pid).unwrap().into_iter().map(|p| p.track.id).collect::<Vec<_>>();
+    let rows = l.playlist_tracks(pid).unwrap();
+    l.move_playlist_track(rows[3].row_id, 2).unwrap();
+    assert_eq!(ids(&l), ["a", "b", "d", "c"]);
+    let rows = l.playlist_tracks(pid).unwrap();
+    l.move_playlist_track(rows[0].row_id, 9).unwrap();
+    assert_eq!(ids(&l), ["b", "d", "c", "a"]);
+    // Un titre déjà présent n'est pas ajouté deux fois, même après un déplacement.
+    assert_eq!(l.append_to_playlist(pid, &[t("a"), t("e")]).unwrap(), 1);
+    assert_eq!(ids(&l), ["b", "d", "c", "a", "e"]);
+}
+
+#[test]
 fn history_and_contexts() {
     let l = Library::in_memory().unwrap();
     let ctx = PlayContext { key: "c:MPRE1".into(), kind: "album".into(), title: "Alb".into(), subtitle: "".into(), thumbnail: "".into() };
@@ -131,25 +152,4 @@ fn rebuilds_a_play_log_that_has_no_id_column() {
     assert_eq!(lib.local_events_after(0, 10).unwrap().len(), 1);
     drop(lib);
     let _ = std::fs::remove_file(&path);
-}
-
-#[test]
-fn moving_a_track_keeps_the_order_after_removals() {
-    let l = Library::in_memory().unwrap();
-    let pid = l.create_playlist("Mix").unwrap();
-    l.append_to_playlist(pid, &[t("a"), t("x"), t("b"), t("y"), t("c"), t("d")]).unwrap();
-    // Des retraits laissent des trous dans les rangs (1, 3, 5, 6).
-    let rows = l.playlist_tracks(pid).unwrap();
-    l.remove_playlist_track(rows[1].row_id).unwrap();
-    l.remove_playlist_track(rows[3].row_id).unwrap();
-    let ids = |l: &Library| l.playlist_tracks(pid).unwrap().into_iter().map(|p| p.track.id).collect::<Vec<_>>();
-    let rows = l.playlist_tracks(pid).unwrap();
-    l.move_playlist_track(rows[3].row_id, 2).unwrap();
-    assert_eq!(ids(&l), ["a", "b", "d", "c"]);
-    let rows = l.playlist_tracks(pid).unwrap();
-    l.move_playlist_track(rows[0].row_id, 9).unwrap();
-    assert_eq!(ids(&l), ["b", "d", "c", "a"]);
-    // Un titre déjà présent n'est pas ajouté deux fois, même après un déplacement.
-    assert_eq!(l.append_to_playlist(pid, &[t("a"), t("e")]).unwrap(), 1);
-    assert_eq!(ids(&l), ["b", "d", "c", "a", "e"]);
 }

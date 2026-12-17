@@ -104,6 +104,8 @@ pub struct State {
     retried: HashSet<u64>,
     nudging: bool,
     last_anchor: (i64, i64, bool),
+    /// Dernière position envoyée à l'interface : à l'arrêt, elle n'est redite que si elle change.
+    last_position: Option<(Option<String>, i64, bool, bool)>,
     radio_for: Option<String>,
     loading: bool,
     ctx: Option<PlayContext>,
@@ -276,6 +278,7 @@ impl Controller {
             retried: HashSet::new(),
             nudging: false,
             last_anchor: (0, 0, false),
+            last_position: None,
             radio_for: None,
             loading: false,
             ctx: None,
@@ -327,6 +330,12 @@ impl Controller {
 
     pub fn snapshot(&self) -> SessionSnapshot {
         self.st.lock().unwrap().snap.clone()
+    }
+
+    /// Ce qui joue (l'ancre) et si l'on est à plusieurs, sans copier toute la file comme [`Self::snapshot`].
+    pub fn anchor(&self) -> (PlayAnchor, bool) {
+        let st = self.st.lock().unwrap();
+        (st.snap.anchor.clone(), st.snap.shared())
     }
 
     /// A blind test hides the track: nothing should show or control it from outside. That is this computer's own
@@ -760,10 +769,11 @@ impl Controller {
         let mut action: Option<Box<dyn FnOnce(&Controller)>> = None;
         let mut position: Option<UiEvent> = None;
         {
-            let mut st = self.st.lock().unwrap();
-            let snap = st.snap.clone();
-            let host_now = Self::host_now_locked(&st);
-            let go = snap.anchor.item.is_some() && snap.anchor.playing && host_now >= snap.anchor.host_time_ms;
+            let mut guard = self.st.lock().unwrap();
+            // Lu sur place : copier tout l'état (la file entière) 40 fois par seconde coûtait cher pour une grande file.
+            let st = &mut *guard;
+            let host_now = Self::host_now_locked(st);
+            let go = st.snap.anchor.item.is_some() && st.snap.anchor.playing && host_now >= st.snap.anchor.host_time_ms;
             if go != self.engine.is_playing() {
                 self.engine.set_playing(go);
             }
@@ -771,9 +781,9 @@ impl Controller {
             let cur_tok = st.cur.as_ref().map(|c| c.0);
             if let (Some((tok, p)), true) = (pos, go) {
                 if Some(tok) == cur_tok && !st.loading {
-                    let want = snap.anchor.position_at(host_now);
+                    let want = st.snap.anchor.position_at(host_now);
                     let drift = p - want;
-                    if snap.shared() {
+                    if st.snap.shared() {
                         match sync_policy::decide(drift, st.nudging) {
                             SyncAction::Hold => {
                                 if st.nudging {
@@ -795,8 +805,8 @@ impl Controller {
                         // Seul, le lecteur fait foi : l'ancre se recale sur sa position réelle.
                         let uid = st.cur.as_ref().map(|c| c.1.clone());
                         if let Some(uid) = uid {
-                            let next = self.logic.reanchor(&snap, &uid, p);
-                            if next.version != snap.version {
+                            let next = self.logic.reanchor(&st.snap, &uid, p);
+                            if next.version != st.snap.version {
                                 st.snap = next;
                                 st.last_anchor = (st.snap.anchor.position_ms, st.snap.anchor.host_time_ms, st.snap.anchor.playing);
                             }
@@ -805,16 +815,22 @@ impl Controller {
                 }
             }
             // Secours : l'hôte avance quand le titre a dépassé sa durée sans que le moteur ne le dise (titre introuvable).
-            if !matches!(st.role, Role::Guest) && self.logic.is_overdue(&snap, 4_000) && st.cur.is_some() && pos.is_none() {
-                let uid = snap.anchor.item.as_ref().map(|i| i.uid.clone()).unwrap_or_default();
+            if !matches!(st.role, Role::Guest) && self.logic.is_overdue(&st.snap, 4_000) && st.cur.is_some() && pos.is_none() {
+                let uid = st.snap.anchor.item.as_ref().map(|i| i.uid.clone()).unwrap_or_default();
                 action = Some(Box::new(move |c| c.end_of(&uid)));
             }
             if emit {
                 let (uid, ms) = match (pos, cur_tok) {
                     (Some((tok, ms)), Some(ct)) if tok == ct && !st.loading => (st.tokens.get(&tok).cloned(), ms),
-                    _ => (snap.anchor.item.as_ref().map(|i| i.uid.clone()), snap.anchor.position_at(host_now)),
+                    _ => (st.snap.anchor.item.as_ref().map(|i| i.uid.clone()), st.snap.anchor.position_at(host_now)),
                 };
-                position = Some(UiEvent::Position { uid, position_ms: ms.max(0), playing: snap.anchor.playing, loading: st.loading });
+                // Rien ne bouge (pause, rien en lecture) : inutile de redire la même position 4 fois par seconde.
+                let said = (uid, ms.max(0), st.snap.anchor.playing, st.loading);
+                if said.2 || st.last_position.as_ref() != Some(&said) {
+                    st.last_position = Some(said.clone());
+                    let (uid, position_ms, playing, loading) = said;
+                    position = Some(UiEvent::Position { uid, position_ms, playing, loading });
+                }
             }
         }
         if let Some(a) = action {

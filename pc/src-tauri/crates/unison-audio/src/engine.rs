@@ -36,6 +36,8 @@ pub enum Sink {
 }
 
 const TARGET_MS: u64 = 300;
+/// Attente maximale du fil de décodage quand rien ne bouge (il est réveillé par chaque commande).
+const IDLE_WAIT: Duration = Duration::from_millis(250);
 
 struct Point {
     abs: u64,
@@ -159,6 +161,8 @@ enum Msg {
     Stop,
     Prepared(Box<Prepared>),
     OpenFailed { token: u64, message: String },
+    /// Lecture reprise ou mise en pause : réveille le fil s'il attendait sans rien à faire.
+    Wake,
 }
 
 /// La source, telle que le décodeur la voit pendant l'ouverture : « sans déplacement ».
@@ -297,6 +301,7 @@ impl Worker {
                     }
                 }
             }
+            Msg::Wake => {}
             Msg::OpenFailed { token, message } => {
                 if self.want_play.is_some_and(|(t, _)| t == token) {
                     self.want_play = None;
@@ -357,6 +362,18 @@ impl Worker {
         }
         self.push_point(&a);
         self.active = Some(a);
+    }
+
+    /// Rien ne bouge : en pause (le tampon est plein), ou plus rien à décoder ni à entendre.
+    fn idle(&self) -> bool {
+        if self.finished.is_some() {
+            return false;
+        }
+        if !self.shared.playing.load(Ordering::Relaxed) {
+            return true;
+        }
+        let i = self.shared.inner.lock().unwrap();
+        self.active.is_none() && i.played >= i.pushed
     }
 
     fn buffered_frames(&self) -> u64 {
@@ -567,7 +584,9 @@ impl Engine {
         self.shared.playing.store(false, Ordering::Relaxed);
     }
     pub fn set_playing(&self, on: bool) {
-        self.shared.playing.store(on, Ordering::Relaxed);
+        if self.shared.playing.swap(on, Ordering::Relaxed) != on {
+            let _ = self.tx.send(Msg::Wake);
+        }
     }
     pub fn is_playing(&self) -> bool {
         self.shared.playing.load(Ordering::Relaxed)
@@ -596,7 +615,10 @@ impl Engine {
 
 fn run(w: &mut Worker, rx: Receiver<Msg>) {
     loop {
-        match rx.recv_timeout(Duration::from_millis(8)) {
+        // Toutes les 8 ms tant que le son avance ; à l'arrêt (en pause, ou rien à jouer), le fil attend un message, avec
+        // un réveil de secours espacé, au lieu de se réveiller 125 fois par seconde pour rien.
+        let wait = if w.idle() { IDLE_WAIT } else { Duration::from_millis(8) };
+        match rx.recv_timeout(wait) {
             Ok(m) => {
                 w.handle(m);
                 while let Ok(m) = rx.try_recv() {

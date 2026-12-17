@@ -28,6 +28,9 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import java.util.concurrent.ConcurrentHashMap
 
 sealed interface LinkStatus {
@@ -86,13 +89,16 @@ class HostSession(
                 peers.values.forEach { launch { runCatching { it.send(msg) } } }
             }
         }
-        // Filet de sécurité : si le lecteur local ne signale pas la fin du titre, on enchaîne quand même.
+        // Filet de sécurité : si le lecteur local ne signale pas la fin du titre, on enchaîne quand même. Seulement
+        // pendant la lecture ou un blind test : à l'arrêt, rien ne peut arriver à échéance, inutile de se réveiller.
         scope.launch {
-            while (isActive) {
-                delay(200)
-                if (state.value.blind != null) mutate { logic.blindTick(it) }
-                val margin = if (localPlayback) OVERDUE_WITH_PLAYER_MS else 250L
-                if (logic.isOverdue(state.value, margin)) mutate { if (logic.isOverdue(it, margin)) logic.advance(it) else it }
+            state.map { it.anchor.playing || it.blind != null }.distinctUntilChanged().collectLatest { running ->
+                while (running && isActive) {
+                    delay(200)
+                    if (state.value.blind != null) mutate { logic.blindTick(it) }
+                    val margin = if (localPlayback) OVERDUE_WITH_PLAYER_MS else 250L
+                    if (logic.isOverdue(state.value, margin)) mutate { if (logic.isOverdue(it, margin)) logic.advance(it) else it }
+                }
             }
         }
     }

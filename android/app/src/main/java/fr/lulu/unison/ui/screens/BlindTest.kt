@@ -41,6 +41,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.lulu.unison.R
 import fr.lulu.unison.session.BlindLogic
@@ -180,8 +183,11 @@ fun BlindPlaylistPicker(vm: AppViewModel, onPicked: (List<Track>) -> Unit, onDis
 fun BlindTestScreen(game: BlindGame, vm: AppViewModel) {
     val snap by vm.snapshot.collectAsStateWithLifecycle()
     var now by remember { mutableLongStateOf(vm.hostNow()) }
-    LaunchedEffect(Unit) {
-        while (true) { now = vm.hostNow(); delay(100) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) { now = vm.hostNow(); delay(100) }
+        }
     }
     var leaving by remember { mutableStateOf(false) }
     val me = vm.myId

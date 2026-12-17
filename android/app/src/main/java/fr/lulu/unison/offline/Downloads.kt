@@ -27,6 +27,7 @@ import fr.lulu.unison.source.toRequest
 import fr.lulu.unison.youtube.ChunkedDataSource
 import fr.lulu.unison.youtube.YtParser
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -184,13 +185,15 @@ class Downloads(
                 _waitingForWifi.value = manager.notMetRequirements != 0
             }
         }
-        // Avancement des téléchargements en cours (le gestionnaire ne le signale pas de lui-même).
+        // Avancement des téléchargements en cours (le gestionnaire ne le signale pas de lui-même). Sans téléchargement
+        // en cours, on attend que le gestionnaire signale un changement au lieu de relire toutes les 600 ms.
         scope.launch {
             while (isActive) {
                 delay(600)
                 val live = manager.currentDownloads.filter { it.state == Download.STATE_DOWNLOADING }
                     .associate { it.request.id to (it.percentDownloaded.takeIf { p -> p >= 0 } ?: 0f) / 100f }
                 if (live != progress.value) progress.value = live
+                if (live.isEmpty()) activity.receive()
             }
         }
     }
@@ -247,7 +250,11 @@ class Downloads(
         .setCustomCacheKey(cacheKey(t.id))
         .build()
 
+    /** Un téléchargement a changé d'état : réveille le suivi de l'avancement s'il attendait. */
+    private val activity = Channel<Unit>(Channel.CONFLATED)
+
     private fun changed(d: Download) {
+        activity.trySend(Unit)
         val id = d.request.id
         val state = stateOf(d.state, d.stopReason) ?: return
         if (state == DownloadState.FAILED && retried.add(id)) {

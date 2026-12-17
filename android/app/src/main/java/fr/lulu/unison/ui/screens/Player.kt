@@ -39,6 +39,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.withFrameNanos
@@ -140,16 +143,24 @@ enum class PlayerPage { Art, Lyrics, Queue }
  * `graphicsLayer` ne redessine que ce qui en dépend, sans recomposer l'écran.
  */
 @Composable
-fun rememberPositionState(vm: AppViewModel, periodMs: Long = 120): State<Long> =
-    produceState(vm.positionMs()) {
-        while (true) { value = vm.positionMs(); delay(periodMs) }
+fun rememberPositionState(vm: AppViewModel, periodMs: Long = 120): State<Long> {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // Seulement quand l'écran est visible : app en arrière-plan ou écran éteint, plus rien n'est relu.
+    return produceState(vm.positionMs(), lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) { value = vm.positionMs(); delay(periodMs) }
+        }
     }
+}
 
 /** Durée du titre en cours ; ne recompose que lorsqu'elle change (quand le titre est chargé). */
 @Composable
 fun rememberDuration(vm: AppViewModel): Long {
-    val duration by produceState(vm.durationMs()) {
-        while (true) { value = vm.durationMs(); delay(500) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val duration by produceState(vm.durationMs(), lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) { value = vm.durationMs(); delay(500) }
+        }
     }
     return duration
 }

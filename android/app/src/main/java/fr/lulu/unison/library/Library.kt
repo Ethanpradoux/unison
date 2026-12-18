@@ -40,7 +40,7 @@ fun Track.toCols() = TrackCols(id, title, artist, album, cover, durationMs, expl
 @Entity(tableName = "favorite", primaryKeys = ["trackId"])
 data class FavoriteRow(@Embedded val track: TrackCols, val addedAt: Long)
 
-@Entity(tableName = "history", primaryKeys = ["trackId"])
+@Entity(tableName = "history", primaryKeys = ["trackId"], indices = [Index("playedAt")])
 data class HistoryRow(
     @Embedded val track: TrackCols,
     val playedAt: Long,
@@ -187,6 +187,47 @@ interface LibraryDao {
     @Query("DELETE FROM history")
     suspend fun clearHistoryRows()
 
+    /** Une écoute faite ici : historique du titre et chaleur de l'endroit d'où on l'a lancée, en une transaction. */
+    @Transaction
+    suspend fun recordPlay(track: Track, ctx: PlayContext?, radio: Boolean, t: Long) {
+        val old = historyRow(track.id)
+        val key = ctx?.key ?: PlayContext.RADIO.takeIf { radio }
+        putHistory(
+            HistoryRow(
+                track.toCols(), t, (old?.plays ?: 0) + 1,
+                heat = Frecency.bump(old?.heat ?: 0.0, old?.heatAt ?: t, t), heatAt = t, ctx = key,
+            ),
+        )
+        trimHistory(500)
+        if (ctx != null) {
+            putContext(Frecency.touch(context(ctx.key), ctx, t))
+            trimContexts(200)
+        }
+    }
+
+    /**
+     * Écoutes faites sur d'autres appareils (synchro) : elles comptent dans l'historique et ses totaux, sans toucher
+     * au contexte d'écoute, propre à ce téléphone. Les plus récentes restent en tête. Tout part en une transaction et
+     * l'historique n'est raccourci qu'une fois : des milliers d'écoutes reçues ne font plus des milliers d'écritures.
+     */
+    @Transaction
+    suspend fun mergePlays(plays: List<Pair<Track, Long>>) {
+        if (plays.isEmpty()) return
+        for ((track, at) in plays) {
+            val old = historyRow(track.id)
+            val newest = old == null || at >= old.playedAt
+            putHistory(
+                HistoryRow(
+                    (if (newest) track else old!!.track.toTrack()).toCols(),
+                    maxOf(at, old?.playedAt ?: 0), (old?.plays ?: 0) + 1,
+                    heat = if (old == null) 1.0 else if (at >= old.heatAt) Frecency.bump(old.heat, old.heatAt, at) else old.heat,
+                    heatAt = maxOf(at, old?.heatAt ?: 0), ctx = old?.ctx,
+                ),
+            )
+        }
+        trimHistory(500)
+    }
+
     @Transaction
     suspend fun clearHistory() {
         clearHistoryRows(); clearContexts()
@@ -269,8 +310,8 @@ interface LibraryDao {
     @Query("SELECT COALESCE(MAX(position), 0) FROM playlist_track WHERE pid = :pid")
     suspend fun lastPosition(pid: Long): Long
 
-    @Query("SELECT COUNT(*) FROM playlist_track WHERE pid = :pid AND trackId = :trackId")
-    suspend fun countInPlaylist(pid: Long, trackId: String): Int
+    @Query("SELECT trackId FROM playlist_track WHERE pid = :pid")
+    suspend fun trackIdsIn(pid: Long): List<String>
 
     @Insert
     suspend fun insertPlaylistTracks(rows: List<PlaylistTrackRow>)
@@ -278,7 +319,9 @@ interface LibraryDao {
     @Transaction
     suspend fun appendToPlaylist(pid: Long, tracks: List<Track>): Int {
         var position = lastPosition(pid)
-        val fresh = tracks.distinctBy { it.id }.filter { countInPlaylist(pid, it.id) == 0 }
+        // Une seule lecture de la playlist, plutôt qu'une requête par titre ajouté.
+        val present = trackIdsIn(pid).toHashSet()
+        val fresh = tracks.distinctBy { it.id }.filter { it.id !in present }
         insertPlaylistTracks(fresh.map { PlaylistTrackRow(pid = pid, position = ++position, track = it.toCols()) })
         return fresh.size
     }
@@ -346,7 +389,7 @@ interface LibraryDao {
 
 @Database(
     entities = [FavoriteRow::class, HistoryRow::class, PlaylistRow::class, PlaylistTrackRow::class, SavedRow::class, DownloadRow::class, SubscriptionRow::class, PlayContextRow::class],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class LibraryDb : RoomDatabase() {
@@ -406,7 +449,14 @@ object LibraryMigrations {
         }
     }
 
-    val ALL = arrayOf(V1_V2, V2_V3, V3_V4, V4_V5)
+    /** L'historique est trié par date (liste, raccourcissement) : un index évite de le trier en entier. */
+    val V5_V6 = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_history_playedAt` ON `history` (`playedAt`)")
+        }
+    }
+
+    val ALL = arrayOf(V1_V2, V2_V3, V3_V4, V4_V5, V5_V6)
 }
 
 /** Ce dont les abonnements ont besoin de la bibliothèque (une version en mémoire sert aux tests). */
@@ -462,40 +512,10 @@ class Library(context: Context, private val now: () -> Long = System::currentTim
      * Un titre vient d'être écouté, lancé depuis [ctx] (une playlist, un album…), seul (null) ou par la radio
      * ([PlayContext.RADIO]). Le contexte gagne en chaleur au plus une fois par séance d'écoute.
      */
-    suspend fun recordPlay(track: Track, ctx: PlayContext? = null, radio: Boolean = false) {
-        val t = now()
-        val old = dao.historyRow(track.id)
-        val key = ctx?.key ?: PlayContext.RADIO.takeIf { radio }
-        dao.putHistory(
-            HistoryRow(
-                track.toCols(), t, (old?.plays ?: 0) + 1,
-                heat = Frecency.bump(old?.heat ?: 0.0, old?.heatAt ?: t, t), heatAt = t, ctx = key,
-            ),
-        )
-        dao.trimHistory(500)
-        if (ctx != null) {
-            dao.putContext(Frecency.touch(dao.context(ctx.key), ctx, t))
-            dao.trimContexts(200)
-        }
-    }
+    suspend fun recordPlay(track: Track, ctx: PlayContext? = null, radio: Boolean = false) = dao.recordPlay(track, ctx, radio, now())
 
-    /**
-     * Une écoute faite sur un autre appareil (synchro) : elle compte dans l'historique et ses totaux, sans toucher
-     * au contexte d'écoute, qui est propre à ce téléphone. Les plus récentes restent en tête.
-     */
-    suspend fun mergePlay(track: Track, at: Long) {
-        val old = dao.historyRow(track.id)
-        val newest = old == null || at >= old.playedAt
-        dao.putHistory(
-            HistoryRow(
-                (if (newest) track else old!!.track.toTrack()).toCols(),
-                maxOf(at, old?.playedAt ?: 0), (old?.plays ?: 0) + 1,
-                heat = if (old == null) 1.0 else if (at >= old.heatAt) Frecency.bump(old.heat, old.heatAt, at) else old.heat,
-                heatAt = maxOf(at, old?.heatAt ?: 0), ctx = old?.ctx,
-            ),
-        )
-        dao.trimHistory(500)
-    }
+    /** Écoutes faites sur d'autres appareils (synchro), chacune avec sa date. */
+    suspend fun mergePlays(plays: List<Pair<Track, Long>>) = dao.mergePlays(plays)
 
     suspend fun clearHistory() = dao.clearHistory()
     /** Un titre des fichiers du téléphone a été complété : ses copies rangées dans la bibliothèque aussi. */

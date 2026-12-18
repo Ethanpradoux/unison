@@ -137,4 +137,23 @@ class LibraryMigrationTest {
             }
         }
     }
+
+    @Test fun historyGetsItsDateIndex() {
+        val createV5 = createSql(5, "history")
+        val schema = File("schemas/fr.lulu.unison.library.LibraryDb/6.json")
+        assumeTrue("schémas exportés absents", createV5 != null && schema.exists())
+        val index = Json.parseToJsonElement(schema.readText()).jsonObject["database"]!!.jsonObject["entities"]!!.jsonArray
+            .map { it.jsonObject }.first { it["tableName"]!!.jsonPrimitive.content == "history" }["indices"]!!.jsonArray
+            .single().jsonObject
+        assertEquals("index_history_playedAt", index["name"]!!.jsonPrimitive.content)
+        DriverManager.getConnection("jdbc:sqlite::memory:").use { old ->
+            old.createStatement().use { it.execute(createV5!!) }
+            LibraryMigrations.V5_V6.migrate(jdbc(old))
+            old.createStatement().use { st ->
+                st.executeQuery("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'history' AND name = 'index_history_playedAt'").use { rs ->
+                    assertTrue("index absent après la migration", rs.next())
+                }
+            }
+        }
+    }
 }

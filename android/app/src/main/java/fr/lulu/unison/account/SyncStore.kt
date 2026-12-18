@@ -46,7 +46,7 @@ class DeviceSyncStore(private val library: Library, private val log: WrappedLog)
 
     override suspend fun mergePlays(rows: List<PlayEventRow>): Int {
         val fresh = log.apply(rows)
-        fresh.forEach { library.mergePlay(Track(it.trackId, it.title, it.artist, it.album, it.cover, it.durationMs), it.playedAt) }
+        library.mergePlays(fresh.map { Track(it.trackId, it.title, it.artist, it.album, it.cover, it.durationMs) to it.playedAt })
         return fresh.size
     }
 }

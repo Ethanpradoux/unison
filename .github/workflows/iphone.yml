@@ -1,0 +1,32 @@
+name: iPhone
+on:
+  workflow_dispatch:
+  push:
+    paths: ['iphone/**', '.github/workflows/iphone.yml']
+  pull_request:
+    paths: ['iphone/**', 'pc/src-tauri/crates/**', 'pc/src-tauri/src/downloads.rs']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    defaults:
+      run:
+        working-directory: iphone
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: iphone/RustBridge
+      - run: bash build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Unison-iPhone
+          path: iphone/Build/Unison.ipa
+      - run: bash build.sh simulator
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Accueil
+          path: iphone/Build/Accueil.png

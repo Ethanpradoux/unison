@@ -1,0 +1,4 @@
+RustBridge/target/
+*.xcodeproj/
+Build/
+Info.plist

@@ -1,0 +1,172 @@
+#[path = "../../../pc/src-tauri/src/downloads.rs"]
+mod downloads;
+use serde_json::{Value, json};
+use std::{
+    ffi::{CStr, CString, c_char},
+    path::PathBuf,
+    sync::{Arc, OnceLock},
+};
+use unison_core::{
+    model::{Member, Track},
+    session_logic::system_now,
+    sleep_timer::SleepTimer,
+};
+use unison_library::Library;
+use unison_net::{innertube::SearchFilter, lyrics::LyricsRepository};
+use unison_session::{Config, Controller};
+
+struct State {
+    c: Controller,
+    db: Arc<Library>,
+    files: downloads::Manager,
+    lyrics: LyricsRepository,
+}
+static STATE: OnceLock<State> = OnceLock::new();
+type ResultValue = Result<Value, Box<dyn std::error::Error>>;
+
+async fn request(v: Value) -> ResultValue {
+    let op = v["op"].as_str().ok_or("op")?;
+    let arg = v["arg"].as_str().unwrap_or_default();
+    let pid = v["pid"].as_i64().unwrap_or_default();
+    let track = || serde_json::from_value::<Track>(v["track"].clone());
+    if op == "init" {
+        let dir = PathBuf::from(arg);
+        std::fs::create_dir_all(&dir)?;
+        let db = Arc::new(Library::open(&dir.join("library.db"))?);
+        let files = downloads::Manager::new(dir.join("downloads"));
+        let c = Controller::start(
+            Config {
+                sources: Arc::new(|_| None),
+                me: Member {
+                    id: v["id"].as_str().ok_or("id")?.into(),
+                    name: "iPhone".into(),
+                    color: 0x786aff,
+                    is_host: true,
+                },
+                yt_dlp: String::new(),
+                downloads_dir: Some(files.dir.clone()),
+                sink: unison_audio::Sink::Device,
+            },
+            db.clone(),
+            Arc::new(|_| {}),
+            tokio::runtime::Handle::current(),
+        )?;
+        let lyrics = LyricsRepository::new(c.yt.http().clone());
+        STATE
+            .set(State {
+                c,
+                db,
+                files,
+                lyrics,
+            })
+            .map_err(|_| "Déjà initialisé")?;
+        return Ok(json!(true));
+    }
+    let State {
+        c,
+        db,
+        files,
+        lyrics,
+    } = STATE.get().ok_or("Initialisation en cours")?;
+    Ok(match op {
+        "state" => {
+            let s = c.snapshot_for_ui();
+            json!({"item":s.anchor.item,"playing":s.anchor.playing,"position":s.anchor.position_at(c.host_now()).max(0),"queue":s.queue,"shuffle":s.shuffle,"mode":s.repeat,"shared":s.shared(),"members":s.members})
+        }
+        "cmd" => {
+            c.dispatch(serde_json::from_value(v)?);
+            json!(true)
+        }
+        "home" => json!(c.yt.home().await?),
+        "search" => json!(
+            c.yt.search(
+                arg,
+                match pid {
+                    1 => SearchFilter::Albums,
+                    2 => SearchFilter::Artists,
+                    3 => SearchFilter::Playlists,
+                    _ => SearchFilter::Songs,
+                }
+            )
+            .await?
+        ),
+        "artist" => json!(c.yt.artist(arg).await?.sections),
+        "collection" => json!(c.yt.collection(arg).await?.tracks),
+        "lyrics" => json!(lyrics.lyrics_for(&track()?).await),
+        "library" => {
+            json!({"favorites":db.favorites()?,"lists":db.playlists()?,"history":db.history(100)?,"files":db.downloads()?})
+        }
+        "favorite" => json!(db.toggle_favorite(&track()?)?),
+        "create" => json!(db.create_playlist(arg)?),
+        "append" => json!(db.append_to_playlist(pid, &[track()?])?),
+        "playlist" => json!(db.playlist_tracks(pid)?),
+        "download" | "delete" => {
+            let t = track()?;
+            if t.id.is_empty() || t.id.contains('/') {
+                return Err("Identifiant invalide".into());
+            }
+            if op == "delete" {
+                files.remove(&t.id);
+                db.delete_download(&t.id)?
+            } else {
+                files.enqueue(
+                    |task| {
+                        tokio::spawn(task);
+                    },
+                    |_| {},
+                    db.clone(),
+                    c.resolver.clone(),
+                    (c.saavn.clone(), c.saavn_kbps()),
+                    c.yt.clone(),
+                    c.yt.http().clone(),
+                    t,
+                );
+            }
+            json!(true)
+        }
+        "host" => json!(unison_session::host_start(c).await?.to_uri()),
+        "join" => {
+            unison_session::join(c, arg).await?;
+            json!(true)
+        }
+        "leave" => {
+            unison_session::leave(c);
+            json!(true)
+        }
+        "timer" => {
+            if pid == 0 {
+                c.cancel_sleep_timer()
+            } else {
+                c.set_sleep_timer(if pid < 0 {
+                    SleepTimer::TrackEnd
+                } else {
+                    SleepTimer::in_minutes(pid as u32, system_now())
+                });
+            }
+            json!(true)
+        }
+        _ => return Err("Commande inconnue".into()),
+    })
+}
+
+/// # Safety
+/// Input must be a live nul-terminated string for the duration of this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn unison_call(input: *const c_char) -> *mut c_char {
+    static RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
+    let output = std::panic::catch_unwind(|| {
+        let v =
+            serde_json::from_slice(unsafe { CStr::from_ptr(input) }.to_bytes()).unwrap_or_default();
+        RT.get_or_init(|| tokio::runtime::Runtime::new().unwrap())
+            .block_on(request(v))
+            .unwrap_or_else(|e| json!({"error":e.to_string()}))
+    })
+    .unwrap_or_else(|_| json!({"error":"Erreur du moteur"}));
+    CString::new(output.to_string()).unwrap().into_raw()
+}
+/// # Safety
+/// Pass a pointer returned by unison_call exactly once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn unison_free(p: *mut c_char) {
+    drop(unsafe { CString::from_raw(p) })
+}

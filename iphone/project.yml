@@ -1,0 +1,23 @@
+name: Unison
+targets:
+  Unison:
+    type: application
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources: [Unison]
+    info:
+      path: Info.plist
+      properties:
+        UILaunchScreen: {}
+        UIBackgroundModes: [audio]
+        NSLocalNetworkUsageDescription: Rejoindre une session Unison sur le réseau local.
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: fr.lulu.unison
+      TARGETED_DEVICE_FAMILY: "1"
+      SWIFT_VERSION: "5.0"
+      SWIFT_OBJC_BRIDGING_HEADER: Unison/Bridge.h
+      LIBRARY_SEARCH_PATHS[sdk=iphoneos*]: $(SRCROOT)/RustBridge/target/aarch64-apple-ios/release
+      LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]: $(SRCROOT)/RustBridge/target/aarch64-apple-ios-sim/release
+      OTHER_LDFLAGS: -liphone -lc++ -lz -framework Security -framework SystemConfiguration -framework AudioToolbox -framework CoreAudio

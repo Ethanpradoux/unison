@@ -2,7 +2,6 @@
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::Semaphore;
 use unison_core::model::Track;
@@ -40,17 +39,17 @@ impl Manager {
         let _ = std::fs::remove_file(self.dir.join(format!("{id}.part")));
     }
 
-    pub fn enqueue(&self, app: AppHandle, lib: Arc<Library>, resolver: Resolver, (saavn, kbps): (Saavn, u32), yt: InnerTube, http: reqwest::Client, track: Track) {
+    pub fn enqueue(&self, spawn: impl FnOnce(std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>), notify: impl Fn(Progress) + Send + Sync + 'static, lib: Arc<Library>, resolver: Resolver, (saavn, kbps): (Saavn, u32), yt: InnerTube, http: reqwest::Client, track: Track) {
         if self.path(&track.id).exists() {
             let _ = lib.upsert_download(&track, ds::DONE, 0, 0, 140);
             return;
         }
         let _ = lib.upsert_download(&track, ds::QUEUED, 0, 0, 0);
         let (sem, dir) = (self.sem.clone(), self.dir.clone());
-        tauri::async_runtime::spawn(async move {
+        spawn(Box::pin(async move {
             let _permit = sem.acquire().await;
             let emit = |state: i64, bytes: i64, total: i64| {
-                let _ = app.emit("downloads", Progress { id: track.id.clone(), state, bytes, total });
+                notify(Progress { id: track.id.clone(), state, bytes, total });
             };
             emit(ds::DOWNLOADING, 0, 0);
             let _ = lib.upsert_download(&track, ds::DOWNLOADING, 0, 0, 140);
@@ -117,7 +116,7 @@ impl Manager {
                     emit(ds::FAILED, 0, 0);
                 }
             }
-        });
+        }));
     }
 }
 

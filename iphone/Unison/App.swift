@@ -73,9 +73,14 @@ struct Cover: View {
     var body: some View {
         Color.indigo.opacity(0.12).aspectRatio(1, contentMode: .fit)
             .overlay {
+                if url.hasPrefix("asset://localhost/"), let file = url.removingPercentEncoding?.split(separator: "/").last,
+                   let image = UIImage(contentsOfFile: URL.applicationSupportDirectory.appending(path: "covers").appendingPathComponent(String(file)).path) {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else {
                 AsyncImage(url: URL(string: url)) { image in
                     image.resizable().scaledToFill()
                 } placeholder: { Image(systemName: "music.note").foregroundStyle(.secondary) }
+                }
             }
             .clipShape(RoundedRectangle(cornerRadius: 10))
     }
@@ -96,7 +101,7 @@ struct TrackMenu: View {
         }.disabled(music.library.lists.isEmpty)
         if music.library.files.contains(where: { $0.track.id == song.id && $0.state == 3 }) {
             Button("Supprimer le téléchargement", systemImage: "trash", role: .destructive) { music.update("delete", data) }
-        } else if !song.id.hasPrefix("local:") {
+        } else if song.downloadable {
             Button("Télécharger", systemImage: "arrow.down.circle") { music.download([song]) }
         }
         if !song.id.contains(":") {
@@ -208,6 +213,7 @@ struct Search: View {
                 Text("Artistes").tag(2)
                 Text("Playlists").tag(3)
                 Text("JioSaavn").tag(4)
+                ForEach(music.sources.indices, id: \.self) { i in Text(music.sources[i].name).tag(i+5) }
             }.pickerStyle(.menu)
             Results(items: results)
         }
@@ -215,7 +221,14 @@ struct Search: View {
         .task(id: "\(filter):\(query)") {
             guard !query.isEmpty else { results = []; return }
             do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
-            if let found: [ResultItem] = await music.read(filter == 4 ? "saavn" : "search", ["arg": query, "pid": filter]) { results = found }
+            results = []
+            if filter >= 5 {
+                guard music.sources.indices.contains(filter-5) else { filter = 0; return }
+                let params = ["arg":query,"id":music.sources[filter-5].id]
+                if let found: [ResultItem] = await music.read("addon", params) { results = found }
+            } else if let found: [ResultItem] = await music.read(filter == 4 ? "saavn" : "search", ["arg": query, "pid": filter]) {
+                results = found
+            }
         }
     }
 }

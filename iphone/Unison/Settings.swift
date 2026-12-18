@@ -10,6 +10,7 @@ struct Settings: View {
     var body: some View {
         Form {
             NavigationLink("Compte Unison et synchronisation") { AccountView() }
+            NavigationLink("Sources externes") { Sources() }
             Section("Lecture") {
                 Stepper("Renforcement des basses · \(bass)/5", value: $bass, in: 0...5)
                 Picker("Source préférée", selection: $source) {
@@ -122,5 +123,62 @@ struct Together: View {
                 }
             }
         }.navigationTitle("Ensemble")
+    }
+}
+
+struct Source: Decodable, Identifiable {
+    let name, id, base: String
+}
+
+struct Sources: View {
+    @Environment(Music.self) var music
+    @State private var address = ""
+    @State private var preview: Source?
+    @State private var checking = false
+    var body: some View {
+        Form {
+            Section("Nouvelle source") {
+                TextField("https://…/manifest.json", text: $address)
+                    .autocorrectionDisabled().textInputAutocapitalization(.never).keyboardType(.URL)
+                    .onChange(of: address) { preview = nil }
+                Button("Vérifier le manifeste") {
+                    let submitted = address
+                    checking = true
+                    Task {
+                        let found: Source? = await music.read("manifest", ["arg": submitted])
+                        if address == submitted { preview = found }
+                        checking = false
+                    }
+                }.disabled(address.isEmpty || checking)
+                if let source = preview {
+                    Text(source.name).bold()
+                    Text(source.base)
+                    Text("Les recherches effectuées avec cette source seront envoyées à ce serveur.")
+                    Button(music.sources.contains(where: { $0.id == source.id }) ? "Remplacer cette source" : "Ajouter cette source") {
+                        Task {
+                            let item = ["name":source.name,"id":source.id,"base":source.base]
+                            if let list: [Source] = await music.read("register", ["arg":source.id,"item":item]) {
+                                music.sources = list
+                                address = ""
+                            }
+                        }
+                    }
+                }
+            }
+            Section("Sources accessibles dans Recherche") {
+                ForEach(music.sources) { source in
+                    VStack(alignment: .leading) {
+                        Text(source.name)
+                        Text(source.base).font(.caption)
+                    }.swipeActions {
+                        Button("Retirer", role: .destructive) {
+                            Task {
+                                if let list: [Source] = await music.read("unregister", ["arg":source.id]) { music.sources = list }
+                            }
+                        }
+                    }
+                }
+            }
+        }.navigationTitle("Sources externes")
     }
 }

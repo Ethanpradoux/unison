@@ -41,5 +41,37 @@ uniquement sur simulateur avec le paramètre `-layout-test`. Le projet Xcode est
 
 La résolution des flux dépend de la voie directe du moteur. Le programme
 externe yt-dlp n’est pas livré sur iOS. Les téléchargements nécessitent
-que le processus reste actif. Cette version ne propose ni compte ni
-synchronisation cloud, Blind Test, Wrapped ou sources supplémentaires.
+que le processus reste actif. La suspension conserve l’entrée de la liste.
+Une relance recommence le transfert au début.
+
+## Comparaison avec Android
+
+| Fonctionnalité | Prise en charge sur iPhone | Écarts connus |
+|---|---|---|
+| Accueil et recherche | Mix local, historique, recommandations liées au dernier titre, radio, recherche par catégorie et dans la bibliothèque | Classement personnalisé complet et suivi des nouveautés des artistes |
+| Bibliothèque | Création, renommage, suppression et réorganisation des playlists, recherche et sélection multiple, favoris, albums et artistes enregistrés | Actions multiples limitées à la file, aux playlists et aux téléchargements |
+| Lecture | Basses, économie de données, minuterie personnalisée, file modifiable, ligne de paroles et karaoké | Pas de réglage des animations ni d’égaliseur supplémentaire |
+| Sources | YouTube Music, JioSaavn, vérification des manifestes HTTPS, recherche et lecture par source | Pas de connexion YouTube via microG, pas de téléchargement depuis les extensions |
+| Téléchargements | Listes, progression, suspension, relance, suppression, taille et cache des paroles disponibles | Pas de reprise à l’octet, de restriction Wi-Fi ou de garantie de cache des pochettes |
+| Fichiers et CSV | Copie des MP3, M4A, FLAC, OGG et WAV depuis Fichiers, métadonnées locales. CSV UTF-8 vers favoris ou playlist, rapport des titres introuvables | Pas de surveillance de dossiers ni de recréation de toutes les playlists d’un export |
+| Compte Unison | Inscription, connexion, déconnexion et synchronisation manuelle | Pas de transfert de lecture, de télécommande ou de fusion entre comptes différents |
+| Ensemble | File partagée sur réseau local, QR code, lien ouvert depuis Appareil photo avec confirmation, participants et reprise de la file | Pas de Nearby Connections ni de Blend |
+| Blind Test | Solo et groupe, choix multiples, artiste, saisie du titre, accélération, classement de groupe | Équipes et mort subite absentes |
+| Wrapped | Bilans mensuels et annuels, durée estimée à partir des pistes, artistes, titres et partage de texte | Pas de stories animées ni de quiz par lien |
+| Distribution | IPA non signée, lien vers les versions GitHub | Pas de mise à jour automatique |
+
+La synchronisation est déclenchée depuis Réglages après connexion. Les imports
+CSV transmettent les titres et artistes à YouTube Music pour rechercher les
+correspondances. Les fichiers audio importés sont copiés dans le conteneur
+privé de l’application. Un fichier portant le même nom n’est pas écrasé.
+
+## Scénarios complémentaires sur appareil
+
+- Importer un fichier audio et un CSV, vérifier les doublons et les titres
+  introuvables, rechercher un titre, déplacer une ligne puis relancer.
+- Se connecter avec un compte de test, synchroniser deux fois et vérifier
+  que les favoris ne sont pas dupliqués. Vérifier la déconnexion.
+- Suspendre puis relancer un téléchargement, vérifier les paroles hors ligne.
+- Jouer quatre titres distincts en solo puis avec un hôte Android. Vérifier
+  les réponses, le classement et la restauration de la file.
+- Vérifier le classement Wrapped sur deux périodes et le texte partagé.

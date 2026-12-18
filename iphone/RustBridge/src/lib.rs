@@ -18,7 +18,16 @@ use unison_library::Library;
 use unison_net::{innertube::SearchFilter, lyrics::LyricsRepository};
 use unison_session::{Config, Controller};
 
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+struct Source {
+    id: String,
+    name: String,
+    base: String,
+}
+type Sources = Arc<Mutex<Vec<Source>>>;
 struct State {
+    sources: Sources,
+    jobs: tokio::sync::Mutex<std::collections::HashMap<String, tokio::task::JoinHandle<()>>>,
     local: Arc<unison_library::local::LocalMusic>,
     account: Arc<unison_net::account::Account>,
     sync: unison_sync::Syncer,
@@ -42,9 +51,26 @@ async fn request(v: Value) -> ResultValue {
         std::fs::create_dir_all(&dir)?;
         let db = Arc::new(Library::open(&dir.join("library.db"))?);
         let files = downloads::Manager::new(dir.join("downloads"));
+        let saved = std::fs::read(dir.join("sources.json")).unwrap_or_default();
+        let sources: Sources = Arc::new(Mutex::new(
+            serde_json::from_slice(&saved).unwrap_or_default(),
+        ));
+        let lookup = sources.clone();
+        for row in db.downloads()? {
+            if row.state < 2 {
+                db.upsert_download(&row.track, 2, row.bytes, row.total_bytes, row.itag)?;
+            }
+        }
         let c = Controller::start(
             Config {
-                sources: Arc::new(|_| None),
+                sources: Arc::new(move |id| {
+                    lookup
+                        .lock()
+                        .unwrap()
+                        .iter()
+                        .find(|x| x.id == id)
+                        .map(|x| x.base.clone())
+                }),
                 me: Member {
                     id: v["id"].as_str().ok_or("id")?.into(),
                     name: "iPhone".into(),
@@ -94,6 +120,8 @@ async fn request(v: Value) -> ResultValue {
         let lyrics = LyricsRepository::new(c.yt.http().clone());
         STATE
             .set(State {
+                sources,
+                jobs: Default::default(),
                 local,
                 account,
                 sync,
@@ -106,6 +134,8 @@ async fn request(v: Value) -> ResultValue {
         return Ok(json!(true));
     }
     let State {
+        sources,
+        jobs,
         local,
         account,
         sync,
@@ -132,6 +162,52 @@ async fn request(v: Value) -> ResultValue {
             c.dispatch(serde_json::from_value(v)?);
             json!(true)
         }
+        "manifest" => {
+            let base = unison_net::addon::check_base(arg)?;
+            let info = unison_net::addon::AddonClient::new(c.yt.http().clone())
+                .manifest(&base)
+                .await?;
+            if info.id == unison_net::saavn::ID {
+                return Err("Source déjà intégrée".into());
+            }
+            json!(Source {
+                id: info.id,
+                name: info.name,
+                base
+            })
+        }
+        "sources" => json!(*sources.lock().unwrap()),
+        "register" | "unregister" => {
+            let mut list = sources.lock().unwrap();
+            let mut next = list.clone();
+            next.retain(|x| x.id != arg);
+            if op == "register" {
+                let item: Source = serde_json::from_value(v["item"].clone())?;
+                unison_net::addon::check_base(&item.base)?;
+                next.push(item);
+            }
+            std::fs::write(
+                files.dir.parent().unwrap().join("sources.json"),
+                serde_json::to_vec(&next)?,
+            )?;
+            *list = next;
+            json!(*list)
+        }
+        "addon" => {
+            let source = sources
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|x| Some(x.id.as_str()) == v["id"].as_str())
+                .cloned()
+                .ok_or("Source inconnue")?;
+            json!(
+                unison_net::addon::AddonClient::new(c.yt.http().clone())
+                    .search(&source.base, &source.id, arg)
+                    .await?
+            )
+        }
+        "related" => json!(c.yt.related(arg).await?),
         "home" => json!(c.yt.home().await?),
         "search" => json!(
             c.yt.search(
@@ -147,7 +223,23 @@ async fn request(v: Value) -> ResultValue {
         ),
         "artist" => json!(c.yt.artist(arg).await?.sections),
         "collection" => json!(c.yt.collection(arg).await?.tracks),
-        "lyrics" => json!(lyrics.lyrics_for(&track()?).await),
+        "lyrics" => {
+            let t = track()?;
+            if t.id.contains('/') {
+                return Err("Identifiant invalide".into());
+            }
+            let path = files.dir.join(format!("{}.lyrics", t.id));
+            if let Ok(bytes) = std::fs::read(&path) {
+                if let Ok(data) = serde_json::from_slice(&bytes) {
+                    return Ok(data);
+                }
+            }
+            let found = lyrics.lyrics_for(&t).await;
+            if found.is_some() && files.path(&t.id).exists() {
+                let _ = std::fs::write(path, serde_json::to_vec(&found)?);
+            }
+            json!(found)
+        }
         "library" => {
             json!({"local":local.view().tracks,"saved":db.saved()?,"favorites":db.favorites()?,"lists":db.playlists()?,"history":db.history(100)?,"files":db.downloads()?})
         }
@@ -281,20 +373,64 @@ async fn request(v: Value) -> ResultValue {
         "create" => json!(db.create_playlist(arg)?),
         "append" => json!(db.append_to_playlist(pid, &[track()?])?),
         "playlist" => json!(db.playlist_tracks(pid)?),
-        "download" | "delete" => {
+        "download" | "delete" | "pauseFile" => {
             let t = track()?;
             if t.id.is_empty() || t.id.contains('/') {
                 return Err("Identifiant invalide".into());
             }
-            if op == "delete" {
+            let mut active = jobs.lock().await;
+            active.retain(|_, task| !task.is_finished());
+            if let Some(task) = active.remove(&t.id) {
+                if op == "download" {
+                    active.insert(t.id, task);
+                    return Ok(json!(true));
+                }
+                task.abort();
+                let _ = task.await;
+            }
+            if op == "pauseFile" {
+                if !files.path(&t.id).exists() {
+                    db.upsert_download(&t, 2, 0, 0, 0)?;
+                }
+            } else if op == "delete" {
+                let _ = std::fs::remove_file(files.dir.join(format!("{}.lyrics", t.id)));
                 files.remove(&t.id);
                 db.delete_download(&t.id)?
             } else {
+                if t.id.starts_with("local:")
+                    || (t.id.starts_with("src:") && !t.id.starts_with("src:saavn::"))
+                {
+                    return Err("Téléchargement indisponible pour cette source".into());
+                }
+                let id = t.id.clone();
+                let progress_db = db.clone();
+                let song = t.clone();
+                let http = c.yt.http().clone();
+                let folder = files.dir.clone();
                 files.enqueue(
                     |task| {
-                        tokio::spawn(task);
+                        active.insert(id, tokio::spawn(task));
                     },
-                    |_| {},
+                    move |p| {
+                        if p.state == 1 && p.bytes > 0 {
+                            let _ = progress_db.upsert_download(&song, 1, p.bytes, p.total, 140);
+                        }
+                        if p.state == 3 {
+                            let path = folder.join(format!("{}.lyrics", song.id));
+                            let t = song.clone();
+                            let repo = LyricsRepository::new(http.clone());
+                            tokio::spawn(async move {
+                                if let Some(data) = repo.lyrics_for(&t).await {
+                                    if path.with_extension("m4a").exists() {
+                                        let _ = std::fs::write(
+                                            path,
+                                            serde_json::to_vec(&data).unwrap_or_default(),
+                                        );
+                                    }
+                                }
+                            });
+                        }
+                    },
                     db.clone(),
                     c.resolver.clone(),
                     (c.saavn.clone(), c.saavn_kbps()),
@@ -377,4 +513,21 @@ fn swift_contract() {
     assert_eq!(call(json!({"op":"library"}))["favorites"][0]["id"], "abc");
     call(json!({"op":"cmd","t":"shuffle","on":true}));
     assert_eq!(call(json!({"op":"state"}))["shuffle"], true);
+    call(json!({"op":"rename","pid":pid,"arg":"Jazz"}));
+    assert_eq!(call(json!({"op":"library"}))["lists"][0]["name"], "Jazz");
+    let row = call(json!({"op":"playlist","pid":pid}))[0]["rowId"].clone();
+    call(json!({"op":"removeRow","pid":row}));
+    assert_eq!(call(json!({"op":"playlist","pid":pid})), json!([]));
+    call(json!({"op":"dropList","pid":pid}));
+    assert_eq!(call(json!({"op":"library"}))["lists"], json!([]));
+    assert_eq!(
+        call(json!({"op":"searchLocal","arg":"Unison"}))[0]["id"],
+        "abc"
+    );
+    call(json!({"op":"scan"}));
+    assert_eq!(call(json!({"op":"sources"})), json!([]));
+    assert_eq!(call(json!({"op":"email"})), "");
+    call(json!({"op":"blind"}));
+    call(json!({"op":"endBlind"}));
+    assert_eq!(call(json!({"op":"wrap"})), json!([]));
 }

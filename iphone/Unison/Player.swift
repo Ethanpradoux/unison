@@ -28,6 +28,12 @@ struct Player: View {
     @State private var page = 0
     @State private var seek: Double?
     @State private var minutes = 30
+    @State private var customTimer = false
+    @State private var lines = [Lyrics.Line]()
+    @State private var fetching = false
+    private func time(_ ms: Int) -> String {
+        String(format: "%d:%02d", ms / 60000, ms / 1000 % 60)
+    }
     var body: some View {
         if let song = music.track {
             VStack(spacing: 16) {
@@ -37,7 +43,11 @@ struct Player: View {
                     Text("File").tag(2)
                 }.pickerStyle(.segmented)
                 Group {
-                    if page == 1 { Karaoke(song: song) }
+                    if page == 1 {
+                        if fetching { ProgressView() }
+                        else if lines.isEmpty { Text("Paroles indisponibles") }
+                        else { Karaoke(lines: lines) }
+                    }
                     else if page == 2 { QueueView() }
                     else {
                         Cover(url: song.cover).shadow(radius: 18,y: 10)
@@ -58,6 +68,10 @@ struct Player: View {
                     }.accessibilityLabel("Favoris")
                     Menu { TrackMenu(song: song) } label: { Image(systemName: "ellipsis") }
                 }.buttonStyle(.glass)
+                if page == 0, let line = lines.last(where: { $0.timeMs <= music.playback.position }) {
+                    Button(line.text) { page = 1 }.lineLimit(1).font(.subheadline)
+                }
+                VStack(spacing: 0) {
                 Slider(value: Binding(get: { seek ?? Double(min(music.playback.position,song.durationMs)) },
                                       set: { seek = $0 }), in: 0...Double(max(song.durationMs,1))) { editing in
                     if !editing, let value = seek {
@@ -65,18 +79,40 @@ struct Player: View {
                         seek = nil
                     }
                 }.accessibilityLabel("Position")
+                    HStack {
+                        Text(time(Int(seek ?? Double(music.playback.position))))
+                        Spacer()
+                        Text(time(song.durationMs))
+                    }.font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
                 controls
                 if !music.playback.shared {
                     Menu("Minuteur", systemImage: "moon.zzz") {
                         ForEach([5,15,30,60], id: \.self) { m in
                             Button("\(m) min") { music.update("timer", ["pid": m]) }
                         }
-                        Stepper("\(minutes) min", value: $minutes, in: 1...720)
-                        Button("Arrêter dans \(minutes) min") { music.update("timer", ["pid": minutes]) }
+                        Button("Durée personnalisée") { customTimer = true }
                         Button("Fin du titre") { music.update("timer", ["pid": -1]) }
                         Button("Annuler") { music.update("timer", ["pid": 0]) }
                     }
                 }
+            }
+            .task(id: song.id) {
+                lines = []
+                seek = nil
+                guard !song.id.hasPrefix("blind:") && song.id != "fixture" else { fetching = false; return }
+                fetching = true
+                let result: Lyrics? = await music.read("lyrics", ["track":song.payload], quiet:true)
+                if !Task.isCancelled { lines = result?.lines ?? []; fetching = false }
+            }
+            .sheet(isPresented: $customTimer) {
+                VStack(spacing: 20) {
+                    Stepper("\(minutes) minutes", value: $minutes, in: 1...720)
+                    Button("Démarrer le minuteur") {
+                        music.update("timer", ["pid":minutes])
+                        customTimer = false
+                    }.buttonStyle(.glassProminent)
+                }.padding().presentationDetents([.medium])
             }
             .padding(24)
             .background {
@@ -125,8 +161,7 @@ struct QueueView: View {
 }
 struct Karaoke: View {
     @Environment(Music.self) var music
-    let song: Track
-    @State private var lines = [Lyrics.Line]()
+    let lines: [Lyrics.Line]
     var body: some View {
         let now = music.playback.position
         let current = lines.lastIndex { $0.timeMs <= now } ?? 0
@@ -140,12 +175,7 @@ struct Karaoke: View {
                         }.id(i).opacity(i == current ? 1 : 0.48)
                     }
                 }
-            }.onChange(of: current) { _, i in withAnimation { reader.scrollTo(i, anchor: .center) } }
-        }
-        .task(id: song.id) {
-            lines = []
-            let result: Lyrics? = await music.read("lyrics", ["track": song.payload])
-            if !Task.isCancelled { lines = result?.lines ?? [] }
+            }.onChange(of: current, initial: true) { _, i in withAnimation { reader.scrollTo(i, anchor: .center) } }
         }
     }
     func highlighted(_ line: Lyrics.Line, _ now: Int) -> Text {

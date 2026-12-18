@@ -7,12 +7,15 @@ struct Track: Codable, Identifiable, Hashable {
     let durationMs: Int
     var album: String?
     var explicit: Bool?
+    var downloadable: Bool {
+        !id.hasPrefix("local:") && (!id.hasPrefix("src:") || id.hasPrefix("src:saavn::"))
+    }
     var payload: Any { (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(self))) ?? [:] }
 }
 struct Entry: Decodable {
     let track: Track
     var uid: String?
-    var rowId, bytes: Int?
+    var rowId, bytes, totalBytes: Int?
     var state: Int?
 }
 struct Tick: Decodable {
@@ -73,6 +76,7 @@ struct Failure: Decodable, Error { let error: String }
 @Observable @MainActor final class Music {
     var playback = Playback()
     var library = Library()
+    var sources = [Source]()
     var home = [Shelf]()
     var ready = false
     var expanded = false
@@ -129,7 +133,7 @@ struct Failure: Decodable, Error { let error: String }
     func download(_ songs: [Track]) {
         Task {
             var known = Set(library.files.filter { $0.state != 4 }.map { $0.track.id })
-            for song in songs where !song.id.hasPrefix("local:") && known.insert(song.id).inserted {
+            for song in songs where song.downloadable && known.insert(song.id).inserted {
                 let _: Bool? = await read("download", ["track": song.payload])
             }
             await refresh()
@@ -150,9 +154,12 @@ struct Failure: Decodable, Error { let error: String }
     func loadHome() async {
         loading = true
         defer { loading = false }
-        do {
-            let shelves: [Shelf]? = await read("home", quiet: true)
-            if let shelves { home = shelves }
+        home = await read("home", quiet: true) ?? home
+        if let seed = library.history.first(where: { !$0.track.id.contains(":") })?.track {
+            let related: [Shelf] = await read("related", ["arg":seed.id], quiet:true) ?? []
+            if let shelf = related.first(where: { !$0.items.isEmpty }) {
+                home.insert(Shelf(title: "Pour toi · " + seed.title, items: shelf.items), at: 0)
+            }
         }
     }
     func start() async {
@@ -165,6 +172,7 @@ struct Failure: Decodable, Error { let error: String }
         let id = defaults.string(forKey: "device") ?? UUID().uuidString
         defaults.set(id, forKey: "device")
         guard let _: Bool = await read("init", ["arg": URL.applicationSupportDirectory.path, "id": id]) else { return }
+        sources = await read("sources") ?? []
         setupControls()
         configureAudio()
         update("scan")

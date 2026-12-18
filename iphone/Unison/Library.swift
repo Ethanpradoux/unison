@@ -60,7 +60,7 @@ struct History: View {
     var body: some View {
         SongList(title: "Historique", songs: music.library.history.map(\.track))
             .toolbar { Button("Effacer") { confirm = true } }
-            .confirmationDialog("Effacer l’historique local ?", isPresented: $confirm) {
+            .confirmationDialog("Effacer l’historique et les données Wrapped locales ?", isPresented: $confirm) {
                 Button("Effacer", role: .destructive) { music.update("clearHistory") }
             }
     }
@@ -206,9 +206,16 @@ struct Downloads: View {
                 HStack {
                     Text(file.track.title)
                     Spacer()
-                    if file.state == 4 {
-                        Button("Réessayer") { music.download([file.track]) }
-                    } else { ProgressView() }
+                    if file.state == 4 || file.state == 2 {
+                        Button("Relancer") { music.update("download", ["track":file.track.payload]) }
+                    } else {
+                        if let total = file.totalBytes, total > 0 {
+                            ProgressView(value: Double(file.bytes ?? 0), total: Double(total))
+                        } else { ProgressView() }
+                        Button("Suspendre") { music.update("pauseFile", ["track":file.track.payload]) }
+                    }
+                }.swipeActions {
+                    Button("Supprimer", role: .destructive) { music.update("delete", ["track":file.track.payload]) }
                 }
             }
             Tracks(items: music.library.files.filter { $0.state == 3 }.map(\.track))

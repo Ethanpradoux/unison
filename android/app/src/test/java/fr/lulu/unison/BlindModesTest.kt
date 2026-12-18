@@ -13,6 +13,7 @@ class BlindModesTest {
         assertTrue(BlindLogic.matchesTitle("lete", "L’été (Live) (2026)"))
         assertFalse(BlindLogic.matchesTitle("Pray", title))
         assertFalse(BlindLogic.matchesTitle("!!!", "(Intro)"))
+        assertTrue(BlindLogic.matchesTitle("Song", "Song (Live (2026 Remaster))"))
     }
 
     private var now = 0L

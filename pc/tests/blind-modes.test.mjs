@@ -34,4 +34,5 @@ test("parentheses are optional in expert mode", () => {
   assert.ok(matchesTitle("lete", "L’été (Live) (2026)"));
   assert.ok(!matchesTitle("Pray", title));
   assert.ok(!matchesTitle("!!!", "(Intro)"));
+  assert.ok(matchesTitle("Song", "Song (Live (2026 Remaster))"));
 });

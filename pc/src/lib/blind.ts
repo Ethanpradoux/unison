@@ -108,7 +108,12 @@ export function matchesTitle(input: string, title: string) {
   if (!key) return input.trim() === title.trim();
   const answer = normalize(input);
   if (answer === key) return true;
-  const base = normalize(title.replace(/[(][^()]*[)]/g, " "));
+  let bare = title;
+  for (let previous = ""; previous !== bare; ) {
+    previous = bare;
+    bare = bare.replace(/[(][^()]*[)]/g, " ");
+  }
+  const base = normalize(bare);
   return !!base && answer === base;
 }
 

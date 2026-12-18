@@ -75,7 +75,15 @@ impl SessionLogic {
     }
 
     pub fn apply(&self, s: &SessionSnapshot, cmd: &Cmd, by: &str) -> SessionSnapshot {
+        if s.blind.is_some() {
+            let mut next = s.clone();
+            if let Cmd::BlindAnswer { round, choice, text } = cmd {
+                crate::blind::answer(&mut next, by, *round, *choice, text.as_deref(), self.now());
+            }
+            return next;
+        }
         match cmd {
+            Cmd::BlindAnswer { .. } => s.clone(),
             Cmd::Add { track, play_next } => self.add(s, std::slice::from_ref(track), *play_next, by),
             Cmd::AddMany { tracks, play_next, auto } => {
                 let n = tracks.len().min(MAX_BATCH);

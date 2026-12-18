@@ -6,7 +6,7 @@ Version PC (Linux et Windows) de [Unison](https://github.com/LuckyTheCookie/unis
 ## Fonctions
 - Recherche, accueil, albums, artistes et playlists YouTube Music, sans compte.
 - Lecteur audio natif (symphonia + cpal) : lecture sans coupure, saut, basses renforcées, rattrapage de vitesse pour rester calé.
-- **Ensemble** : un hôte ouvre une session sur le réseau local, les invités rejoignent par lien ou QR code. Protocole v4, compatible avec l'app Android (un blind test lancé par un téléphone y est masqué).
+- **Ensemble** : un hôte ouvre une session sur le réseau local, les invités rejoignent par lien ou QR code. Protocole v4, compatible avec l'app Android.
 - **Sélection multiple** : Ctrl + clic ou Maj + clic sur des titres pour les lire, les mettre dans la file, les favoris ou une playlist, les télécharger ou les retirer.
 - Paroles synchronisées mot à mot (BetterLyrics, LyricsPlus, NetEase, LRCLIB).
 - Bibliothèque locale : favoris, playlists, albums enregistrés, artistes suivis, historique, accueil personnalisé.
@@ -19,7 +19,7 @@ Version PC (Linux et Windows) de [Unison](https://github.com/LuckyTheCookie/unis
 - Import CSV de listes de titres.
 - **Mes fichiers** : écoute la musique de tes dossiers (MP3, M4A, FLAC, OGG, WAV), avec les tags et pochettes. Rien n'est copié ni modifié ; un fichier déplacé reste dans tes favoris et playlists.
 - **Wrapped** : un récap par mois et par an en stories (minutes, artistes, titres, habitudes, profil d'auditeur), calculé sur ton ordinateur, avec un quiz à envoyer à tes amis (liens compatibles avec l'app Android).
-- **Blind test** en solo sur tes favoris ou une playlist : quatre propositions, plus de points si tu réponds vite. Les titres restent cachés et n'entrent pas dans l'historique.
+- **Blind test** en solo ou à plusieurs. Dans Ensemble, ouvre une session sur le réseau local. Tes amis rejoignent depuis leur PC ou leur téléphone Android. L’hôte choisit « Lancer un blind test », puis ses favoris, une playlist ou la file commune. Les invités voient la partie automatiquement. Réponds avec la souris, les touches 1 à 4 ou le clavier en mode Expert. À partir de quatre joueurs, active « Deux équipes » pour comparer la moyenne des points. La mort subite reste réservée au solo.
 - **Mise à jour intégrée** : au lancement, Unison cherche une nouvelle release GitHub. L'AppImage se met à jour toute seule, et sous Windows l'installateur se lance tout seul puis relance Unison (empreinte SHA-256 vérifiée dans les deux cas) ; avec un paquet, un bouton ouvre la page de téléchargement.
   Une seule release `vX.Y.Z` sur [LuckyTheCookie/unison](https://github.com/LuckyTheCookie/unison/releases) contient l'APK et les paquets PC, avec le même numéro de version ; elle est construite et publiée par le workflow **Release** quand on pousse le tag (voir le README à la racine).
 

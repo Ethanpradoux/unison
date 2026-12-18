@@ -20,6 +20,15 @@
   let mode = $state("Titres");
   let faster = $state(false);
   let death = $state(false);
+  let teams = $state(false);
+  const hosting = $derived(player.together.state === "hosting");
+  const guest = $derived(player.together.state === "guest");
+  const group = $derived([player.snap.anchor.item, ...player.snap.queue]
+    .flatMap(item => item && item.addedBy !== "auto" && item.addedBy !== "blind" ? [item.track] : []));
+  const options = $derived(hosting && library
+    ? [...library, { name: "File commune", favorite: false, tracks: group }].map(s => ({
+        ...s, tracks: s.tracks.filter(t => !t.id.startsWith("local:"))
+      })) : library);
   let input = $state("");
   let record = $state(0);
   const recordKey = $derived(["blind", mode, count, seconds, faster, death].join("-"));
@@ -38,7 +47,7 @@
   let unlisten: (() => void) | undefined;
 
   const sources = $derived(mode === "Artistes"
-    ? library?.map(s => ({ ...s, tracks: blind.artistPool(s.tracks, seconds * 1000) })) : library);
+    ? options?.map(s => ({ ...s, tracks: blind.artistPool(s.tracks, seconds * 1000) })) : options);
   const round = $derived(rounds[at]);
   const total = $derived(blind.summary(results));
   const duration = $derived(blind.duration(seconds, at, faster));
@@ -80,6 +89,15 @@
     const next = (mode === "Artistes" ? blind.artistRounds : blind.rounds)(source!.tracks, count, seconds * 1000);
     if (!next.length) {
       player.toast(mode === "Artistes" ? "Choisis au moins quatre artistes avec des extraits assez longs" : "Pas assez de titres");
+      return;
+    }
+    if (hosting) {
+      try {
+        await invoke("shared_blind_start", { rounds: next, config: {
+          rounds: next.length, clipSeconds: seconds, expert: mode === "Expert",
+          artistOnly: mode === "Artistes", faster, teams: teams && player.snap.members.length >= 4
+        } });
+      } catch (e) { player.toast(String(e)); }
       return;
     }
     try { await invoke("blind_start"); }
@@ -163,7 +181,15 @@
 <div class="page">
   <div class="page-head"><h1>Blind test</h1></div>
 
-  {#if sources}
+  {#if guest}
+    <p>La partie s’ouvrira automatiquement dès que l’hôte la lancera.</p>
+  {:else if sources}
+    {#if hosting}
+      <p>Ensemble · {player.snap.members.length} joueurs · {player.shared ? "Les invités répondront sur leur appareil." : "Invite au moins un autre joueur."}</p>
+      <p class="muted">Les fichiers locaux restent réservés au mode solo.</p>
+    {:else}
+      <a class="btn" href="/together">Jouer à plusieurs</a>
+    {/if}
     <p class="muted">Devine le titre à partir d'un extrait. Plus tu réponds vite, plus tu marques.</p>
     <h3>Mode</h3>
     <div class="chips">
@@ -171,7 +197,11 @@
         <button class="chip" class:active={mode === name} onclick={() => (mode = name)}>{name}</button>
       {/each}
       <button class="chip" class:active={faster} aria-pressed={faster} onclick={() => (faster = !faster)}>−2 s par manche</button>
-      <button class="chip" class:active={death} aria-pressed={death} onclick={() => (death = !death)}>Mort subite</button>
+      {#if !hosting}
+        <button class="chip" class:active={death} aria-pressed={death} onclick={() => (death = !death)}>Mort subite</button>
+      {:else if player.snap.members.length >= 4}
+        <button class="chip" class:active={teams} aria-pressed={teams} onclick={() => (teams = !teams)}>Deux équipes</button>
+      {/if}
     </div>
     {#if mode === "Artistes"}<p>Un extrait par artiste · {playable} disponibles. Il faut quatre artistes différents.</p>{/if}
     {#if mode === "Expert"}<p>Écris le titre. Tu peux ignorer les accents, la ponctuation et les mentions entre parenthèses.</p>{/if}
@@ -190,7 +220,7 @@
     {#if playable >= blind.MIN_TRACKS}
       <h3>Nombre de manches</h3>
       <div class="chips">{#each [5, 10, 15, 20] as n}<button class="chip" class:active={count === n} onclick={() => (count = n)}>{n}</button>{/each}</div>
-      <button class="btn primary start" onclick={start}><Trophy size={18} />Lancer ({plural(Math.min(count, playable), "manche", "manches")})</button>
+      <button class="btn primary start" disabled={hosting && !player.shared} onclick={start}><Trophy size={18} />Lancer ({plural(Math.min(count, playable), "manche", "manches")})</button>
     {:else}
       <p class="muted">Il faut au moins {blind.MIN_TRACKS} titres différents assez longs. Essaie un extrait plus court.</p>
     {/if}

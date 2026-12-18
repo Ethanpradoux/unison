@@ -1,3 +1,4 @@
+pub mod blind;
 pub mod bass_boost;
 pub mod clock_sync;
 pub mod csv_import;

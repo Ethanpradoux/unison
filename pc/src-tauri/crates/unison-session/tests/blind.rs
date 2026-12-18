@@ -103,8 +103,7 @@ fn clip_is_hidden_not_recorded_and_queue_comes_back() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// Invité d'une session dont l'hôte Android lance un blind test : le PC ne sait pas jouer, mais il cache le titre et
-/// ne compte pas les extraits comme des écoutes.
+/// Un invité PC masque le titre et ne compte pas les extraits comme des écoutes.
 #[test]
 fn a_blind_test_from_an_android_host_stays_hidden() {
     let dir = std::env::temp_dir().join(format!("unison-blind-guest-{}", std::process::id()));
@@ -126,7 +125,7 @@ fn a_blind_test_from_an_android_host_stays_hidden() {
     )
     .unwrap();
 
-    // Ce que l'hôte Android envoie : le titre (pour le jouer) et la partie (que le PC ne lit pas).
+    // Ce que l'hôte Android envoie : le titre (pour le jouer) et la partie.
     let snap: SessionSnapshot = serde_json::from_value(serde_json::json!({
         "sessionId": "s", "hostName": "Téléphone", "version": 3,
         "anchor": { "item": { "uid": "r1", "track": { "id": "x", "title": "secret x", "artist": "mystère", "durationMs": 30000 }, "addedBy": "blind" },
@@ -137,10 +136,58 @@ fn a_blind_test_from_an_android_host_stays_hidden() {
     assert!(snap.blind.is_some());
     c.adopt(snap);
     assert!(c.in_blind_test());
-    assert_eq!(c.snapshot_for_ui().anchor.item.unwrap().track.artist, "Réponds depuis un téléphone");
+    assert_eq!(c.snapshot_for_ui().anchor.item.unwrap().track.artist, "Devine le titre");
     std::thread::sleep(Duration::from_secs(3));
     let during = shown.lock().unwrap().clone();
     assert!(!during.is_empty() && during.iter().all(|s| !s.contains("secret") && !s.contains("mystère")), "titre visible : {during:?}");
     assert!(lib.history(10).unwrap().is_empty(), "l'extrait est dans l'historique");
     let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn shared_game_across_two_desktop_clients() {
+    use unison_core::blind::{Config as Rules, Phase, Round};
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let dir = std::env::temp_dir().join(format!("unison-shared-blind-{}",std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for id in ["a", "b", "x"] { wav(&dir.join(format!("{id}.m4a")),30); }
+    let peer = |id:&str| Controller::start(
+        Config { sources: Arc::new(|_| None), me: Member { id: id.into(), name:id.into(), color:1, is_host:true }, yt_dlp:"false".into(), downloads_dir:Some(dir.clone()), sink:Sink::Discard{rate:48_000} },
+        Arc::new(Library::in_memory().unwrap()), Arc::new(|_| {}), rt.handle().clone(),
+    ).unwrap();
+    let host=peer("pc");
+    let guest=peer("guest");
+    host.dispatch(Cmd::Autoplay { on:false });
+    host.dispatch(Cmd::PlayAll { tracks:vec![track("a"),track("b")],index:0,shuffle:false });
+    let uri=rt.block_on(unison_session::host_start(&host)).unwrap().to_uri();
+    rt.block_on(unison_session::join(&guest,&uri)).unwrap();
+    let rounds=vec![Round{track:track("x"),choices:vec!["a".into(),"b".into(),"c".into(),"secret x".into()],correct:3,offset_ms:5000}];
+    let rules=Rules{expert:true,rounds:1,..Default::default()};
+    assert!(guest.shared_blind_start(rules.clone(),rounds.clone()).is_err());
+    host.shared_blind_start(rules,rounds).unwrap();
+    assert!(wait(||guest.snapshot().blind.is_some()));
+    let shown=guest.snapshot_for_ui().blind.unwrap();
+    assert_eq!(shown.rounds[0].correct,-1);
+    assert!(shown.rounds[0].track.title.is_empty());
+    assert!(wait(||guest.snapshot().anchor.playing));
+    let answer=|text:&str|Cmd::BlindAnswer{round:0,choice:-1,text:Some(text.into())};
+    guest.dispatch(answer("secret X"));
+    guest.dispatch(answer("wrong"));
+    assert!(wait(||host.snapshot().blind.unwrap().guesses.len()==1));
+    host.dispatch(answer("wrong"));
+    assert!(wait(||guest.snapshot().blind.unwrap().phase==Phase::Reveal));
+    let g=guest.snapshot().blind.unwrap();
+    assert_eq!(g.scores, host.snapshot().blind.unwrap().scores);
+    assert!(g.scores.iter().any(|s|s.member_id=="guest" && s.points>0));
+    guest.shared_blind_end();
+    assert!(guest.in_blind_test());
+    host.shared_blind_end();
+    assert!(wait(||guest.snapshot().blind.is_none()));
+    let s=guest.snapshot();
+    assert_eq!(s.anchor.item.unwrap().track.id,"a");
+    assert!(!s.anchor.playing);
+    assert_eq!(s.queue[0].track.id,"b");
+    unison_session::leave(&guest);
+    unison_session::host_stop(&host);
+    std::fs::remove_dir_all(dir).ok();
 }

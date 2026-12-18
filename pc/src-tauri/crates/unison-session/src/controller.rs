@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use unison_audio::source::{Link, Renew};
 use unison_audio::{Engine, Event as AudioEvent, FileSource, HttpSource, Opener, Sink};
+use unison_core::blind;
 use unison_core::clock_sync::ClockSync;
 use unison_core::frecency::PlayContext;
 use unison_core::gapless;
@@ -152,8 +153,8 @@ pub struct Config {
 
 /// Copie de l'état sans rien qui permette de reconnaître le titre (interface, touches média, Discord).
 fn masked(mut s: SessionSnapshot) -> SessionSnapshot {
-    // Partie lancée par un téléphone hôte : les réponses se donnent sur un téléphone.
-    let hint = if s.blind.is_some() { "Réponds depuis un téléphone" } else { "Devine le titre" };
+    if let Some(game) = &mut s.blind { game.redact(true); }
+    let hint = "Devine le titre";
     if let Some(item) = s.anchor.item.as_mut() {
         item.track = Track { id: format!("blind:{}", item.uid), title: "Blind test".into(), artist: hint.into(), duration_ms: item.track.duration_ms, ..Default::default() };
     }
@@ -476,6 +477,44 @@ impl Controller {
 
     // ---- blind test ----
 
+    pub fn shared_blind_start(&self, config: blind::Config, rounds: Vec<blind::Round>) -> Result<(), String> {
+        let snap = {
+            let mut st = self.st.lock().unwrap();
+            if !matches!(st.role, Role::Host) || st.blind.is_some() {
+                return Err("Seul l’hôte peut lancer la partie".into());
+            }
+            blind::start(&mut st.snap, config, rounds, system_now())?;
+            st.snap.clone()
+        };
+        self.publish(snap);
+        Ok(())
+    }
+
+    pub fn shared_blind_end(&self) {
+        let snap = {
+            let mut st = self.st.lock().unwrap();
+            if !matches!(st.role, Role::Host) || st.snap.blind.is_none() { return; }
+            blind::end(&mut st.snap);
+            st.snap.clone()
+        };
+        self.publish(snap);
+    }
+
+    fn shared_blind_tick(&self, failed_token: Option<u64>) {
+        let snap = {
+            let mut st = self.st.lock().unwrap();
+            if !matches!(st.role, Role::Host) || st.snap.blind.is_none() { return; }
+            if let Some(token) = failed_token {
+                if st.cur.as_ref().map(|c| c.0) != Some(token) { return; }
+            }
+            let version = st.snap.version;
+            blind::tick(&mut st.snap, system_now(), failed_token.is_some());
+            if version == st.snap.version { return; }
+            st.snap.clone()
+        };
+        self.publish(snap);
+    }
+
     /// Commence une partie en solo : la lecture en cours est mise de côté.
     pub fn blind_start(&self) -> Result<(), String> {
         let mut st = self.st.lock().unwrap();
@@ -714,6 +753,8 @@ impl Controller {
         let go = snap.anchor.playing && host_now >= snap.anchor.host_time_ms;
         self.engine.set_playing(go);
 
+        if snap.blind.is_some() { return; }
+
         // Titre suivant : préparé à l'avance pour un enchaînement sans coupure.
         let stop_here = st.sleep == Some(SleepTimer::TrackEnd);
         match gapless::upcoming(&snap).filter(|_| !stop_here) {
@@ -779,6 +820,7 @@ impl Controller {
 
     /// Appelé toutes les 25 ms : départ différé, dérive, secours de fin de titre, position affichée.
     fn tick(&self, emit: bool) {
+        self.shared_blind_tick(None);
         self.sleep_tick();
         let mut action: Option<Box<dyn FnOnce(&Controller)>> = None;
         let mut position: Option<UiEvent> = None;
@@ -858,6 +900,7 @@ impl Controller {
     fn end_of(&self, uid: &str) {
         let (snap, slept) = {
             let mut st = self.st.lock().unwrap();
+            if st.snap.blind.is_some() { return; }
             let mut next = self.logic.ended(&st.snap, uid);
             if next.version == st.snap.version {
                 return;
@@ -966,6 +1009,7 @@ impl Controller {
                     });
                 }
                 if report {
+                    self.shared_blind_tick(Some(token));
                     (self.ui)(UiEvent::Error { message: format!("Lecture impossible : {message}") });
                 }
             }

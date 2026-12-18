@@ -85,6 +85,10 @@ pub fn snapshot(s: State<'_, AppState>) -> SessionSnapshot {
 
 #[tauri::command]
 pub fn dispatch(s: State<'_, AppState>, cmd: Cmd) {
+    if matches!(cmd, Cmd::BlindAnswer { .. }) {
+        s.ctl.dispatch(cmd);
+        return;
+    }
     match s.remote.target() {
         Some(device) => {
             // Un fichier de ce disque ne peut pas se jouer sur l'autre appareil : on ne l'ajoute pas à sa file.
@@ -492,6 +496,21 @@ pub fn wrapped_events(s: State<'_, AppState>) -> R<Vec<WrappedPlay>> {
 }
 
 // ---- blind test ----
+
+#[tauri::command]
+pub fn shared_blind_start(s: State<'_, AppState>, config: unison_core::blind::Config, rounds: Vec<unison_core::blind::Round>) -> R<()> {
+    s.ctl.shared_blind_start(config, rounds)
+}
+
+#[tauri::command]
+pub fn shared_blind_end(s: State<'_, AppState>) {
+    s.ctl.shared_blind_end();
+}
+
+#[tauri::command]
+pub fn blind_context(s: State<'_, AppState>) -> (String, i64) {
+    (s.ctl.me().id, s.ctl.host_now())
+}
 
 #[tauri::command]
 pub fn blind_start(s: State<'_, AppState>) -> R<()> {

@@ -84,6 +84,7 @@
         <p class="muted">Scanne le code avec Unison sur Android, ou envoie le lien à une autre machine.</p>
         {#if qr}<img class="qr" src={qr} alt="QR code de la session" />{/if}
         <div class="linkbox"><code>{st.joinUri}</code><button class="icon-btn" onclick={copy} aria-label="Copier"><Copy size={17} /></button></div>
+        <a class="btn primary" href="/blind">Lancer un blind test</a>
         <button class="btn" onclick={() => api.togetherLeave()}><LogOut size={17} />Fermer la session</button>
       </section>
       <section class="card glass">

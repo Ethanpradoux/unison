@@ -1,6 +1,7 @@
 <script lang="ts">
   import "../app.css";
   import { onMount } from "svelte";
+  import SharedBlind from "$lib/components/SharedBlind.svelte";
   import Sidebar from "$lib/components/Sidebar.svelte";
   import PlayerBar from "$lib/components/PlayerBar.svelte";
   import NowPlaying from "$lib/components/NowPlaying.svelte";
@@ -16,6 +17,7 @@
   onMount(() => { player.init(); });
 
   function key(e: KeyboardEvent) {
+    if (player.snap.blind) return;
     const el = e.target as HTMLElement;
     if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") return;
     if (e.code === "Space") { e.preventDefault(); player.toggle(); }
@@ -41,6 +43,9 @@
 <SelectionBar />
 <Toasts />
 <UpdateBanner />
+{#if player.snap.blind}
+  <SharedBlind game={player.snap.blind} />
+{/if}
 
 <style>
   .ambient { position: fixed; inset: 0; z-index: 0; pointer-events: none;

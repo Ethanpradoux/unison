@@ -112,10 +112,9 @@ pub struct SessionSnapshot {
     pub round: Vec<QueueItem>,
     #[serde(default)]
     pub version: i64,
-    /// Partie de blind test lancée par un hôte Android. Le PC ne sait pas y jouer : il s'en sert seulement pour
-    /// cacher le titre à deviner et ne pas compter les extraits comme des écoutes.
+    /// Partie partagée avec les autres appareils de la session.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub blind: Option<serde_json::Value>,
+    pub blind: Option<crate::blind::Game>,
 }
 
 impl Default for SessionSnapshot {

@@ -206,9 +206,18 @@ impl Resolver {
             YtItem::Song(song) => Some(song),
             _ => None,
         });
-        for id in matcher::alternate_ids(track, songs).into_iter().take(2) {
-            if let Some(stream) = self.direct.lookup(&id).await {
+        let ids = matcher::alternate_ids(track, songs);
+        for id in ids.iter().take(3) {
+            if let Some(stream) = self.direct.lookup(id).await {
                 return Some(stream);
+            }
+        }
+        // Une publication publique peut aussi nécessiter le lecteur yt-dlp.
+        for id in ids.iter().take(2) {
+            match self.run_extract(id, None, true).await {
+                Ok(stream) => return Some(stream),
+                Err(e) if is_age_gated(&e.to_string()) => continue,
+                Err(_) => break,
             }
         }
         None
@@ -219,15 +228,23 @@ impl Resolver {
     }
 
     async fn extract(&self, video_id: &str, browser: Option<String>) -> Result<ResolvedStream> {
+        self.run_extract(video_id, browser, false).await
+    }
+
+    async fn run_extract(&self, video_id: &str, browser: Option<String>, public_only: bool) -> Result<ResolvedStream> {
         let _ready = self.installing.lock().await;
         let bin = self.bin.lock().unwrap().clone();
         let mut cmd = tokio::process::Command::new(bin);
         cmd.args(["-J", "--no-playlist", "--no-warnings", "--no-cache-dir", "-f", "140/bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]"]);
-        if let Some(b) = &browser {
-            cmd.args(["--cookies-from-browser", b]);
-        }
-        if let Some(c) = &self.cookies {
-            cmd.args(["--cookies", c]);
+        if public_only {
+            cmd.args(["--ignore-config", "--no-cookies", "--no-cookies-from-browser"]);
+        } else {
+            if let Some(b) = &browser {
+                cmd.args(["--cookies-from-browser", b]);
+            }
+            if let Some(c) = &self.cookies {
+                cmd.args(["--cookies", c]);
+            }
         }
         cmd.arg(format!("https://music.youtube.com/watch?v={video_id}"));
         cmd.kill_on_drop(true);
@@ -241,6 +258,9 @@ impl Resolver {
         if !out.status.success() {
             let err = String::from_utf8_lossy(&out.stderr);
             let line = err.lines().rev().find(|l| l.contains("ERROR")).unwrap_or("échec");
+            if line.contains("Sign in to confirm") && line.contains("not a bot") {
+                return Err(NetError::Other("YouTube demande une vérification anti-robot. Ouvre le titre dans YouTube Music pour vérifier ton accès.".into()));
+            }
             return Err(NetError::Other(format!("yt-dlp : {line}")));
         }
         let o: YtDlpOut = serde_json::from_slice(&out.stdout)?;
@@ -255,5 +275,31 @@ impl Resolver {
             ext: o.ext,
             loudness_db: None,
         })
+    }
+}
+
+#[cfg(all(test, unix))]
+mod public_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[tokio::test]
+    async fn alternate_publication_uses_no_account() {
+        let dir = std::env::temp_dir().join(format!("unison-public-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let bin = dir.join("player");
+        std::fs::write(&bin, r#"#!/bin/sh
+case "$*" in
+    *" --cookies "*|*" --cookies-from-browser "*) exit 1;;
+    *"--ignore-config --no-cookies --no-cookies-from-browser"*)
+        echo '{"url":"https://example.com/song","format_id":"140","acodec":"mp4a","ext":"m4a","http_headers":{}}';;
+    *) exit 2;;
+esac
+"#).unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let r = Resolver::new(bin.to_string_lossy()).with_cookies_file(Some("unused".into()));
+        let stream = r.run_extract("alternate", None, true).await.unwrap();
+        assert_eq!(stream.video_id, "alternate");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -247,7 +247,7 @@ impl Controller {
                             return Ok(Box::new(src) as _);
                         }
                         h2.block_on(async {
-                            tokio::time::timeout(std::time::Duration::from_secs(5), r2.public_alternative(&yt2, &t)).await
+                            tokio::time::timeout(std::time::Duration::from_secs(12), r2.public_alternative(&yt2, &t)).await
                         }).ok().flatten()
                     } else {
                         None

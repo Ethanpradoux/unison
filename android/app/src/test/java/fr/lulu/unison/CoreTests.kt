@@ -185,14 +185,16 @@ class SessionLogicTest {
         assertEquals(313, added.queue.size + 1)
     }
 
-    @Test fun hugeBatchIsBoundedAroundTheTouchedTrack() {
-        val tracks = (1..(SessionLogic.MAX_BATCH + 500)).map { t("p$it") }
+    @Test fun hugeBatchKeepsEveryTrack() {
+        val tracks = (1..1500).map { t("p$it") }
         val s = solo.run(Cmd.PlayTracks(tracks, tracks.size - 1))
         assertEquals("p${tracks.size}", s.anchor.item?.track?.id)
         assertTrue(s.queue.isEmpty())
         val start = solo.run(Cmd.PlayTracks(tracks, 0))
         assertEquals("p1", start.anchor.item?.track?.id)
-        assertEquals(SessionLogic.MAX_BATCH - 1, start.queue.size)
+        assertEquals(tracks.drop(1), start.queue.map { it.track })
+        assertEquals(1499, solo.run(Cmd.AddTracks(tracks)).queue.size)
+        assertEquals(1499, solo.run(Cmd.PlayTracks(tracks, 0, shuffle = true)).queue.size)
     }
 
     @Test fun shuffleButtonStartsAtRandomAndKeepsTheListOrder() {

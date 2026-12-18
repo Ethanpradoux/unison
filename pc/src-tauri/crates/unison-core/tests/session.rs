@@ -208,3 +208,21 @@ fn sync_policy_bands() {
     assert_eq!(decide(-60, false), SyncAction::Nudge(1.03));
     assert_eq!(decide(400, false), SyncAction::Jump);
 }
+
+#[test]
+fn large_playlists_are_never_truncated() {
+    let tracks: Vec<_> = (0..1500).map(|i| track(&i.to_string())).collect();
+    let l = logic();
+    let run = |cmd| l.apply(&SessionSnapshot::default(), &cmd, "me");
+    for shuffle in [false, true] {
+        let s = run(Cmd::PlayAll { tracks: tracks.clone(), index: 0, shuffle });
+        assert_eq!(s.queue.len(), 1499);
+        assert_eq!(s.queue_order.len(), if shuffle { 1500 } else { 0 });
+    }
+    let late = run(Cmd::PlayAll { tracks: tracks.clone(), index: 1300, shuffle: false });
+    assert_eq!(late.round.len(), 1300);
+    assert_eq!(late.queue.len(), 199);
+    let added = run(Cmd::AddMany { tracks, play_next: false, auto: false });
+    assert_eq!(added.queue.len(), 1499);
+    assert_eq!(added.queue.last().unwrap().track.id, "1499");
+}

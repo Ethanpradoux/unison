@@ -5,7 +5,6 @@ use rand::Rng;
 use std::collections::{HashMap, HashSet};
 
 pub const MAX_HISTORY: usize = 50;
-pub const MAX_BATCH: usize = 1_000;
 pub const START_DELAY_MS: i64 = 1_500;
 
 pub struct SessionLogic {
@@ -86,14 +85,10 @@ impl SessionLogic {
             Cmd::BlindAnswer { .. } => s.clone(),
             Cmd::Add { track, play_next } => self.add(s, std::slice::from_ref(track), *play_next, by),
             Cmd::AddMany { tracks, play_next, auto } => {
-                let n = tracks.len().min(MAX_BATCH);
-                self.add(s, &tracks[..n], *play_next, if *auto { AUTO } else { by })
+                self.add(s, tracks, *play_next, if *auto { AUTO } else { by })
             }
             Cmd::PlayAll { tracks, index, shuffle } => {
-                let len = tracks.len() as i64;
-                let from = (*index as i64).min(len - MAX_BATCH as i64).max(0) as usize;
-                let window: Vec<Track> = tracks.iter().skip(from).take(MAX_BATCH).cloned().collect();
-                let items = self.items(&window, by);
+                let items = self.items(tracks, by);
                 if items.is_empty() {
                     return s.clone();
                 }
@@ -101,7 +96,7 @@ impl SessionLogic {
                 let i = if *shuffle {
                     (self.random)(items.len())
                 } else {
-                    ((*index as i64 - from as i64).clamp(0, items.len() as i64 - 1)) as usize
+                    ((*index as i64).clamp(0, items.len() as i64 - 1)) as usize
                 };
                 let queue = if sh {
                     let rest: Vec<QueueItem> =
@@ -399,8 +394,7 @@ fn push_round(r: &[QueueItem], item: Option<&QueueItem>) -> Vec<QueueItem> {
     if let Some(i) = item {
         v.push(i.clone());
     }
-    let skip = v.len().saturating_sub(MAX_BATCH);
-    v.split_off(skip)
+    v
 }
 
 fn original_order(s: &SessionSnapshot) -> Vec<QueueItem> {

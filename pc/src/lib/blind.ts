@@ -105,7 +105,16 @@ export function artistPool(tracks: Track[], clipMs: number): Track[] {
 export function matchesTitle(input: string, title: string) {
   const normalize = (s: string) => s.toLowerCase().normalize("NFD").replace(/[^\p{L}\p{N}]/gu, "");
   const key = normalize(title);
-  return key ? normalize(input) === key : input.trim() === title.trim();
+  if (!key) return input.trim() === title.trim();
+  const answer = normalize(input);
+  if (answer === key) return true;
+  let bare = title;
+  for (let previous = ""; previous !== bare; ) {
+    previous = bare;
+    bare = bare.replace(/[(][^()]*[)]/g, " ");
+  }
+  const base = normalize(bare);
+  return !!base && answer === base;
 }
 
 export const duration = (seconds: number, index: number, faster: boolean) =>

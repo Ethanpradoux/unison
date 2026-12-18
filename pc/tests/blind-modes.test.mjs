@@ -26,3 +26,13 @@ test("progressive clips reach a three second floor", () => {
   assert.equal(duration(20, 30, true), 3000);
   assert.equal(duration(20, 30, false), 20000);
 });
+
+test("parentheses are optional in expert mode", () => {
+  const title = "Pray for Plagues (2026 Repented)";
+  assert.ok(matchesTitle("Pray for Plagues", title));
+  assert.ok(matchesTitle(title, title));
+  assert.ok(matchesTitle("lete", "L’été (Live) (2026)"));
+  assert.ok(!matchesTitle("Pray", title));
+  assert.ok(!matchesTitle("!!!", "(Intro)"));
+  assert.ok(matchesTitle("Song", "Song (Live (2026 Remaster))"));
+});

@@ -6,6 +6,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BlindModesTest {
+    @Test fun parenthesesAreOptionalInExpertMode() {
+        val title = "Pray for Plagues (2026 Repented)"
+        assertTrue(BlindLogic.matchesTitle("Pray for Plagues", title))
+        assertTrue(BlindLogic.matchesTitle(title, title))
+        assertTrue(BlindLogic.matchesTitle("lete", "L’été (Live) (2026)"))
+        assertFalse(BlindLogic.matchesTitle("Pray", title))
+        assertFalse(BlindLogic.matchesTitle("!!!", "(Intro)"))
+        assertTrue(BlindLogic.matchesTitle("Song", "Song (Live (2026 Remaster))"))
+    }
+
     private var now = 0L
     private val logic = SessionLogic(now = { now }, random = { 0 })
     private val tracks = (1..5).map { Track("$it", "L’été $it !", "Artiste $it", durationMs = 180_000) }

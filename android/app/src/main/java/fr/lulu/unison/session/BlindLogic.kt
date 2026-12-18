@@ -169,7 +169,11 @@ class BlindLogic(
             fun normalize(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD)
                 .filter { it.isLetterOrDigit() }
             val key = normalize(title)
-            return if (key.isEmpty()) input.trim() == title.trim() else normalize(input) == key
+            if (key.isEmpty()) return input.trim() == title.trim()
+            val answer = normalize(input)
+            if (answer == key) return true
+            val base = normalize(title.replace(Regex("""[(][^()]*[)]"""), ""))
+            return base.isNotEmpty() && answer == base
         }
 
         const val MIN_TRACKS = 4

@@ -174,7 +174,7 @@
       <button class="chip" class:active={death} aria-pressed={death} onclick={() => (death = !death)}>Mort subite</button>
     </div>
     {#if mode === "Artistes"}<p>Un extrait par artiste · {playable} disponibles. Il faut quatre artistes différents.</p>{/if}
-    {#if mode === "Expert"}<p>Écris le titre sans propositions. Accents et ponctuation sont facultatifs.</p>{/if}
+    {#if mode === "Expert"}<p>Écris le titre. Tu peux ignorer les accents, la ponctuation et les mentions entre parenthèses.</p>{/if}
     <h3>Sur quoi ?</h3>
     <div class="sources">
       {#each sources as s, i}

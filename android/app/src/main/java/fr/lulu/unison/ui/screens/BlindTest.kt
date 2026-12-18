@@ -98,7 +98,7 @@ fun BlindSetupSheet(tracks: List<Track>, vm: AppViewModel, onDismiss: () -> Unit
             Text("Blind test", style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(top = 6.dp))
             Text(
                 when (mode) {
-                    "Expert" -> "Écris le titre sans propositions. Accents et ponctuation sont facultatifs."
+                    "Expert" -> "Écris le titre. Tu peux ignorer les accents, la ponctuation et les mentions entre parenthèses."
                     "Artistes" -> "Trouve l’artiste parmi quatre choix. Un extrait par artiste."
                     else -> "Trouve le titre parmi quatre choix. Plus tu réponds vite, plus tu marques."
                 },

@@ -22,7 +22,8 @@ Le premier script produit `Build/Unison.ipa` sans signature. Pour l’installer,
 signer avec son propre compte dans un outil de sideloading ou ouvrir le
 projet généré dans Xcode, sélectionner une équipe et lancer sur l’iPhone.
 Le deuxième script installe le client sur un simulateur et enregistre
-`Build/Accueil.png`. Le projet Xcode est régénéré depuis `project.yml`.
+`Build/Accueil.png`. Les captures Mini et Lecteur utilisent un titre de test
+uniquement sur simulateur avec le paramètre `-layout-test`. Le projet Xcode est régénéré depuis `project.yml`.
 
 ## Vérifications avant publication
 

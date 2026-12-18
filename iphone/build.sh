@@ -5,6 +5,7 @@ sdk=iphoneos
 if [[ ${1:-} == simulator ]]; then
   target+=-sim
   sdk=iphonesimulator
+  export CARGO_PROFILE_RELEASE_OPT_LEVEL=0
 fi
 cargo build --locked --manifest-path RustBridge/Cargo.toml --release --target "$target"
 xcodegen generate
@@ -21,4 +22,11 @@ else
   xcrun simctl launch "$device" fr.lulu.unison
   sleep 10
   xcrun simctl io "$device" screenshot Accueil.png
+  for screen in Mini Lecteur; do
+    args=(-layout-test)
+    if [[ $screen == Lecteur ]]; then args+=(-player); fi
+    xcrun simctl launch --terminate-running-process "$device" fr.lulu.unison "${args[@]}"
+    sleep 4
+    xcrun simctl io "$device" screenshot "$screen.png"
+  done
 fi

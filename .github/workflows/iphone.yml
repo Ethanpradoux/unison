@@ -2,6 +2,7 @@ name: iPhone
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths: ['iphone/**', '.github/workflows/iphone.yml']
   pull_request:
     paths: ['iphone/**', 'pc/src-tauri/crates/**', 'pc/src-tauri/src/downloads.rs']
@@ -31,4 +32,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Accueil
-          path: iphone/Build/Accueil.png
+          path: iphone/Build/*.png

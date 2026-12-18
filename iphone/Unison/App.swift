@@ -26,16 +26,10 @@ struct Root: View {
         TabView {
             Tab("Accueil", systemImage: "house.fill") {
                 NavigationStack {
-                    List {
-                        if !music.library.history.isEmpty {
-                            Section("Réécouter") { Tracks(items: music.library.history.prefix(4).map(\.track)) }
-                        }
-                        Shelves(items: music.home)
-                    }
+                    Home()
                     .navigationTitle("Unison")
-                    .refreshable { music.home = await music.read("home") ?? music.home }
+                    .refreshable { await music.loadHome() }
                     .toolbar {
-                        NavigationLink { Together() } label: { Label("Ensemble", systemImage: "person.2.fill") }
                         NavigationLink { Settings() } label: { Label("Réglages", systemImage: "gearshape") }
                     }
                 }

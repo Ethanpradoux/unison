@@ -14,6 +14,18 @@ struct Entry: Decodable {
     var uid: String?
     var state: Int?
 }
+struct Tick: Decodable {
+    let position: Int
+    var message: String?
+    var state: Playback?
+    enum CodingKeys: String, CodingKey { case position, message, playing }
+    init(from decoder: Decoder) throws {
+        let data = try decoder.container(keyedBy: CodingKeys.self)
+        position = try data.decode(Int.self, forKey: .position)
+        message = try data.decodeIfPresent(String.self, forKey: .message)
+        if data.contains(.playing) { state = try Playback(from: decoder) }
+    }
+}
 struct Playback: Decodable {
     var item: Entry?
     var playing = false
@@ -63,7 +75,7 @@ struct Failure: Decodable, Error { let error: String }
     var invite = ""
     var track: Track? { playback.item?.track }
 
-    func read<T: Decodable>(_ op: String, _ params: [String: Any] = [:]) async -> T? {
+    func read<T: Decodable>(_ op: String, _ params: [String: Any] = [:], quiet: Bool = false) async -> T? {
         do {
             var input = params
             input["op"] = op
@@ -78,6 +90,7 @@ struct Failure: Decodable, Error { let error: String }
             if output == Data("null".utf8) { return nil }
             return try JSONDecoder().decode(T.self, from: output)
         } catch is CancellationError {} catch {
+            if quiet { return nil }
             self.error = (error as? Failure)?.error ?? error.localizedDescription
         }
         return nil
@@ -102,6 +115,15 @@ struct Failure: Decodable, Error { let error: String }
     func play(_ tracks: [Track], _ index: Int) {
         command("playAll", ["tracks": tracks.map(\.payload), "index": index])
     }
+    var loading = true
+    func loadHome() async {
+        loading = true
+        defer { loading = false }
+        do {
+            let shelves: [Shelf]? = await read("home", quiet: true)
+            if let shelves { home = shelves }
+        }
+    }
     func start() async {
         let session = AVAudioSession.sharedInstance()
         do {
@@ -115,16 +137,30 @@ struct Failure: Decodable, Error { let error: String }
         setupControls()
         ready = true
         await refresh()
-        Task { home = await read("home") ?? [] }
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-layout-test") {
+            let song = Track(id: "fixture", title: "Test de mise en page • Un titre très long", artist: "Unison", cover: "", durationMs: 180000)
+            playback.item = Entry(track: song)
+            playback.position = 42000
+            library.history = [Entry(track: song)]
+            loading = false
+            expanded = ProcessInfo.processInfo.arguments.contains("-player")
+            return
+        }
+        #endif
+        Task { await loadHome() }
         while !Task.isCancelled {
-            if let next: Playback = await read("state") {
+            guard let tick: Tick = await read("tick") else { return }
+            if let message = tick.message { error = message }
+            if let next = tick.state {
                 let changed = next.item?.uid != playback.item?.uid
                 if changed || next.playing != playback.playing || abs(next.position - playback.position) > 1500 {
                     publish(next)
                 }
                 playback = next
-                if changed || library.files.contains(where: { ($0.state ?? 3) < 2 }) { await refresh() }
-            }
+                if changed { await refresh() }
+            } else { playback.position = tick.position }
+            if library.files.contains(where: { ($0.state ?? 3) < 2 }) { await refresh() }
             try? await Task.sleep(for: .milliseconds(playback.playing ? 250 : 700))
         }
     }

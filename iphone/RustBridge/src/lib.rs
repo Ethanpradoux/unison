@@ -4,7 +4,10 @@ use serde_json::{Value, json};
 use std::{
     ffi::{CStr, CString, c_char},
     path::PathBuf,
-    sync::{Arc, OnceLock},
+    sync::{
+        Arc, Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 use unison_core::{
     model::{Member, Track},
@@ -21,6 +24,8 @@ struct State {
     files: downloads::Manager,
     lyrics: LyricsRepository,
 }
+static ERROR: Mutex<Option<String>> = Mutex::new(None);
+static CHANGED: AtomicBool = AtomicBool::new(true);
 static STATE: OnceLock<State> = OnceLock::new();
 type ResultValue = Result<Value, Box<dyn std::error::Error>>;
 
@@ -52,7 +57,13 @@ async fn request(v: Value) -> ResultValue {
                 },
             },
             db.clone(),
-            Arc::new(|_| {}),
+            Arc::new(|event| match event {
+                unison_session::UiEvent::Error { message } => {
+                    *ERROR.lock().unwrap() = Some(message)
+                }
+                unison_session::UiEvent::State { .. } => CHANGED.store(true, Ordering::Release),
+                _ => {}
+            }),
             tokio::runtime::Handle::current(),
         )?;
         let lyrics = LyricsRepository::new(c.yt.http().clone());
@@ -73,7 +84,16 @@ async fn request(v: Value) -> ResultValue {
         lyrics,
     } = STATE.get().ok_or("Initialisation en cours")?;
     Ok(match op {
-        "state" => {
+        "tick" if !CHANGED.swap(false, Ordering::AcqRel) => {
+            let (anchor, _) = c.anchor();
+            let position = c
+                .current_position()
+                .filter(|(uid, _)| anchor.item.as_ref().is_some_and(|item| item.uid == *uid))
+                .map(|(_, ms)| ms)
+                .unwrap_or_else(|| anchor.position_at(c.host_now()));
+            json!({"position":position.max(0),"message":ERROR.lock().unwrap().take()})
+        }
+        "tick" | "state" => {
             let s = c.snapshot_for_ui();
             json!({"item":s.anchor.item,"playing":s.anchor.playing,"position":s.anchor.position_at(c.host_now()).max(0),"queue":s.queue,"shuffle":s.shuffle,"mode":s.repeat,"shared":s.shared(),"members":s.members})
         }

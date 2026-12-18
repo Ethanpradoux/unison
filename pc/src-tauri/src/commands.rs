@@ -279,117 +279,117 @@ pub fn set_name(s: State<'_, AppState>, name: String, color: i32) -> Settings {
 
 // ---- bibliothèque ----
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn favorites(s: State<'_, AppState>) -> R<Vec<Track>> {
     s.lib.favorites().map_err(e)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hidden_recommendations(s: State<'_, AppState>) -> R<Vec<String>> {
     s.lib.hidden_recommendations().map_err(e)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_hidden_recommendation(s: State<'_, AppState>, id: String, hidden: bool) -> R<()> {
     s.lib.set_hidden_recommendation(&id, hidden).map_err(e)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn favorite_ids(s: State<'_, AppState>) -> R<Vec<String>> {
     s.lib.favorite_ids().map_err(e)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn toggle_favorite(s: State<'_, AppState>, track: Track) -> R<bool> {
     s.lib.toggle_favorite(&track).map_err(e)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn add_favorites(s: State<'_, AppState>, tracks: Vec<Track>) -> R<()> {
     s.lib.add_favorites(&tracks).map_err(e)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn playlists(s: State<'_, AppState>) -> R<Vec<PlaylistSummary>> {
     s.lib.playlists().map_err(e)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn playlist_tracks(s: State<'_, AppState>, pid: i64) -> R<Vec<PlaylistTrack>> {
     s.lib.playlist_tracks(pid).map_err(e)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn create_playlist(s: State<'_, AppState>, name: String) -> R<i64> {
     s.lib.create_playlist(&name).map_err(e)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn rename_playlist(s: State<'_, AppState>, pid: i64, name: String) -> R<()> {
     s.lib.rename_playlist(pid, &name).map_err(e)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_playlist(s: State<'_, AppState>, pid: i64) -> R<()> {
     s.lib.delete_playlist(pid).map_err(e)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn add_to_playlist(s: State<'_, AppState>, pid: i64, tracks: Vec<Track>) -> R<usize> {
     s.lib.append_to_playlist(pid, &tracks).map_err(e)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn remove_playlist_track(s: State<'_, AppState>, row_id: i64) -> R<()> {
     s.lib.remove_playlist_track(row_id).map_err(e)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn move_playlist_track(s: State<'_, AppState>, row_id: i64, to: usize) -> R<()> {
     s.lib.move_playlist_track(row_id, to).map_err(e)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn saved(s: State<'_, AppState>) -> R<Vec<Saved>> {
     s.lib.saved().map_err(e)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn save_item(s: State<'_, AppState>, item: Saved) -> R<()> {
     s.lib.save(&item).map_err(e)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn unsave_item(s: State<'_, AppState>, browse_id: String) -> R<()> {
     s.lib.unsave(&browse_id).map_err(e)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn subscriptions(s: State<'_, AppState>) -> R<Vec<Subscription>> {
     s.lib.subscriptions().map_err(e)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn subscribe(s: State<'_, AppState>, browse_id: String, name: String, thumbnail: String) -> R<()> {
     s.lib.subscribe(&browse_id, &name, &thumbnail).map_err(e)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn unsubscribe(s: State<'_, AppState>, browse_id: String) -> R<()> {
     s.lib.unsubscribe(&browse_id).map_err(e)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn history(s: State<'_, AppState>, limit: i64) -> R<Vec<HistoryEntry>> {
     s.lib.history(limit).map_err(e)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn most_played(s: State<'_, AppState>, limit: i64) -> R<Vec<Track>> {
     s.lib.most_played(limit).map_err(e)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn clear_history(s: State<'_, AppState>) -> R<()> {
     s.lib.clear_history().map_err(e)?;
     // Effacé ici, effacé du compte : tout de suite, ou à la prochaine synchro si l'on est hors ligne.
@@ -402,7 +402,7 @@ pub fn clear_history(s: State<'_, AppState>) -> R<()> {
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn search_library(s: State<'_, AppState>, query: String) -> R<Vec<Track>> {
     s.lib.search_tracks(&query, 60).map_err(e)
 }
@@ -414,7 +414,7 @@ pub struct Shortcuts {
 }
 
 /// Raccourcis de l'accueil : ce qu'on écoute en ce moment, complété par les favoris et les playlists.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn home_shortcuts(s: State<'_, AppState>) -> R<Shortcuts> {
     let now = unison_core::session_logic::system_now();
     let rows = s.lib.contexts(60).map_err(e)?;
@@ -486,7 +486,7 @@ pub fn together_status(s: State<'_, AppState>) -> unison_session::TogetherStatus
 
 // ---- wrapped ----
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn wrapped_events(s: State<'_, AppState>) -> R<Vec<WrappedPlay>> {
     s.lib.play_events().map_err(e)
 }
@@ -518,12 +518,12 @@ pub fn download_tracks(app: tauri::AppHandle, s: State<'_, AppState>, tracks: Ve
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn downloads(s: State<'_, AppState>) -> R<Vec<Download>> {
     s.lib.downloads().map_err(e)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_download(s: State<'_, AppState>, id: String) -> R<()> {
     s.downloads.remove(&id);
     s.lib.delete_download(&id).map_err(e)

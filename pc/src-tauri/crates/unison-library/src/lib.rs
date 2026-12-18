@@ -166,6 +166,9 @@ impl Library {
 
     fn init(c: Connection) -> Result<Self> {
         c.pragma_update(None, "journal_mode", "WAL").ok();
+        // En WAL, NORMAL ne synchronise le disque qu'aux points de contrôle : une coupure de courant peut perdre les
+        // dernières écritures, jamais abîmer la base. FULL (le défaut) attendait le disque à chaque écriture.
+        c.pragma_update(None, "synchronous", "NORMAL").ok();
         c.execute_batch(SCHEMA)?;
         // Le journal des écoutes démarre avec ce que l'historique connaît déjà.
         let has_events: i64 = c.query_row("SELECT COUNT(*) FROM sqlite_master WHERE name = 'play_event'", [], |r| r.get(0))?;
@@ -281,16 +284,17 @@ impl Library {
     }
 
     fn add_favorites_inner(&self, tracks: &[Track]) -> Result<()> {
-        self.with(|c| {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        {
+            let mut insert = tx.prepare_cached("INSERT OR IGNORE INTO favorite VALUES (?,?,?,?,?,?,?,?)")?;
             let t0 = now();
             for (i, t) in tracks.iter().enumerate() {
-                c.execute(
-                    "INSERT OR IGNORE INTO favorite VALUES (?,?,?,?,?,?,?,?)",
-                    params![t.id, t.title, t.artist, t.album, t.cover, t.duration_ms, t.explicit as i64, t0 - i as i64],
-                )?;
+                insert.execute(params![t.id, t.title, t.artist, t.album, t.cover, t.duration_ms, t.explicit as i64, t0 - i as i64])?;
             }
-            Ok(())
-        })
+        }
+        tx.commit()?;
+        Ok(())
     }
 
     // ---- historique ----
@@ -572,27 +576,29 @@ impl Library {
     }
 
     fn append_to_playlist_inner(&self, pid: i64, tracks: &[Track]) -> Result<usize> {
-        self.with(|c| {
-            let mut pos: i64 = c.query_row("SELECT COALESCE(MAX(position), 0) FROM playlist_track WHERE pid = ?", [pid], |r| r.get(0))?;
-            let mut seen = std::collections::HashSet::new();
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        let added = {
+            let mut pos: i64 = tx.query_row("SELECT COALESCE(MAX(position), 0) FROM playlist_track WHERE pid = ?", [pid], |r| r.get(0))?;
+            // Les titres déjà présents, lus une fois : plus de requête par titre ajouté.
+            let mut seen: std::collections::HashSet<String> =
+                tx.prepare("SELECT trackId FROM playlist_track WHERE pid = ?")?.query_map([pid], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            let mut insert = tx.prepare_cached(
+                "INSERT INTO playlist_track (pid, position, trackId, title, artist, album, cover, durationMs, explicit) VALUES (?,?,?,?,?,?,?,?,?)",
+            )?;
             let mut added = 0;
             for t in tracks {
                 if !seen.insert(t.id.clone()) {
                     continue;
                 }
-                let n: i64 = c.query_row("SELECT COUNT(*) FROM playlist_track WHERE pid = ? AND trackId = ?", params![pid, t.id], |r| r.get(0))?;
-                if n > 0 {
-                    continue;
-                }
                 pos += 1;
-                c.execute(
-                    "INSERT INTO playlist_track (pid, position, trackId, title, artist, album, cover, durationMs, explicit) VALUES (?,?,?,?,?,?,?,?,?)",
-                    params![pid, pos, t.id, t.title, t.artist, t.album, t.cover, t.duration_ms, t.explicit as i64],
-                )?;
+                insert.execute(params![pid, pos, t.id, t.title, t.artist, t.album, t.cover, t.duration_ms, t.explicit as i64])?;
                 added += 1;
             }
-            Ok(added)
-        })
+            added
+        };
+        tx.commit()?;
+        Ok(added)
     }
 
     pub fn remove_playlist_track(&self, row_id: i64) -> Result<()> {
@@ -609,16 +615,28 @@ impl Library {
     }
 
     fn move_playlist_track_inner(&self, row_id: i64, to: usize) -> Result<()> {
-        self.with(|c| {
-            let pid: i64 = c.query_row("SELECT pid FROM playlist_track WHERE rowId = ?", [row_id], |r| r.get(0))?;
-            let mut ids: Vec<i64> = c.prepare("SELECT rowId FROM playlist_track WHERE pid = ? ORDER BY position")?.query_map([pid], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-            ids.retain(|i| *i != row_id);
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        {
+            let pid: i64 = tx.query_row("SELECT pid FROM playlist_track WHERE rowId = ?", [row_id], |r| r.get(0))?;
+            let rows: Vec<(i64, i64)> = tx
+                .prepare("SELECT rowId, position FROM playlist_track WHERE pid = ? ORDER BY position")?
+                .query_map([pid], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+            let was: std::collections::HashMap<i64, i64> = rows.iter().copied().collect();
+            let mut ids: Vec<i64> = rows.iter().map(|r| r.0).filter(|i| *i != row_id).collect();
             ids.insert(to.min(ids.len()), row_id);
+            // Les rangs deviennent 1..n ; seules les lignes dont le rang change sont réécrites, le tout en une transaction.
+            let mut update = tx.prepare_cached("UPDATE playlist_track SET position = ? WHERE rowId = ?")?;
             for (i, id) in ids.iter().enumerate() {
-                c.execute("UPDATE playlist_track SET position = ? WHERE rowId = ?", params![i as i64 + 1, id])?;
+                let position = i as i64 + 1;
+                if was.get(id) != Some(&position) {
+                    update.execute(params![position, id])?;
+                }
             }
-            Ok(())
-        })
+        }
+        tx.commit()?;
+        Ok(())
     }
 
     // ---- albums / playlists YouTube enregistrés ----

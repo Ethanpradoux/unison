@@ -27,6 +27,7 @@ struct Player: View {
     @Environment(Music.self) var music
     @State private var page = 0
     @State private var seek: Double?
+    @State private var minutes = 30
     var body: some View {
         if let song = music.track {
             VStack(spacing: 16) {
@@ -70,6 +71,8 @@ struct Player: View {
                         ForEach([5,15,30,60], id: \.self) { m in
                             Button("\(m) min") { music.update("timer", ["pid": m]) }
                         }
+                        Stepper("\(minutes) min", value: $minutes, in: 1...720)
+                        Button("Arrêter dans \(minutes) min") { music.update("timer", ["pid": minutes]) }
                         Button("Fin du titre") { music.update("timer", ["pid": -1]) }
                         Button("Annuler") { music.update("timer", ["pid": 0]) }
                     }
@@ -106,9 +109,13 @@ struct QueueView: View {
     @Environment(Music.self) var music
     var body: some View {
         let rows = music.playback.queue
+
         List {
+            Button("Vider la file", role: .destructive) { music.command("clear") }
             ForEach(rows, id: \.uid) { row in
                 Button(row.track.title) { music.command("playNow", ["uid": row.uid ?? ""]) }
+            }.onDelete { offsets in
+                for i in offsets { music.command("remove", ["uid": rows[i].uid ?? ""]) }
             }.onMove { from, to in
                 guard let i = from.first, rows.indices.contains(i) else { return }
                 music.command("move", ["uid": rows[i].uid ?? "", "toIndex": to > i ? to-1 : to])

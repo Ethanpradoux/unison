@@ -9,6 +9,8 @@ targets:
       path: Info.plist
       properties:
         UILaunchScreen: {}
+        CFBundleURLTypes:
+          - CFBundleURLSchemes: [unison]
         CFBundleIconFiles: [Icon.png]
         UIBackgroundModes: [audio]
         NSLocalNetworkUsageDescription: Rejoindre une session Unison sur le réseau local.

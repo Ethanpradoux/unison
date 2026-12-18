@@ -1,0 +1,207 @@
+import SwiftUI
+
+struct SharedGame: Decodable {
+    struct Score: Decodable { let name: String; let points: Int }
+    struct Round: Decodable { let choices: [String]; let correct: Int; let track: Track }
+    let round: Int
+    let rounds: [Round]
+    let phase: String
+    let scores: [Score]
+}
+
+struct BlindSetup: View {
+    @Environment(Music.self) var music
+    let songs: [Track]
+    @State private var artists = false
+    @State private var expert = false
+    @State private var faster = false
+    @State private var count = 10
+    @State private var seconds = 20
+    @State private var showShared = false
+    @State private var showSolo = false
+    @State private var rounds = [SharedGame.Round]()
+    func start() {
+        var seen = Set<String>()
+        let pool = songs.shuffled().filter { seen.insert(artists ? $0.artist : $0.title).inserted }
+        guard pool.count >= 4 else {
+            music.error = "Il faut au moins quatre réponses différentes."
+            return
+        }
+        let answers = pool.map { artists ? $0.artist : $0.title }
+        rounds = pool.prefix(count).map { track in
+            let correct = artists ? track.artist : track.title
+            let options = ([correct] + answers.filter { $0 != correct }.shuffled().prefix(3)).shuffled()
+            return SharedGame.Round(choices: options, correct: options.firstIndex(of: correct) ?? 0, track: track)
+        }
+        if music.playback.shared {
+            let config: [String: Any] = ["rounds":rounds.count,"clipSeconds":seconds,"artistOnly":artists,"expert":expert,"faster":faster]
+            let payload: [[String:Any]] = rounds.map { ["choices":$0.choices,"correct":$0.correct,"track":$0.track.payload,"offsetMs":$0.track.durationMs / 3] }
+            Task {
+                let started: Bool? = await music.read("sharedBlind", ["config":config,"rounds":payload])
+                showShared = started == true
+            }
+        } else {
+            Task {
+                let started: Bool? = await music.read("blind")
+                showSolo = started == true
+            }
+        }
+    }
+    var body: some View {
+        Form {
+            Stepper("\(count) manches maximum", value: $count, in: 1...50)
+            Stepper("\(seconds) secondes", value: $seconds, in: 10...45, step: 5)
+            Toggle("Deviner l’artiste", isOn: $artists).disabled(expert)
+            Toggle("Expert · saisir le titre", isOn: $expert).disabled(artists)
+            Toggle("Accélérer à chaque manche", isOn: $faster)
+            Button(music.playback.shared ? "Lancer en groupe" : "Jouer en solo") { start() }
+        }.navigationTitle("Blind Test")
+            .navigationDestination(isPresented: $showShared) { SharedRound() }
+            .fullScreenCover(isPresented: $showSolo, onDismiss: { music.update("endBlind") }) {
+                SoloRound(rounds: rounds, duration: seconds, faster: faster, expert: expert)
+            }
+    }
+}
+
+struct SoloRound: View {
+    @Environment(Music.self) var music
+    @Environment(\.dismiss) var dismiss
+    let rounds: [SharedGame.Round]
+    let duration: Int
+    let faster, expert: Bool
+    @State private var index = 0
+    @State private var remaining = 0
+    @State private var text = ""
+    @State private var score = 0
+    @State private var reveal = false
+    @State private var ready = false
+    var limit: Int { max(3, duration - (faster ? 2 * index : 0)) }
+    func answer(_ correct: Bool) {
+        guard ready, !reveal else { return }
+        if correct { score += 100 + 900 * remaining / limit }
+        reveal = true
+        music.command("pause")
+    }
+    var body: some View {
+        VStack(spacing: 20) {
+            Text("\(score) points").font(.largeTitle.bold())
+            if rounds.indices.contains(index) {
+                let q = rounds[index]
+                Text("Manche \(index+1) / \(rounds.count) · \(remaining) s")
+                if reveal {
+                    Text(q.choices[q.correct]).font(.title2)
+                    Button("Continuer") { ready = false; reveal = false; index += 1 }
+                } else if ready {
+                    if expert {
+                        TextField("Titre", text: $text).textFieldStyle(.roundedBorder)
+                        Button("Valider") {
+                            answer(text.trimmingCharacters(in: .whitespacesAndNewlines).localizedStandardCompare(q.track.title) == .orderedSame)
+                        }
+                    } else {
+                        ForEach(q.choices.indices, id: \.self) { i in Button(q.choices[i]) { answer(i == q.correct) } }
+                    }
+                } else { ProgressView() }
+            } else { Text("Partie terminée") }
+            Button("Quitter", role: .cancel) { dismiss() }
+        }.padding().buttonStyle(.glass)
+            .task(id: index) {
+                guard rounds.indices.contains(index) else { return }
+                let song = rounds[index].track
+                text = ""
+                remaining = limit
+                guard let _: String = await music.read("clip", ["track":song.payload,"pid":song.durationMs/3]) else { dismiss(); return }
+                ready = true
+                while !reveal && remaining > 0 {
+                    do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                    if !reveal { remaining -= 1 }
+                }
+                if !reveal { answer(false) }
+            }
+    }
+}
+
+struct SharedRound: View {
+    @Environment(Music.self) var music
+    @State private var text = ""
+    @State private var submitted: Int?
+    var body: some View {
+        List {
+            if let game = music.playback.blind {
+                if game.phase != "DONE", game.rounds.indices.contains(game.round) {
+                    let round = game.rounds[game.round]
+                    Section("Manche \(game.round + 1)") {
+                        if game.phase == "REVEAL" { Text(round.track.title + " · " + round.track.artist) }
+                        else if submitted == game.round { Text("Réponse envoyée") }
+                        else if round.choices.isEmpty {
+                            TextField("Titre", text: $text)
+                            Button("Valider") {
+                                music.command("blindAnswer", ["round":game.round,"choice":-1,"text":text])
+                                text = ""
+                                submitted = game.round
+                            }
+                        } else {
+                            ForEach(round.choices.indices, id: \.self) { i in
+                                Button(round.choices[i]) {
+                                    music.command("blindAnswer", ["round":game.round,"choice":i])
+                                    submitted = game.round
+                                }
+                            }
+                        }
+                    }
+                }
+                Section("Classement") {
+                    ForEach(game.scores.sorted { $0.points > $1.points }, id: \.name) { score in
+                        LabeledContent(score.name, value: "\(score.points)")
+                    }
+                }
+                if !music.invite.isEmpty { Button("Terminer") { music.update("endShared") } }
+            } else { Text("Aucune partie en cours") }
+        }.navigationTitle("Blind Test")
+    }
+}
+
+struct Wrapped: View {
+    struct Play: Decodable {
+        let title, artist, trackId: String
+        let playedAt, durationMs: Int
+        var date: Date { Date(timeIntervalSince1970: Double(playedAt)/1000) }
+    }
+    @Environment(Music.self) var music
+    @State private var events = [Play]()
+    @State private var annual = false
+    @State private var period = ""
+    func key(_ play: Play) -> String {
+        let c = Calendar.current.dateComponents([.year,.month], from: play.date)
+        return annual ? String(c.year ?? 0) : String(format: "%04d-%02d", c.year ?? 0, c.month ?? 0)
+    }
+    var body: some View {
+        let grouped = Dictionary(grouping: events, by: key)
+        let dates = grouped.keys.sorted(by: >)
+        let plays = grouped[period] ?? []
+        let tracks = Dictionary(grouping: plays, by: \.trackId).values.sorted { $0.count > $1.count }
+        let artists = Dictionary(grouping: plays, by: \.artist).sorted { $0.value.count > $1.value.count }
+        List {
+            Picker("Bilan", selection: $annual) {
+                Text("Mensuel").tag(false)
+                Text("Annuel").tag(true)
+            }.pickerStyle(.segmented)
+            if dates.isEmpty { Text("Tes écoutes apparaîtront ici.") }
+            else {
+                Picker("Période", selection: $period) { ForEach(dates, id: \.self) { Text($0) } }
+                Text("\(plays.count) écoutes").font(.largeTitle.bold())
+                Text("Durée estimée · \(plays.reduce(0) { $0 + $1.durationMs } / 60000) min")
+                Section("Artistes") {
+                    ForEach(artists.prefix(10), id: \.key) { artist in LabeledContent(artist.key, value: "\(artist.value.count)") }
+                }
+                Section("Titres") {
+                    ForEach(tracks.prefix(10).indices, id: \.self) { i in
+                        LabeledContent(tracks[i].first?.title ?? "", value: "\(tracks[i].count)")
+                    }
+                }
+                ShareLink(item: "Unison Wrapped · \(period) · \(plays.count) écoutes · \(artists.first?.key ?? "")")
+            }
+        }.navigationTitle("Wrapped")
+            .task { events = await music.read("wrap") ?? [] }
+            .onChange(of: dates, initial: true) { period = dates.first ?? "" }
+    }
+}

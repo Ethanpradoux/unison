@@ -3,6 +3,7 @@ import SwiftUI
 @main struct UnisonApp: App {
     @AppStorage("appearance") var appearance = 0
     @State private var music = Music()
+    @State private var invitation = ""
     var body: some Scene {
         WindowGroup {
             Group {
@@ -12,6 +13,10 @@ import SwiftUI
             .preferredColorScheme(appearance == 0 ? nil : (appearance == 1 ? .light : .dark))
             .tint(.indigo)
             .task { await music.start() }
+            .onOpenURL { url in if url.scheme == "unison" && url.host == "join" { invitation = url.absoluteString } }
+            .confirmationDialog("Rejoindre cette session Unison ?", isPresented: Binding(get: { music.ready && !invitation.isEmpty }, set: { if !$0 { invitation = "" } }), presenting: invitation) { link in
+                Button("Rejoindre") { music.update("join", ["arg": link]) }
+            }
             .alert("Unison", isPresented: Binding(get: { music.error != nil }, set: { _ in music.error = nil })) {
                 Button("OK") { music.error = nil }
             } message: { Text(music.error ?? "") }
@@ -91,8 +96,18 @@ struct TrackMenu: View {
         }.disabled(music.library.lists.isEmpty)
         if music.library.files.contains(where: { $0.track.id == song.id && $0.state == 3 }) {
             Button("Supprimer le téléchargement", systemImage: "trash", role: .destructive) { music.update("delete", data) }
-        } else {
-            Button("Télécharger", systemImage: "arrow.down.circle") { music.update("download", data) }
+        } else if !song.id.hasPrefix("local:") {
+            Button("Télécharger", systemImage: "arrow.down.circle") { music.download([song]) }
+        }
+        if !song.id.contains(":") {
+            Button("Radio", systemImage: "radio") {
+                Task {
+                    if let tracks: [Track] = await music.read("radio", ["arg":song.id]), !tracks.isEmpty {
+                        music.play(tracks, 0)
+                    }
+                }
+            }
+            ShareLink(item: "https://music.youtube.com/watch?v=" + song.id)
         }
     }
 }
@@ -100,8 +115,10 @@ struct TrackMenu: View {
 struct Tracks: View {
     @Environment(Music.self) var music
     let items: [Track]
+    var query = ""
     var body: some View {
         ForEach(items.indices, id: \.self) { i in
+            if items[i].matches(query) {
             let song = items[i]
             HStack {
                 Button { music.play(items,i) } label: {
@@ -116,6 +133,8 @@ struct Tracks: View {
                 }.buttonStyle(.plain)
                 Menu { TrackMenu(song: song) } label: { Image(systemName: "ellipsis").frame(width: 44,height: 44) }
             }.contextMenu { TrackMenu(song: song) }
+            .swipeActions(edge: .leading) { Button("Lire ensuite") { music.command("add", ["track":song.payload,"playNext":true]) } }
+            }
         }
     }
 }
@@ -163,7 +182,13 @@ struct Detail: View {
     @State private var shelves = [Shelf]()
     @State private var tracks = [Track]()
     var body: some View {
-        List { Tracks(items: tracks); Shelves(items: shelves) }
+        List {
+            if !tracks.isEmpty {
+                NavigationLink("Actions et recherche") { SongList(title: "Titres", songs: tracks) }
+            }
+            Tracks(items: tracks)
+            Shelves(items: shelves)
+        }
             .task {
                 if artist { shelves = await music.read("artist", ["arg": id]) ?? [] }
                 else { tracks = await music.read("collection", ["arg": id]) ?? [] }
@@ -182,14 +207,15 @@ struct Search: View {
                 Text("Albums").tag(1)
                 Text("Artistes").tag(2)
                 Text("Playlists").tag(3)
-            }.pickerStyle(.segmented)
+                Text("JioSaavn").tag(4)
+            }.pickerStyle(.menu)
             Results(items: results)
         }
         .navigationTitle("Recherche").searchable(text: $query)
         .task(id: "\(filter):\(query)") {
             guard !query.isEmpty else { results = []; return }
             do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
-            if let found: [ResultItem] = await music.read("search", ["arg": query, "pid": filter]) { results = found }
+            if let found: [ResultItem] = await music.read(filter == 4 ? "saavn" : "search", ["arg": query, "pid": filter]) { results = found }
         }
     }
 }

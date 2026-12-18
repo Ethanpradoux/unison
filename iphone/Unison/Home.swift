@@ -2,13 +2,7 @@ import SwiftUI
 
 struct Home: View {
     @Environment(Music.self) var music
-    var mix: [Track] {
-        var seen = Set<String>()
-        let offline = music.library.files.filter { $0.state == 3 }.map(\.track)
-        return (music.library.favorites + offline + music.library.history.map(\.track))
-            .filter { seen.insert($0.id).inserted }
-    }
-
+    var mix: [Track] { music.mix }
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 22) {

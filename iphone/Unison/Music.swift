@@ -12,6 +12,7 @@ struct Track: Codable, Identifiable, Hashable {
 struct Entry: Decodable {
     let track: Track
     var uid: String?
+    var rowId, bytes: Int?
     var state: Int?
 }
 struct Tick: Decodable {
@@ -34,10 +35,14 @@ struct Playback: Decodable {
     var shuffle = false
     var mode = "OFF"
     var shared = false
-    enum CodingKeys: String, CodingKey { case item, playing, position, queue, shuffle, mode, shared }
+    struct Member: Decodable { let id, name: String; var isHost: Bool? }
+    var members = [Member]()
+    var autoplay = true
+    var blind: SharedGame?
 }
 struct Playlist: Decodable { let pid: Int; let name: String }
 struct Library: Decodable {
+    var local = [Track]()
     var saved = [ResultItem]()
     var favorites = [Track]()
     var lists = [Playlist]()
@@ -115,6 +120,32 @@ struct Failure: Decodable, Error { let error: String }
     func play(_ tracks: [Track], _ index: Int) {
         command("playAll", ["tracks": tracks.map(\.payload), "index": index])
     }
+    var mix: [Track] {
+        var seen = Set<String>()
+        let offline = library.files.filter { $0.state == 3 }.map(\.track)
+        let candidates = library.favorites + library.local + offline + library.history.map(\.track)
+        return candidates.filter { seen.insert($0.id).inserted }
+    }
+    func download(_ songs: [Track]) {
+        Task {
+            var known = Set(library.files.filter { $0.state != 4 }.map { $0.track.id })
+            for song in songs where !song.id.hasPrefix("local:") && known.insert(song.id).inserted {
+                let _: Bool? = await read("download", ["track": song.payload])
+            }
+            await refresh()
+        }
+    }
+    func append(_ songs: [Track], to pid: Int) {
+        Task {
+            for song in songs { let _: Int? = await read("append", ["track":song.payload,"pid":pid]) }
+            await refresh()
+        }
+    }
+    func configureAudio() {
+        let defaults = UserDefaults.standard
+        update("bass", ["pid": defaults.integer(forKey: "bass")])
+        update("source", ["pid": defaults.integer(forKey: "source"),"lite": defaults.bool(forKey:"lite")])
+    }
     var loading = true
     func loadHome() async {
         loading = true
@@ -135,6 +166,8 @@ struct Failure: Decodable, Error { let error: String }
         defaults.set(id, forKey: "device")
         guard let _: Bool = await read("init", ["arg": URL.applicationSupportDirectory.path, "id": id]) else { return }
         setupControls()
+        configureAudio()
+        update("scan")
         ready = true
         await refresh()
         #if targetEnvironment(simulator)

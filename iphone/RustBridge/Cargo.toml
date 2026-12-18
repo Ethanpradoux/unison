@@ -14,3 +14,4 @@ unison-core={path="../../pc/src-tauri/crates/unison-core"}
 unison-library={path="../../pc/src-tauri/crates/unison-library"}
 unison-net={path="../../pc/src-tauri/crates/unison-net"}
 unison-session={path="../../pc/src-tauri/crates/unison-session"}
+unison-sync={path="../../pc/src-tauri/crates/unison-sync"}

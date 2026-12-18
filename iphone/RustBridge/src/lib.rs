@@ -19,6 +19,9 @@ use unison_net::{innertube::SearchFilter, lyrics::LyricsRepository};
 use unison_session::{Config, Controller};
 
 struct State {
+    local: Arc<unison_library::local::LocalMusic>,
+    account: Arc<unison_net::account::Account>,
+    sync: unison_sync::Syncer,
     c: Controller,
     db: Arc<Library>,
     files: downloads::Manager,
@@ -66,9 +69,34 @@ async fn request(v: Value) -> ResultValue {
             }),
             tokio::runtime::Handle::current(),
         )?;
+        let local = Arc::new(unison_library::local::LocalMusic::open(
+            dir.join("local.json"),
+            dir.join("covers"),
+        ));
+        let folder = dir.join("Music");
+        std::fs::create_dir_all(&folder)?;
+        local.add_folder(folder)?;
+        let lookup = local.clone();
+        c.set_local_files(Arc::new(move |id, alt| match alt {
+            None => lookup.path_of(id),
+            Some(t) => lookup
+                .with_visible(|tracks| unison_net::matcher::alternate_ids(t, tracks))
+                .into_iter()
+                .find_map(|id| lookup.path_of(&id)),
+        }));
+        let account = Arc::new(unison_net::account::Account::new(dir.join("account.json")));
+        let sync = unison_sync::Syncer::new(
+            account.clone(),
+            db.clone(),
+            dir.join("sync.json"),
+            c.me().id,
+        );
         let lyrics = LyricsRepository::new(c.yt.http().clone());
         STATE
             .set(State {
+                local,
+                account,
+                sync,
                 c,
                 db,
                 files,
@@ -78,6 +106,9 @@ async fn request(v: Value) -> ResultValue {
         return Ok(json!(true));
     }
     let State {
+        local,
+        account,
+        sync,
         c,
         db,
         files,
@@ -95,7 +126,7 @@ async fn request(v: Value) -> ResultValue {
         }
         "tick" | "state" => {
             let s = c.snapshot_for_ui();
-            json!({"item":s.anchor.item,"playing":s.anchor.playing,"position":s.anchor.position_at(c.host_now()).max(0),"queue":s.queue,"shuffle":s.shuffle,"mode":s.repeat,"shared":s.shared(),"members":s.members})
+            json!({"item":s.anchor.item,"playing":s.anchor.playing,"position":s.anchor.position_at(c.host_now()).max(0),"queue":s.queue,"shuffle":s.shuffle,"mode":s.repeat,"shared":s.shared(),"members":s.members,"blind":s.blind,"autoplay":s.autoplay})
         }
         "cmd" => {
             c.dispatch(serde_json::from_value(v)?);
@@ -118,7 +149,7 @@ async fn request(v: Value) -> ResultValue {
         "collection" => json!(c.yt.collection(arg).await?.tracks),
         "lyrics" => json!(lyrics.lyrics_for(&track()?).await),
         "library" => {
-            json!({"saved":db.saved()?,"favorites":db.favorites()?,"lists":db.playlists()?,"history":db.history(100)?,"files":db.downloads()?})
+            json!({"local":local.view().tracks,"saved":db.saved()?,"favorites":db.favorites()?,"lists":db.playlists()?,"history":db.history(100)?,"files":db.downloads()?})
         }
         "save" => {
             db.save(&serde_json::from_value(v["item"].clone())?)?;
@@ -127,6 +158,124 @@ async fn request(v: Value) -> ResultValue {
         "unsave" => {
             db.unsave(arg)?;
             json!(true)
+        }
+        "scan" => {
+            local.scan();
+            json!(true)
+        }
+        "searchLocal" => json!(db.search_tracks(arg, 250)?),
+        "clearHistory" => {
+            db.clear_history()?;
+            json!(true)
+        }
+        "rename" => {
+            db.rename_playlist(pid, arg)?;
+            json!(true)
+        }
+        "dropList" => {
+            db.delete_playlist(pid)?;
+            json!(true)
+        }
+        "removeRow" => {
+            db.remove_playlist_track(pid)?;
+            json!(true)
+        }
+        "moveRow" => {
+            db.move_playlist_track(pid, v["to"].as_u64().ok_or("Position")? as usize)?;
+            json!(true)
+        }
+        "wrap" => json!(db.play_events()?),
+        "keep" => {
+            unison_session::together::keep_queue(c)?;
+            json!(true)
+        }
+        "bass" => {
+            c.set_bass(pid.clamp(0, 5) as usize);
+            json!(true)
+        }
+        "source" => {
+            c.set_saavn(pid == 1, v["lite"].as_bool().unwrap_or(false));
+            json!(true)
+        }
+        "saavn" => json!(c.saavn.search(arg).await?),
+        "radio" => json!(c.yt.radio(arg).await?),
+        "suggest" => json!(c.yt.suggestions(arg).await?),
+        "email" => json!(account.email().await.unwrap_or_default()),
+        "login" | "signup" => {
+            let password = v["password"].as_str().ok_or("Mot de passe")?;
+            let result = if op == "signup" {
+                account.sign_up(arg, password).await?
+            } else {
+                account.sign_in(arg, password).await?
+            };
+            json!(matches!(result, unison_net::account::Outcome::SignedIn))
+        }
+        "logout" => {
+            account.sign_out().await;
+            json!(true)
+        }
+        "sync" => {
+            let report = sync.run().await?;
+            if report.other_account {
+                return Err(
+                    "Bibliothèque liée à un autre compte. Synchronisation suspendue.".into(),
+                );
+            }
+            json!(report)
+        }
+        "blind" => {
+            c.blind_start()?;
+            json!(true)
+        }
+        "clip" => json!(c.blind_clip(track()?, pid)?),
+        "endBlind" => {
+            c.blind_end();
+            json!(true)
+        }
+        "sharedBlind" => {
+            c.shared_blind_start(
+                serde_json::from_value(v["config"].clone())?,
+                serde_json::from_value(v["rounds"].clone())?,
+            )?;
+            json!(true)
+        }
+        "endShared" => {
+            c.shared_blind_end();
+            json!(true)
+        }
+        "csv" => {
+            use unison_core::csv_import::{parse, score};
+            use unison_net::parser::YtItem;
+            let entries = parse(arg);
+            if entries.is_empty() {
+                return Err("Aucun titre dans le CSV".into());
+            }
+            let mut found = vec![];
+            let mut missing = vec![];
+            for row in entries {
+                let query = format!("{} {}", row.title, row.artist);
+                let best =
+                    c.yt.search(&query, SearchFilter::Songs)
+                        .await?
+                        .into_iter()
+                        .filter_map(|item| match item {
+                            YtItem::Song(t) => Some((score(&row, &t.title, &t.artist), t)),
+                            _ => None,
+                        })
+                        .filter(|(s, _)| *s >= 60)
+                        .max_by_key(|(s, _)| *s);
+                if let Some((_, t)) = best {
+                    found.push(t)
+                } else {
+                    missing.push(query)
+                }
+            }
+            if pid > 0 {
+                db.append_to_playlist(pid, &found)?;
+            } else {
+                db.add_favorites(&found)?;
+            }
+            json!({"count":found.len(),"missing":missing})
         }
         "favorite" => json!(db.toggle_favorite(&track()?)?),
         "create" => json!(db.create_playlist(arg)?),

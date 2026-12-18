@@ -1,3 +1,4 @@
+import { tick } from "svelte";
 import type { Track } from "./types";
 
 /** Retrait de la liste affichée. `run` reçoit d'un coup tous les éléments choisis qui la partagent. */
@@ -55,7 +56,12 @@ class SelectionStore {
     this.keys = new Set([...this.keys, ...order.slice(Math.min(from, to), Math.max(from, to) + 1)]);
   }
 
-  all() {
+  /** Augmente à chaque « tout sélectionner » : les listes affichées progressivement s'affichent alors en entier. */
+  showAllRequests = $state(0);
+
+  async all() {
+    this.showAllRequests++;
+    await tick();
     this.keys = new Set(this.rows.keys());
   }
 

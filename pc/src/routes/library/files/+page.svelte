@@ -7,12 +7,22 @@
   import TrackRow from "$lib/components/TrackRow.svelte";
   import { plural } from "$lib/format";
   import type { Track } from "$lib/types";
+  import { Progressive } from "$lib/progressive.svelte";
+  import { selection } from "$lib/selection.svelte";
 
   interface View { folders: string[]; excluded: string[]; tracks: Track[]; hidden: number }
 
   let view = $state<View | null>(null);
   let busy = $state(false);
   let filter = $state("");
+  // Des milliers de fichiers : seul le début de la liste est dans la page, la suite arrive en défilant.
+  const progressive = new Progressive();
+  $effect(() => { filter; progressive.reset(); });
+  let askedAll = selection.showAllRequests;
+  $effect(() => {
+    const n = selection.showAllRequests;
+    if (n !== askedAll) { askedAll = n; progressive.showAll(); }
+  });
 
   const shown = $derived.by(() => {
     const q = filter.trim().toLowerCase();
@@ -74,9 +84,10 @@
     {#if view.tracks.length}
       <input class="filter" bind:value={filter} placeholder="Filtrer par titre, artiste ou album" />
       <p class="muted">{plural(shown.length, "titre", "titres")}</p>
-      {#each shown as t, i (t.id)}
+      {#each shown.length > progressive.limit ? shown.slice(0, progressive.limit) : shown as t, i (t.id)}
         <TrackRow track={t} index={i} onplay={() => player.play(shown, i, false, ctx)} extra={[{ label: "Retirer de Mes fichiers", danger: true, run: () => call("local_hide", { ids: [t.id] }) }]} />
       {/each}
+      {#if shown.length > progressive.limit}<div class="more" use:progressive.sentinel></div>{/if}
     {:else}
       <div class="empty">
         <HardDrive size={42} />
@@ -88,6 +99,7 @@
 </div>
 
 <style>
+  .more { height: 1px; }
   .acts { display: flex; gap: 10px; }
   .folders { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
   .folders .chip { display: inline-flex; align-items: center; gap: 8px; user-select: text; }

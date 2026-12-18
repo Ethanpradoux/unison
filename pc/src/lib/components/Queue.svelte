@@ -4,12 +4,16 @@
   import { player } from "../player.svelte";
   import { duration } from "../format";
   import { menu } from "../ui.svelte";
+  import { Progressive } from "../progressive.svelte";
 
   let dragUid = $state<string | null>(null);
   let overIdx = $state<number | null>(null);
   const q = $derived(player.snap.queue);
   const cur = $derived(player.snap.anchor.item);
   const total = $derived(q.reduce((a, i) => a + i.track.durationMs, 0));
+  // Une file de milliers de titres (« tout lire ») : seul son début est dans la page, la suite arrive en défilant.
+  const progressive = new Progressive();
+  const shown = $derived(q.length > progressive.limit ? q.slice(0, progressive.limit) : q);
 
   function drop() {
     if (dragUid !== null && overIdx !== null) player.cmd({ t: "move", uid: dragUid, toIndex: overIdx });
@@ -33,7 +37,7 @@
   </div>
 
   <div class="list" role="list" ondragover={(e) => e.preventDefault()}>
-    {#each q as item, i (item.uid)}
+    {#each shown as item, i (item.uid)}
       <div class="item" class:over={overIdx === i && dragUid !== item.uid} class:dragging={dragUid === item.uid} role="listitem" draggable="true"
         ondragstart={() => (dragUid = item.uid)} ondragover={(e) => { e.preventDefault(); overIdx = i; }} ondrop={drop} ondragend={() => { dragUid = null; overIdx = null; }}
         ondblclick={() => player.cmd({ t: "playNow", uid: item.uid })} oncontextmenu={(e) => menu.show(e, item.track)}>
@@ -51,6 +55,7 @@
     {:else}
       <div class="empty muted">La file est vide.{#if player.snap.autoplay} La radio la remplira automatiquement.{/if}</div>
     {/each}
+    {#if shown.length < q.length}<div class="more" use:progressive.sentinel></div>{/if}
   </div>
 
   <label class="auto">
@@ -61,6 +66,7 @@
 </div>
 
 <style>
+  .more { height: 1px; }
   .queue { height: 100%; overflow-y: auto; padding: 0 6px 20px; scrollbar-width: thin; }
   .label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--faint); font-weight: 750; margin: 6px 4px 10px; }
   .label .muted { text-transform: none; letter-spacing: 0; font-weight: 600; }

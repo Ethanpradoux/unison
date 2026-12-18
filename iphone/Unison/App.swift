@@ -37,11 +37,28 @@ struct Root: View {
             Tab("Bibliothèque", systemImage: "books.vertical.fill") { NavigationStack { CollectionView() } }
             Tab(role: .search) { NavigationStack { Search() } }
         }
-        .tabViewBottomAccessory {
-            if let song = music.track { Mini(song: song) }
-        }
+        .modifier(PlayerAccessory(song: music.track))
         .sheet(isPresented: $model.expanded) {
             Player().presentationDragIndicator(.visible)
+        }
+    }
+}
+
+private struct PlayerAccessory: ViewModifier {
+    let song: Track?
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 26.1, *) {
+            content.tabViewBottomAccessory(isEnabled: song != nil) {
+                if let song { Mini(song: song) }
+            }
+        } else {
+            // Keep navigation and search state intact on 26.0 when the first track starts.
+            content.safeAreaInset(edge: .bottom, spacing: 0) {
+                if let song {
+                    Mini(song: song).glassEffect().padding(.horizontal)
+                }
+            }
         }
     }
 }

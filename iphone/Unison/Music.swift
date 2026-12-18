@@ -143,6 +143,7 @@ struct Failure: Decodable, Error { let error: String }
             playback.item = Entry(track: song)
             playback.position = 42000
             library.history = [Entry(track: song)]
+            home = [Shelf(title: "Test de mise en page", items: [ResultItem(title: song.title, id: song.id, artist: song.artist)])]
             loading = false
             expanded = ProcessInfo.processInfo.arguments.contains("-player")
             return

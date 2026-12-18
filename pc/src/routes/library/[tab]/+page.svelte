@@ -9,13 +9,22 @@
   import TrackRow from "$lib/components/TrackRow.svelte";
   import Card from "$lib/components/Card.svelte";
   import Cover from "$lib/components/Cover.svelte";
-  import { plural } from "$lib/format";
+  import { plural, longDuration } from "$lib/format";
   import type { PlaylistSummary, Saved, Subscription, Track } from "$lib/types";
 
   const tab = $derived(page.params.tab ?? "favorites");
   const titles: Record<string, string> = { favorites: "Favoris", playlists: "Playlists", albums: "Albums & playlists", artists: "Artistes suivis", downloads: "Téléchargements" };
 
   let favs = $state<Track[]>([]);
+  const artwork = $derived.by(() => {
+    const covers = new Set<string>();
+    for (const track of favs) {
+      if (track.cover) covers.add(track.cover);
+      if (covers.size === 4) break;
+    }
+    return [...covers];
+  });
+  const total = $derived(favs.reduce((sum, t) => sum + Math.max(0, t.durationMs), 0));
   let lists = $state<PlaylistSummary[]>([]);
   let albums = $state<Saved[]>([]);
   let artists = $state<Subscription[]>([]);
@@ -63,14 +72,26 @@
 </script>
 
 <div class="page">
-  <div class="page-head">
-    <h1>{titles[tab] ?? "Bibliothèque"}</h1>
-    {#if tab === "favorites" && favs.length}
+  {#if tab === "favorites" && favs.length}
+    <header class="favorites">
+      <div class="art" class:mosaic={artwork.length === 4} aria-hidden="true">
+        {#each artwork.length === 4 ? artwork : artwork.slice(0, 1) as src}
+          <Cover {src} size="100%" radius={0} />
+        {/each}
+        <span><Heart size={24} fill="currentColor" /></span>
+      </div>
+      <div class="details">
+        <h1>Favoris</h1>
+        <p>{plural(favs.length, "titre", "titres")}{total > 0 ? " · " + longDuration(total) : ""}</p>
       <div class="acts">
         <button class="btn primary" onclick={() => player.play(favs, 0, false, favCtx)}><Play size={18} fill="currentColor" />Lire</button>
         <button class="btn" onclick={() => player.play(favs, 0, true, favCtx)}><Shuffle size={17} />Aléatoire</button>
       </div>
-    {/if}
+      </div>
+    </header>
+  {:else}
+  <div class="page-head">
+    <h1>{titles[tab] ?? "Bibliothèque"}</h1>
     {#if tab === "downloads" && done.length}
       <div class="acts"><button class="btn primary" onclick={() => player.play(done, 0, false, { key: "dl", kind: "downloads", title: "Téléchargements", subtitle: "", thumbnail: "" })}><Play size={18} fill="currentColor" />Lire</button></div>
     {/if}
@@ -78,10 +99,10 @@
       <button class="btn primary" onclick={() => (naming = true)}><Plus size={18} />Nouvelle playlist</button>
     {/if}
   </div>
+  {/if}
 
   {#if tab === "favorites"}
     {#if favs.length}
-      <p class="muted sub">{plural(favs.length, "titre", "titres")}</p>
       <TrackSearch tracks={favs}>
         {#snippet children(i)}
           {@const t = favs[i]}
@@ -134,9 +155,31 @@
 </div>
 
 <style>
+  .favorites {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 24px; padding: 24px; margin-bottom: 18px;
+    background: radial-gradient(ellipse at top left, #e74d8652, transparent 70%), linear-gradient(110deg, #71305233, #8562ee1a);
+    border: 1px solid #ef91c029; border-radius: 24px;
+  }
+  .art {
+    display: grid; position: relative; width: clamp(110px, 16vw, 168px); aspect-ratio: 1;
+    overflow: hidden; border-radius: 17px; box-shadow: 0 10px 24px #17021738;
+    background: linear-gradient(140deg, #ea5086, #7440ca);
+  }
+  .mosaic { grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); gap: 2px; }
+  .art span {
+    display: grid; place-items: center; position: absolute; inset: 0; margin: auto;
+    width: 48px; height: 48px; border-radius: 50%; color: white; background: #c52565; box-shadow: 0 3px 14px #280c1b66;
+  }
+  .details h1 { font-size: clamp(32px, 4vw, 56px); letter-spacing: -0.04em; line-height: 1.1; }
+  .details p { margin: 6px 0 16px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .favorites .acts { flex-wrap: wrap; }
+  @media (max-width: 850px) {
+    .favorites { gap: 14px; padding: 16px; }
+    .art { width: 92px; }
+  }
   .acts { display: flex; gap: 10px; }
   .dl { display: flex; align-items: center; gap: 10px; } .dl .main { flex: 1; position: relative; min-width: 0; } .st { font-size: 12px; width: 84px; text-align: right; display: flex; gap: 5px; align-items: center; justify-content: flex-end; }
-  .bar { position: absolute; left: 10px; right: 10px; bottom: 0; height: 3px; border-radius: 3px; background: var(--surface-2); overflow: hidden; } .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--c1), var(--c2)); transition: width 0.3s; } .sub { margin: -10px 0 14px; }
+  .bar { position: absolute; left: 10px; right: 10px; bottom: 0; height: 3px; border-radius: 3px; background: var(--surface-2); overflow: hidden; } .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--c1), var(--c2)); transition: width 0.3s; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, 176px); gap: 28px 24px; padding: 10px; }
   .empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 100px 0; color: var(--faint); } .empty h2 { color: var(--text); }
   .naming { display: flex; gap: 10px; padding: 12px; border-radius: 999px; max-width: 560px; margin-bottom: 24px; }

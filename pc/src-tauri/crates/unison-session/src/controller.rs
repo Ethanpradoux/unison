@@ -140,7 +140,7 @@ pub struct Controller {
 pub type SourceLookup = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
 
 /// Chemin du fichier d'un titre local, s'il est sur cet ordinateur.
-pub type LocalLookup = Arc<dyn Fn(&str) -> Option<std::path::PathBuf> + Send + Sync>;
+pub type LocalLookup = Arc<dyn Fn(&str, Option<&Track>) -> Option<std::path::PathBuf> + Send + Sync>;
 
 pub struct Config {
     pub sources: SourceLookup,
@@ -189,7 +189,7 @@ impl Controller {
             // Fichier de l'ordinateur : lu là où il est.
             let local = unison_library::local::is_local(&id);
             if local {
-                if let Some(path) = local2.get().and_then(|find| find(&id)) {
+                if let Some(path) = local2.get().and_then(|find| find(&id, None)) {
                     return std::fs::File::open(path).map(|f| Box::new(FileSource(f)) as _).map_err(|e| e.to_string());
                 }
             }
@@ -230,19 +230,33 @@ impl Controller {
             }
             let s = match h2.block_on(r2.resolve(&id)) {
                 Ok(s) => s,
-                Err(e) => {
-                    let message = e.to_string();
-                    // Titre réservé aux adultes et aucun compte vérifié sur ce PC : la même chanson sur JioSaavn se joue
-                    // sans connexion, que la substitution soit activée ou non.
-                    if unison_net::resolve::is_age_gated(&message) {
-                        let track = meta2.lock().unwrap().get(&id).cloned();
-                        let info = track.and_then(|t| h2.block_on(async { tokio::time::timeout(SAAVN_BUDGET, saavn2.find(&t, prefs2.kbps())).await }).ok().flatten());
+                Err(e) if unison_net::resolve::is_age_gated(&e.to_string()) => {
+                    let track = meta2.lock().unwrap().get(&id).cloned();
+                    let alternative = if let Some(t) = track {
+                        if let Some(file) = local2.get()
+                            .and_then(|find| find(&id, Some(&t)))
+                            .and_then(|path| std::fs::File::open(path).ok())
+                        {
+                            return Ok(Box::new(FileSource(file)) as _);
+                        }
+                        let info = h2.block_on(async {
+                            tokio::time::timeout(SAAVN_BUDGET, saavn2.find(&t, prefs2.kbps())).await
+                        }).ok().flatten();
                         if let Some(src) = info.and_then(|i| http(i).ok()) {
                             return Ok(Box::new(src) as _);
                         }
-                    }
-                    return Err(message);
+                        h2.block_on(async {
+                            tokio::time::timeout(std::time::Duration::from_secs(5), r2.public_alternative(&yt2, &t)).await
+                        }).ok().flatten()
+                    } else {
+                        None
+                    };
+                    let stream = alternative.ok_or("YouTube demande une vérification d’âge pour cette vidéo. Aucune autre version accessible trouvée.")?;
+                    // Renouveler l’adresse de la publication retenue, sans modifier la file.
+                    id = stream.video_id.clone();
+                    stream
                 }
+                Err(e) => return Err(e.to_string()),
             };
             // Adresse refusée en cours de route : on en redemande une, qui passera alors par yt-dlp.
             let (r, h, id) = (r2.clone(), h2.clone(), id);

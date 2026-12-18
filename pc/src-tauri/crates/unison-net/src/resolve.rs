@@ -194,6 +194,26 @@ impl Resolver {
         Err(if signed_in { NetError::Other(AGE_NOT_VERIFIED.into()) } else { first })
     }
 
+    /// Cherche une autre publication publique du même enregistrement, sans consulter de navigateur.
+    pub async fn public_alternative(&self, yt: &crate::innertube::InnerTube, track: &unison_core::model::Track) -> Option<ResolvedStream> {
+        use crate::{innertube::SearchFilter, matcher, parser::YtItem};
+        if track.artist.trim().is_empty() || track.duration_ms <= 0 {
+            return None;
+        }
+        let query = format!("{} {}", matcher::main_artist(&track.artist), matcher::base_title(&track.title));
+        let hits = yt.search(&query, SearchFilter::Songs).await.ok()?;
+        let songs = hits.into_iter().filter_map(|hit| match hit {
+            YtItem::Song(song) => Some(song),
+            _ => None,
+        });
+        for id in matcher::alternate_ids(track, songs).into_iter().take(2) {
+            if let Some(stream) = self.direct.lookup(&id).await {
+                return Some(stream);
+            }
+        }
+        None
+    }
+
     async fn cached(&self, id: &str) -> Option<ResolvedStream> {
         self.cache.lock().await.get(id).filter(|s| s.expires_at_ms - now_ms() > EXPIRY_MARGIN_MS).cloned()
     }

@@ -114,3 +114,20 @@ pub fn queries(t: &Track) -> Vec<String> {
     let short = format!("{} {}", main_artist(&t.artist), base_title(&t.title)).trim().to_string();
     if full.to_lowercase() == short.to_lowercase() { vec![full] } else { vec![full, short] }
 }
+
+/// Autres publications : exiger le même artiste principal et une durée connue et proche.
+pub fn alternate_ids<T: std::borrow::Borrow<Track>>(target: &Track, songs: impl Iterator<Item = T>) -> Vec<String> {
+    let artist = normalize(main_artist(&target.artist));
+    if artist.is_empty() || target.duration_ms <= 0 {
+        return vec![];
+    }
+    let mut ranked: Vec<_> = songs
+        .filter(|s| !s.borrow().id.is_empty() && s.borrow().id != target.id && s.borrow().duration_ms > 0)
+        .filter(|s| normalize(main_artist(&s.borrow().artist)) == artist)
+        .filter(|s| s.borrow().duration_ms.abs_diff(target.duration_ms) <= 3_000)
+        .filter_map(|s| score(target, s.borrow()).map(|gap| (gap, s.borrow().id.clone())))
+        .collect();
+    ranked.sort_by_key(|(gap, _)| *gap);
+    let mut seen = BTreeSet::new();
+    ranked.into_iter().map(|(_, id)| id).filter(|id| seen.insert(id.clone())).collect()
+}

@@ -79,6 +79,12 @@ impl LocalMusic {
         View { folders: text(&i.folders), excluded: text(&i.excluded), tracks, hidden }
     }
 
+    /// Les titres visibles dans « Mes fichiers », lus sur place : sans copier ni trier toute la bibliothèque.
+    pub fn with_visible<R>(&self, f: impl FnOnce(&mut dyn Iterator<Item = &Track>) -> R) -> R {
+        let i = self.index.lock().unwrap();
+        f(&mut i.files.iter().map(|e| &e.track).filter(|t| !i.hidden.contains(&t.id)))
+    }
+
     /// Fichier du titre `id`, s'il est encore là.
     pub fn path_of(&self, id: &str) -> Option<PathBuf> {
         self.index.lock().unwrap().files.iter().filter(|e| e.track.id == id).map(|e| e.path.clone()).find(|p| p.is_file())

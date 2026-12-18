@@ -115,3 +115,23 @@ fn parses_the_official_api_format() {
     assert_eq!((t.id.as_str(), t.artist.as_str(), t.album.as_str()), ("src:saavn::EToxUyFpcwQ", "Mithoon, Arijit Singh", "Aashiqui 2"));
     assert_eq!((t.duration_ms, t.explicit), (262_000, true));
 }
+
+#[test]
+fn public_alternatives_exclude_the_original_and_wrong_recordings() {
+    use unison_net::matcher::alternate_ids;
+    let artist = "Bring Me The Horizon";
+    let mut original = t("Fuck (avec Josh Franceschi)", artist, 296);
+    original.id = "original".into();
+    let candidate = |id: &str, title, who, seconds| Track { id: id.into(), ..t(title, who, seconds) };
+    let hits = vec![
+        original.clone(),
+        candidate("live", "Fuck (Live)", artist, 296),
+        candidate("other", "Fuck", "Another artist", 296),
+        candidate("unknown", "Fuck", artist, 0),
+        candidate("short", "Fuck", artist, 245),
+        candidate("second", "Fuck", artist, 298),
+        candidate("first", "Fuck (feat. Josh Franceschi)", artist, 296),
+        candidate("first", "Fuck", artist, 296),
+    ];
+    assert_eq!(alternate_ids(&original, hits.into_iter()), ["first", "second"]);
+}

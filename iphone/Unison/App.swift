@@ -110,16 +110,27 @@ struct Tracks: View {
 }
 
 struct Results: View {
+    @Environment(Music.self) var music
     let items: [ResultItem]
     var body: some View {
         Tracks(items: items.compactMap(\.track))
         ForEach(items.indices, id: \.self) { index in
             let item = items[index]
             if let id = item.browseId {
-                NavigationLink { Detail(id: id, artist: item.type == "artist").navigationTitle(item.title) } label: {
+                NavigationLink { Detail(id: id, artist: item.type == "artist" || item.isAlbum == false).navigationTitle(item.title) } label: {
                     HStack {
                         Cover(url: item.thumbnail ?? "").frame(width: 52)
                         Text(item.title).font(.headline)
+                    }
+                }
+                .contextMenu {
+                    if music.library.saved.contains(where: { $0.browseId == id }) {
+                        Button("Retirer de la bibliothèque") { music.update("unsave", ["arg": id]) }
+                    } else if item.type != "playlist" {
+                        Button("Enregistrer") {
+                            let value: [String: Any] = ["browseId": id, "title": item.title, "subtitle": item.subtitle ?? "", "thumbnail": item.thumbnail ?? "", "isAlbum": item.type == "album", "addedAt": Int(Date.now.timeIntervalSince1970 * 1000)]
+                            music.update("save", ["item": value])
+                        }
                     }
                 }
             }

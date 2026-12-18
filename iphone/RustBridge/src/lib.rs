@@ -45,7 +45,11 @@ async fn request(v: Value) -> ResultValue {
                 },
                 yt_dlp: String::new(),
                 downloads_dir: Some(files.dir.clone()),
-                sink: unison_audio::Sink::Device,
+                sink: if cfg!(test) {
+                    unison_audio::Sink::Discard { rate: 48000 }
+                } else {
+                    unison_audio::Sink::Device
+                },
             },
             db.clone(),
             Arc::new(|_| {}),
@@ -94,7 +98,15 @@ async fn request(v: Value) -> ResultValue {
         "collection" => json!(c.yt.collection(arg).await?.tracks),
         "lyrics" => json!(lyrics.lyrics_for(&track()?).await),
         "library" => {
-            json!({"favorites":db.favorites()?,"lists":db.playlists()?,"history":db.history(100)?,"files":db.downloads()?})
+            json!({"saved":db.saved()?,"favorites":db.favorites()?,"lists":db.playlists()?,"history":db.history(100)?,"files":db.downloads()?})
+        }
+        "save" => {
+            db.save(&serde_json::from_value(v["item"].clone())?)?;
+            json!(true)
+        }
+        "unsave" => {
+            db.unsave(arg)?;
+            json!(true)
         }
         "favorite" => json!(db.toggle_favorite(&track()?)?),
         "create" => json!(db.create_playlist(arg)?),
@@ -169,4 +181,31 @@ pub unsafe extern "C" fn unison_call(input: *const c_char) -> *mut c_char {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn unison_free(p: *mut c_char) {
     drop(unsafe { CString::from_raw(p) })
+}
+
+#[test]
+fn swift_contract() {
+    fn call(value: Value) -> Value {
+        let input = CString::new(value.to_string()).unwrap();
+        unsafe {
+            let ptr = unison_call(input.as_ptr());
+            let output: Value = serde_json::from_slice(CStr::from_ptr(ptr).to_bytes()).unwrap();
+            unison_free(ptr);
+            assert!(output.get("error").is_none(), "{output}");
+            output
+        }
+    }
+    let dir = std::env::temp_dir().join(format!("unison-ios-{}", system_now()));
+    call(json!({"op":"init","id":"test","arg":dir}));
+    let song = json!({"id":"abc","title":"Été","artist":"Unison","durationMs":1000,"cover":""});
+    call(json!({"op":"favorite","track":song}));
+    let pid = call(json!({"op":"create","arg":"Test"}));
+    call(json!({"op":"append","pid":pid,"track":song}));
+    assert_eq!(
+        call(json!({"op":"playlist","pid":pid}))[0]["track"]["title"],
+        "Été"
+    );
+    assert_eq!(call(json!({"op":"library"}))["favorites"][0]["id"], "abc");
+    call(json!({"op":"cmd","t":"shuffle","on":true}));
+    assert_eq!(call(json!({"op":"state"}))["shuffle"], true);
 }

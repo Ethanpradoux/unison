@@ -22,11 +22,11 @@ struct Playback: Decodable {
     var shuffle = false
     var mode = "OFF"
     var shared = false
-    var members = [[String: String]]()
     enum CodingKeys: String, CodingKey { case item, playing, position, queue, shuffle, mode, shared }
 }
 struct Playlist: Decodable { let pid: Int; let name: String }
 struct Library: Decodable {
+    var saved = [ResultItem]()
     var favorites = [Track]()
     var lists = [Playlist]()
     var history = [Entry]()
@@ -36,6 +36,7 @@ struct Shelf: Decodable { let title: String; let items: [ResultItem] }
 struct ResultItem: Decodable {
     let title: String
     var type: String?
+    var isAlbum: Bool?
     var browseId, thumbnail, subtitle, id, artist, cover, album: String?
     var durationMs: Int?
     var explicit: Bool?

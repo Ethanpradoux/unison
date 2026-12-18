@@ -9,6 +9,7 @@ struct CollectionView: View {
             NavigationLink("Historique") { List { Tracks(items: music.library.history.map(\.track)) }.navigationTitle("Historique") }
             NavigationLink("Téléchargements") { Downloads() }
             NavigationLink("Ensemble") { Together() }
+            Section("Albums et artistes") { Results(items: music.library.saved) }
             Section("Playlists") {
                 HStack {
                     TextField("Nouvelle playlist", text: $name)

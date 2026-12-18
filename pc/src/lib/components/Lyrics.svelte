@@ -72,7 +72,7 @@
       {:else}
         <button class="line" class:active={i === active} class:past={lyr.synced && i < active} class:plain={!lyr.synced} data-i={i}
           onclick={() => lyr.synced && player.seek(line.timeMs)}>
-          {#if line.words}{#each line.words as w}<span class="w" data-t={w.text}>{w.text}</span>{/each}{:else}<span class="lw" data-t={line.text}>{line.text}</span>{/if}
+          {#if line.words}{#each line.words as w}<span class="w"><span>{w.text}</span><span class="hi" aria-hidden="true">{w.text}</span></span>{/each}{:else}<span class="lw"><span>{line.text}</span><span class="hi" aria-hidden="true">{line.text}</span></span>{/if}
         </button>
       {/if}
     {/each}
@@ -92,19 +92,19 @@
   .line.past { opacity: 0.4; }
   .line.active { opacity: 1; transform: scale(1); }
   .line.plain { opacity: 0.85; transform: none; font-size: 22px; font-weight: 650; cursor: default; padding: 5px 4px; }
-  /* Le surlignage du chant est une copie blanche du texte, révélée par clip-path : pas de background-clip: text ni de
-     filtre par mot, que WebKitGTK repeint mal quand --p change à chaque image (des carrés cachaient des bouts). */
-  .w, .lw { position: relative; white-space: pre-wrap; color: rgba(255,255,255,0.55); --p: 0%; }
-  .lw { display: block; }
-  .w::after, .lw::after { content: attr(data-t); position: absolute; left: 0; top: 0; white-space: pre-wrap; color: #fff; pointer-events: none;
-    clip-path: inset(-0.6em calc(100% - var(--p)) -0.6em -0.6em); }
-  .lw::after { width: 100%; }
+  /* Le surlignage du chant est une copie blanche du texte (.hi), révélée par clip-path : pas de background-clip: text ni de
+     filtre, que WebKitGTK repeint mal à chaque image (des carrés cachaient des bouts). Les deux copies sont dans la même case
+     d'une grille : en position absolue, WebKitGTK décalait la copie blanche et le texte gris dépassait dessous. */
+  .w, .lw { display: inline-grid; white-space: pre-wrap; color: rgba(255,255,255,0.55); --p: 0%; }
+  .lw { display: grid; }
+  .w > span, .lw > span { grid-area: 1 / 1; }
+  .hi { color: #fff; pointer-events: none; clip-path: inset(-0.6em calc(100% - var(--p)) -0.6em -0.6em); }
   .line.past .w, .line.plain .w, .line.past .lw, .line.plain .lw { --p: 100%; }
   .line:not(.active) .w { color: #fff; }
-  .line:not(.active) .w::after { display: none; }
+  .line:not(.active) .w .hi { display: none; }
   /* Le halo n'est que sur la copie blanche (opaque) : sur le texte gris translucide, l'ombre transparaissait à travers les
      lettres. Le clip-path déborde de 0.6em pour ne pas couper le halo, et un mot fini passe --p au-delà de 100%. */
-  .line.active .w::after { text-shadow: 0 0 14px color-mix(in srgb, var(--c1) 70%, transparent), 0 0 4px rgba(255,255,255,0.35); }
+  .line.active .w .hi { text-shadow: 0 0 14px color-mix(in srgb, var(--c1) 70%, transparent), 0 0 4px rgba(255,255,255,0.35); }
   .interlude { display: flex; gap: 8px; padding: 14px 6px; opacity: 0.25; height: 52px; align-items: center; transition: opacity 0.4s; }
   .interlude.on { opacity: 1; }
   .interlude i { width: 11px; height: 11px; border-radius: 50%; background: #fff; }

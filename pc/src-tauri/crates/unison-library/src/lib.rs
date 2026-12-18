@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS play_context (key TEXT NOT NULL PRIMARY KEY, kind TEX
 CREATE TABLE IF NOT EXISTS playlist (pid INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, createdAt INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS playlist_track (rowId INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, pid INTEGER NOT NULL, position INTEGER NOT NULL, trackId TEXT NOT NULL, title TEXT NOT NULL, artist TEXT NOT NULL, album TEXT NOT NULL, cover TEXT NOT NULL, durationMs INTEGER NOT NULL, explicit INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS index_playlist_track_pid ON playlist_track (pid);
+CREATE INDEX IF NOT EXISTS index_history_playedAt ON history (playedAt);
 CREATE TABLE IF NOT EXISTS saved (browseId TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, subtitle TEXT NOT NULL, thumbnail TEXT NOT NULL, isAlbum INTEGER NOT NULL, addedAt INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS download (trackId TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, artist TEXT NOT NULL, album TEXT NOT NULL, cover TEXT NOT NULL, durationMs INTEGER NOT NULL, explicit INTEGER NOT NULL, state INTEGER NOT NULL, bytes INTEGER NOT NULL, totalBytes INTEGER NOT NULL, itag INTEGER NOT NULL, loudnessDb REAL, addedAt INTEGER NOT NULL, sourceId TEXT NOT NULL DEFAULT 'yt', codec TEXT, bitrateKbps INTEGER, sampleRate INTEGER, bitDepth INTEGER);
 CREATE TABLE IF NOT EXISTS subscription (browseId TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, thumbnail TEXT NOT NULL, addedAt INTEGER NOT NULL);
@@ -210,6 +211,15 @@ impl Library {
         Ok(f(&self.db.lock().unwrap())?)
     }
 
+    /// Comme [`Self::with`], mais en une seule transaction : un seul passage sur le disque pour toutes les écritures.
+    fn with_tx<T>(&self, f: impl FnOnce(&Connection) -> rusqlite::Result<T>) -> Result<T> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        let out = f(&tx)?;
+        tx.commit()?;
+        Ok(out)
+    }
+
     pub fn revision(&self) -> u64 {
         self.revision.load(std::sync::atomic::Ordering::Relaxed)
     }
@@ -293,7 +303,7 @@ impl Library {
     fn record_play_inner(&self, t: &Track, ctx: Option<&PlayContext>, radio: bool) -> Result<()> {
         let now = now();
         let key = if radio { Some(frecency::RADIO.to_string()) } else { ctx.map(|c| c.key.clone()) };
-        self.with(|c| {
+        self.with_tx(|c| {
             c.execute(
                 "INSERT INTO play_event (trackId, title, artist, album, cover, durationMs, playedAt) VALUES (?,?,?,?,?,?,?)",
                 params![t.id, t.title, t.artist, t.album, t.cover, t.duration_ms, now],
@@ -397,39 +407,45 @@ impl Library {
         })
     }
 
-    /// Range une écoute faite sur un autre appareil ; si elle est nouvelle, elle compte dans l'historique sans
-    /// toucher au contexte d'écoute, propre à cet ordinateur. Renvoie vrai si elle était inconnue.
-    pub fn merge_event(&self, e: &PlayEvent) -> Result<bool> {
-        let t = &e.track;
-        let at = e.played_at;
-        self.with(|c| {
-            let added = c.execute(
+    /// Range des écoutes faites sur d'autres appareils ; une nouvelle compte dans l'historique sans toucher au contexte
+    /// d'écoute, propre à cet ordinateur. Tout part en une transaction, et l'historique n'est raccourci qu'une fois à
+    /// la fin. Renvoie le nombre d'écoutes qui étaient inconnues.
+    pub fn merge_events(&self, events: &[PlayEvent]) -> Result<usize> {
+        if events.is_empty() {
+            return Ok(0);
+        }
+        self.with_tx(|c| {
+            let mut insert = c.prepare_cached(
                 "INSERT OR IGNORE INTO play_event (device, seq, trackId, title, artist, album, cover, durationMs, playedAt) VALUES (?,?,?,?,?,?,?,?,?)",
-                params![e.device, e.seq, t.id, t.title, t.artist, t.album, t.cover, t.duration_ms, at],
             )?;
-            if added == 0 {
-                return Ok(false);
-            }
-            let old: Option<(i64, i64, f64, i64)> = c
-                .query_row("SELECT playedAt, plays, heat, heatAt FROM history WHERE trackId = ?", [&t.id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
-                .optional()?;
-            match old {
-                None => {
-                    c.execute(
-                        "INSERT INTO history VALUES (?,?,?,?,?,?,?,?,1,1.0,?,NULL)",
-                        params![t.id, t.title, t.artist, t.album, t.cover, t.duration_ms, t.explicit as i64, at, at],
-                    )?;
+            let mut added = 0;
+            for e in events {
+                let t = &e.track;
+                let at = e.played_at;
+                if insert.execute(params![e.device, e.seq, t.id, t.title, t.artist, t.album, t.cover, t.duration_ms, at])? == 0 {
+                    continue;
                 }
-                Some((played_at, plays, heat, heat_at)) => {
-                    let heat = if at >= heat_at { frecency::bump(heat, heat_at, at) } else { heat };
-                    c.execute(
-                        "UPDATE history SET playedAt = ?, plays = ?, heat = ?, heatAt = ? WHERE trackId = ?",
-                        params![played_at.max(at), plays + 1, heat, heat_at.max(at), t.id],
-                    )?;
+                added += 1;
+                let old: Option<(i64, i64, f64, i64)> = c
+                    .prepare_cached("SELECT playedAt, plays, heat, heatAt FROM history WHERE trackId = ?")?
+                    .query_row([&t.id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+                    .optional()?;
+                match old {
+                    None => {
+                        c.prepare_cached("INSERT INTO history VALUES (?,?,?,?,?,?,?,?,1,1.0,?,NULL)")?
+                            .execute(params![t.id, t.title, t.artist, t.album, t.cover, t.duration_ms, t.explicit as i64, at, at])?;
+                    }
+                    Some((played_at, plays, heat, heat_at)) => {
+                        let heat = if at >= heat_at { frecency::bump(heat, heat_at, at) } else { heat };
+                        c.prepare_cached("UPDATE history SET playedAt = ?, plays = ?, heat = ?, heatAt = ? WHERE trackId = ?")?
+                            .execute(params![played_at.max(at), plays + 1, heat, heat_at.max(at), t.id])?;
+                    }
                 }
             }
-            c.execute("DELETE FROM history WHERE trackId NOT IN (SELECT trackId FROM history ORDER BY playedAt DESC LIMIT 500)", [])?;
-            Ok(true)
+            if added > 0 {
+                c.execute("DELETE FROM history WHERE trackId NOT IN (SELECT trackId FROM history ORDER BY playedAt DESC LIMIT 500)", [])?;
+            }
+            Ok(added)
         })
     }
 

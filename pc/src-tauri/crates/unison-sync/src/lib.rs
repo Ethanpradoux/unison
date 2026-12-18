@@ -335,17 +335,19 @@ impl Syncer {
                 query.push(("synced_at", format!("gte.{since}")));
             }
             let rows: Vec<Value> = self.get(token, "play_events", &query).await?;
-            for row in &rows {
-                let event = PlayEvent {
+            let events: Vec<PlayEvent> = rows
+                .iter()
+                .map(|row| PlayEvent {
                     device: string(row, "device"),
                     seq: number(row, "seq"),
                     track: track_of(row, "track_id", "duration_ms"),
                     played_at: number(row, "played_at"),
-                };
-                if self.library.merge_event(&event).map_err(text)? {
-                    added += 1;
-                }
-                newest = string(row, "synced_at");
+                })
+                .collect();
+            // Une page entière en une transaction : des milliers d'écoutes ne font plus des milliers d'écritures.
+            added += self.library.merge_events(&events).map_err(text)?;
+            if let Some(last) = rows.last() {
+                newest = string(last, "synced_at");
             }
             if rows.len() < PAGE {
                 break;

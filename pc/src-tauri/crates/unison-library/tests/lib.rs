@@ -132,3 +132,18 @@ fn rebuilds_a_play_log_that_has_no_id_column() {
     drop(lib);
     let _ = std::fs::remove_file(&path);
 }
+
+#[test]
+fn merges_a_page_of_remote_plays_once() {
+    let lib = Library::in_memory().unwrap();
+    let ev = |seq: i64, id: &str, at: i64| PlayEvent { device: "phone".into(), seq, track: t(id), played_at: at };
+    let page = vec![ev(1, "a", 1_000), ev(2, "b", 2_000), ev(3, "a", 3_000)];
+    assert_eq!(lib.merge_events(&page).unwrap(), 3);
+    // La même page reçue une deuxième fois n'ajoute rien.
+    assert_eq!(lib.merge_events(&page).unwrap(), 0);
+    assert_eq!(lib.merge_events(&[]).unwrap(), 0);
+    let h = lib.history(10).unwrap();
+    assert_eq!(h.iter().map(|e| e.track.id.as_str()).collect::<Vec<_>>(), ["a", "b"]);
+    assert_eq!((h[0].plays, h[0].played_at), (2, 3_000));
+    assert_eq!(lib.play_events().unwrap().len(), 3);
+}

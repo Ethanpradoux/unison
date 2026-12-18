@@ -47,7 +47,7 @@
         </div>
         {#if t}<button class="icon-btn" class:on={fav} onclick={() => player.toggleFav(t)} aria-label="Favori"><Heart size={24} fill={fav ? "currentColor" : "none"} /></button>{/if}
       </div>
-      <div class="prog"><Progress /></div>
+      <div class="prog"><Progress active={player.nowPlayingOpen} /></div>
       <div class="ctl"><Transport size="lg" /><div class="sleep"><SleepButton /></div></div>
     </section>
 

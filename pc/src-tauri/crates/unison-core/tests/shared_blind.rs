@@ -1,0 +1,127 @@
+use unison_core::{
+    blind::*,
+    model::*,
+    protocol::{Cmd, Msg},
+};
+
+#[test]
+fn android_wire_defaults_and_expert_answer() {
+    // Generated with Android ProtocolJson, which omits defaults.
+    let mut lines = include_str!("fixtures/android-blind.jsonl").lines();
+    let Msg::State { snapshot } = Msg::decode(lines.next().unwrap()).unwrap() else {
+        panic!()
+    };
+    let game = snapshot.blind.as_ref().unwrap();
+    assert_eq!(game.phase, Phase::Guess);
+    assert_eq!(game.config.clip_seconds, 20);
+    assert_eq!(game.rounds[0].correct, -1);
+    let msg = Msg::decode(lines.next().unwrap()).unwrap();
+    assert_eq!(
+        msg,
+        Msg::Command {
+            cmd: Cmd::BlindAnswer {
+                round: 0,
+                choice: -1,
+                text: Some("Title 1".into())
+            }
+        }
+    );
+    assert_eq!(Msg::decode(&msg.encode()), Some(msg));
+}
+
+fn session() -> SessionSnapshot {
+    SessionSnapshot {
+        members: (0..4)
+            .map(|i| Member {
+                id: i.to_string(),
+                name: i.to_string(),
+                color: 1,
+                is_host: i == 0,
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+fn round() -> Round {
+    Round {
+        track: Track {
+            id: "song".into(),
+            title: "Été (Live)".into(),
+            ..Default::default()
+        },
+        correct: 2,
+        choices: vec!["a".into(), "b".into(), "c".into(), "d".into()],
+        offset_ms: 0,
+    }
+}
+
+#[test]
+fn host_controls_timing_scoring_and_visibility() {
+    let mut s = session();
+    start(
+        &mut s,
+        Config {
+            teams: true,
+            faster: true,
+            rounds: 2,
+            ..Default::default()
+        },
+        vec![round(), round()],
+        0,
+    )
+    .unwrap();
+    let mut wire = s.clone();
+    wire.blind.as_mut().unwrap().redact(false);
+    let g = wire.blind.as_ref().unwrap();
+    assert!(g.rounds[1].track.id.is_empty());
+    assert_eq!(g.rounds[0].correct, -1);
+    for (who, i, at) in [
+        ("0", 0, 3999),
+        ("1", 1, 5000),
+        ("other", 0, 5000),
+        ("2", 0, 24000),
+    ] {
+        answer(&mut s, who, i, 2, None, at);
+    }
+    assert!(s.blind.as_ref().unwrap().guesses.is_empty());
+    answer(&mut s, "0", 0, 2, None, 4000);
+    answer(&mut s, "0", 0, 1, None, 4001);
+    answer(&mut s, "1", 0, 2, None, 14000);
+    tick(&mut s, 24000, false);
+    let g = s.blind.as_ref().unwrap();
+    assert_eq!(g.phase, Phase::Reveal);
+    assert_eq!(
+        g.scores.iter().map(|s| s.points).collect::<Vec<_>>(),
+        [1000, 550, 0, 0]
+    );
+    tick(&mut s, 31000, false);
+    let g = s.blind.as_ref().unwrap();
+    assert_eq!(g.round_start_ms, 34000);
+    assert_eq!(g.deadline_ms, 52000);
+    tick(&mut s, 35000, true);
+    assert_eq!(s.blind.as_ref().unwrap().phase, Phase::Done);
+    assert_eq!(s.blind.as_ref().unwrap().scores[0].history, [true]);
+}
+
+#[test]
+fn typed_answers_are_hidden_until_reveal() {
+    let mut s = session();
+    start(
+        &mut s,
+        Config {
+            expert: true,
+            ..Default::default()
+        },
+        vec![round()],
+        0,
+    )
+    .unwrap();
+    answer(&mut s, "0", 0, 2, None, 4000);
+    answer(&mut s, "0", 0, -1, Some("ete"), 4010);
+    let mut visible = s.blind.clone().unwrap();
+    visible.redact(true);
+    assert_eq!(visible.guesses[0].choice, -1);
+    assert!(visible.rounds[0].track.id.is_empty());
+    tick(&mut s, 24000, false);
+    assert_eq!(s.blind.unwrap().scores[0].correct, 1);
+}

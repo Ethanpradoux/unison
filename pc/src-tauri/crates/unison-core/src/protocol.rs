@@ -7,6 +7,8 @@ pub const PROTOCOL: i32 = 4;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "t")]
 pub enum Cmd {
+    #[serde(rename = "blindAnswer")]
+    BlindAnswer { round: usize, choice: i32, #[serde(default, skip_serializing_if = "Option::is_none")] text: Option<String> },
     #[serde(rename = "add")]
     Add {
         track: Track,

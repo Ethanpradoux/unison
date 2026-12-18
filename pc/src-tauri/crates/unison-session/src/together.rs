@@ -1,5 +1,5 @@
 //! Session partagée : l'hôte ouvre un serveur WebSocket sur le réseau local, les invités s'y connectent.
-//! Protocole v3, compatible avec l'app Android (voir `unison-core::protocol`).
+//! Protocole v4, compatible avec l'app Android (voir `unison-core::protocol`).
 use crate::controller::{Controller, Role, UiEvent};
 use futures_util::{SinkExt, StreamExt};
 use serde::Serialize;
@@ -67,10 +67,15 @@ pub fn status(c: &Controller) -> Status {
     c.net.lock().unwrap().as_ref().map(|l| l.status.clone()).unwrap_or(Status::Idle)
 }
 
+fn for_guest(mut snap: SessionSnapshot) -> SessionSnapshot {
+    if let Some(game) = &mut snap.blind { game.redact(false); }
+    snap
+}
+
 pub(crate) fn broadcast(c: &Controller, snap: &SessionSnapshot) {
     let net = c.net.lock().unwrap();
     if let Some(Link { kind: Kind::Host { peers }, .. }) = net.as_ref() {
-        let text = Msg::State { snapshot: snap.clone() }.encode();
+        let text = Msg::State { snapshot: for_guest(snap.clone()) }.encode();
         for tx in peers.lock().unwrap().values() {
             let _ = tx.send(text.clone());
         }
@@ -159,7 +164,7 @@ async fn host_peer(c: Controller, stream: TcpStream, peers: Arc<Mutex<HashMap<St
         s.members.retain(|m| m.id != m2.id);
         s.members.push(m2);
     });
-    let welcome = Msg::Welcome { member_id: device_id.clone(), snapshot: c.snapshot() }.encode();
+    let welcome = Msg::Welcome { member_id: device_id.clone(), snapshot: for_guest(c.snapshot()) }.encode();
     if sink.send(Message::Text(welcome.into())).await.is_err() {
         peers.lock().unwrap().remove(&device_id);
         return;
@@ -197,6 +202,7 @@ async fn host_peer(c: Controller, stream: TcpStream, peers: Arc<Mutex<HashMap<St
 }
 
 pub fn host_stop(c: &Controller) {
+    c.shared_blind_end();
     let link = c.net.lock().unwrap().take();
     if let Some(l) = link {
         let _ = l.stop.send(true);
@@ -386,6 +392,7 @@ async fn guest_loop(
             let snap = {
                 let mut st = c.st.lock().unwrap();
                 let mut n = st.snap.clone();
+                unison_core::blind::end(&mut n);
                 n.members = vec![Member { is_host: true, ..me }];
                 n.transport = TransportKind::Local;
                 n.version += 1;

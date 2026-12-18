@@ -30,7 +30,19 @@ export interface PlayAnchor {
 
 export type RepeatMode = "OFF" | "ALL" | "ONE";
 
+export interface BlindScore {
+  memberId: string; name: string; points: number; correct: number; correctTimeMs: number; history: boolean[];
+}
+export interface SharedGame {
+  config: { clipSeconds: number; expert: boolean; artistOnly: boolean; faster: boolean; teams: boolean };
+  rounds: import("./blind").Round[];
+  phase: "GUESS" | "REVEAL" | "DONE";
+  round: number; roundStartMs: number; deadlineMs: number;
+  guesses: { memberId: string; choice: number; points: number }[];
+  scores: BlindScore[];
+}
 export interface Snapshot {
+  blind?: SharedGame;
   sessionId: string;
   hostName: string;
   transport: "LOCAL" | "LAN" | "NEARBY";
@@ -162,6 +174,7 @@ export interface Palette {
 export type SearchFilter = "songs" | "albums" | "artists" | "playlists";
 
 export type Cmd =
+  | { t: "blindAnswer"; round: number; choice: number; text?: string }
   | { t: "add"; track: Track; playNext?: boolean }
   | { t: "addMany"; tracks: Track[]; playNext?: boolean; auto?: boolean }
   | { t: "playAll"; tracks: Track[]; index?: number; shuffle?: boolean }

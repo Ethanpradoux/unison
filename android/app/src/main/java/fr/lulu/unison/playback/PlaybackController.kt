@@ -85,6 +85,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.collectLatest
 import okhttp3.OkHttpClient
 import java.io.File
 import kotlin.math.abs
@@ -204,11 +205,18 @@ class PlaybackController(
         // Même chose quand la liste des téléchargements finit de se lire au démarrage : un titre écarté
         // faute de réseau était peut-être sur le téléphone.
         scope.launch { downloads.ready.first { it }; recheckAvailability() }
+        // Dérive, minuteur de sommeil : seulement pendant la lecture ou tant qu'un minuteur est armé. À l'arrêt, un
+        // dernier passage suffit, au lieu de se réveiller 4 fois par seconde en arrière-plan.
         scope.launch {
-            while (isActive) {
-                delay(TICK_MS)
-                runCatching { tick() }.onFailure { Log.w(TAG, "tick", it) }
-            }
+            combine(sessions.snapshot.map { it.anchor.playing }, sleep.state.map { it != null }) { playing, armed -> playing || armed }
+                .distinctUntilChanged()
+                .collectLatest { running ->
+                    if (!running) { runCatching { tick() }.onFailure { Log.w(TAG, "tick", it) }; return@collectLatest }
+                    while (isActive) {
+                        delay(TICK_MS)
+                        runCatching { tick() }.onFailure { Log.w(TAG, "tick", it) }
+                    }
+                }
         }
         // Lie le service média à l'application : c'est lui qui passe au premier plan pendant la lecture.
         runCatching {

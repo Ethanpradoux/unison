@@ -279,9 +279,17 @@ class AppGraph(private val app: Application) {
         scope.launch {
             var publisher = Resume.Publisher()
             var shown = foreground.value
+            // Un envoi a échoué (hors ligne) : on continue de réessayer, même en arrière-plan.
+            var unsent = false
             while (true) {
+                // Sans compte, ou en arrière-plan sans musique (l'endroit exact est déjà parti en quittant l'écran), rien
+                // à dire : on attend au lieu de se réveiller chaque seconde.
+                if (account.session.value == null) { publisher = Resume.Publisher(); account.session.first { it != null } }
+                if (!shown && !unsent && !foreground.value && !sessions.snapshot.value.anchor.playing) {
+                    combine(foreground, sessions.snapshot.map { it.anchor.playing }) { a, b -> a || b }.first { it }
+                }
                 delay(SHARE_PLAYBACK_TICK_MS)
-                if (account.session.value == null) { publisher = Resume.Publisher(); continue }
+                if (account.session.value == null) continue
                 // L'app quitte l'écran : l'endroit exact est laissé sur le compte, pour le reprendre ailleurs.
                 val leaving = shown && !foreground.value
                 shown = foreground.value
@@ -291,7 +299,10 @@ class AppGraph(private val app: Application) {
                 if (s.shared || s.blind != null || !sessions.listenHere.value) continue
                 val playing = Resume.Playing(item.track, s.anchor.positionAt(sessions.hostNow()).coerceAtLeast(0), s.anchor.playing)
                 val at = System.currentTimeMillis()
-                if ((leaving || publisher.due(playing, at)) && librarySync.publishPlayback(playing, Resume.deviceName)) publisher.sent(playing, at)
+                if (leaving || publisher.due(playing, at)) {
+                    unsent = !librarySync.publishPlayback(playing, Resume.deviceName)
+                    if (!unsent) publisher.sent(playing, at)
+                }
             }
         }
         // Compte : un favori, une playlist ou une écoute part quelques secondes après, sans attendre la prochaine synchro.

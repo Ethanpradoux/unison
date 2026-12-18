@@ -11,6 +11,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.lulu.unison.R
 import fr.lulu.unison.playback.SleepTimer
@@ -24,9 +27,10 @@ import kotlinx.coroutines.delay
 fun rememberSleepLabel(vm: AppViewModel): String? {
     val state by vm.sleepTimer.collectAsStateWithLifecycle()
     val armed = state
-    return produceState<String?>(null, armed) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    return produceState<String?>(null, armed, lifecycle) {
         if (armed == null) { value = null; return@produceState }
-        while (true) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) {
             val left = vm.sleepTimerRemainingMs()
             value = when {
                 left == null -> "Fin du titre"
@@ -38,7 +42,7 @@ fun rememberSleepLabel(vm: AppViewModel): String? {
                 else -> "${(left + 999) / 1_000} s"
             }
             delay(1_000)
-        }
+        } }
     }.value
 }
 

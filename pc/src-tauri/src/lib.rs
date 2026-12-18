@@ -393,13 +393,13 @@ fn start_playback_share(ctl: Controller, account: Arc<unison_net::account::Accou
                 publisher = Default::default();
                 continue;
             }
-            let snap = ctl.snapshot();
+            let (anchor, shared) = ctl.anchor();
             // À plusieurs, c'est l'écoute de la session, pas la sienne.
-            let (Some(item), false) = (snap.anchor.item.as_ref(), snap.shared() || ctl.in_blind_test()) else { continue };
+            let (Some(item), false) = (anchor.item.as_ref(), shared || ctl.in_blind_test()) else { continue };
             let now = unison_sync::resume::Playing {
                 track: item.track.clone(),
-                position_ms: snap.anchor.position_at(ctl.host_now()).max(0),
-                playing: snap.anchor.playing,
+                position_ms: anchor.position_at(ctl.host_now()).max(0),
+                playing: anchor.playing,
             };
             let at = unison_core::session_logic::system_now();
             if publisher.due(&now, at) {

@@ -106,7 +106,7 @@ pub fn run() {
             ctl.set_local_files(Arc::new(move |id, alternative| {
                 let Some(track) = alternative else { return files.path_of(id) };
                 // Seuls les morceaux visibles dans « Mes fichiers » sont candidats.
-                unison_net::matcher::alternate_ids(track, files.view().tracks.into_iter())
+                files.with_visible(|tracks| unison_net::matcher::alternate_ids(track, tracks))
                     .into_iter()
                     .find_map(|candidate| files.path_of(&candidate))
             }));

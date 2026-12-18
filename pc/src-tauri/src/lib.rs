@@ -103,7 +103,13 @@ pub fn run() {
             ctl.set_saavn(s.prefer_saavn, s.data_saver);
             let local = Arc::new(unison_library::local::LocalMusic::open(data_dir.join("local.json"), data_dir.join("covers")));
             let files = local.clone();
-            ctl.set_local_files(Arc::new(move |id| files.path_of(id)));
+            ctl.set_local_files(Arc::new(move |id, alternative| {
+                let Some(track) = alternative else { return files.path_of(id) };
+                // Seuls les morceaux visibles dans « Mes fichiers » sont candidats.
+                unison_net::matcher::alternate_ids(track, files.view().tracks.into_iter())
+                    .into_iter()
+                    .find_map(|candidate| files.path_of(&candidate))
+            }));
             let files = local.clone();
             std::thread::spawn(move || files.scan());
             let lyrics = LyricsRepository::new(ctl.yt.http().clone());

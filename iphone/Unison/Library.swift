@@ -3,10 +3,8 @@ import UniformTypeIdentifiers
 
 struct CollectionView: View {
     @Environment(Music.self) var music
-    @State private var name = ""
     @State private var query = ""
     @State private var hits = [Track]()
-    @State private var deleting: Playlist?
     var body: some View {
         List {
             if !query.isEmpty { Tracks(items: hits) }
@@ -19,19 +17,7 @@ struct CollectionView: View {
                 NavigationLink("Blind Test") { BlindSetup(songs: music.mix) }
                 NavigationLink("Wrapped") { Wrapped() }
                 Section("Albums et artistes") { Results(items: music.library.saved) }
-                Section("Playlists") {
-                    HStack {
-                        TextField("Nouvelle playlist", text: $name)
-                        Button("Créer") {
-                            music.update("create", ["arg": name])
-                            name = ""
-                        }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
-                    }
-                    ForEach(music.library.lists, id: \.pid) { list in
-                        NavigationLink(list.name) { PlaylistView(list: list) }
-                            .swipeActions { Button("Supprimer", role: .destructive) { deleting = list } }
-                    }
-                }
+                PlaylistSection(showHeader: true)
             }
         }.navigationTitle("Bibliothèque").refreshable { await music.refresh() }
             .searchable(text: $query)
@@ -42,9 +28,34 @@ struct CollectionView: View {
                     hits = result + local
                 }
             }
-            .confirmationDialog("Supprimer cette playlist ?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { list in
-                Button("Supprimer « \(list.name) »", role: .destructive) { music.update("dropList", ["pid": list.pid]) }
+    }
+}
+
+struct PlaylistSection: View {
+    @Environment(Music.self) var music
+    @State private var name = ""
+    @State private var deleting: Playlist?
+    var showHeader = false
+
+    var body: some View {
+        Section {
+            HStack {
+                TextField("Nouvelle playlist", text: $name)
+                Button("Créer") {
+                    music.update("create", ["arg": name])
+                    name = ""
+                }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
             }
+            ForEach(music.library.lists, id: \.pid) { list in
+                NavigationLink(list.name) { PlaylistView(list: list) }
+                    .swipeActions { Button("Supprimer", role: .destructive) { deleting = list } }
+            }
+        } header: {
+            if showHeader { Text("Playlists") }
+        }
+        .confirmationDialog("Supprimer cette playlist ?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { list in
+            Button("Supprimer « \(list.name) »", role: .destructive) { music.update("dropList", ["pid": list.pid]) }
+        }
     }
 }
 

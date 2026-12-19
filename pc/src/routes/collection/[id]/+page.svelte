@@ -3,6 +3,7 @@
   import { Play, Shuffle, BookmarkPlus, BookmarkCheck, ListPlus, Download } from "@lucide/svelte";
   import * as api from "$lib/api";
   import { player } from "$lib/player.svelte";
+  import PlaylistButton from "$lib/components/PlaylistButton.svelte";
   import TrackRow from "$lib/components/TrackRow.svelte";
   import Cover from "$lib/components/Cover.svelte";
   import Shelf from "$lib/components/Shelf.svelte";
@@ -55,6 +56,9 @@
           <button class="btn primary" onclick={() => player.play(data!.tracks, 0, false, ctx)} disabled={!data.tracks.length}><Play size={18} fill="currentColor" />Lire</button>
           <button class="btn" onclick={() => player.play(data!.tracks, 0, true, ctx)} disabled={!data.tracks.length}><Shuffle size={17} />Aléatoire</button>
           <button class="btn" onclick={toggleSave}>{#if saved}<BookmarkCheck size={17} />Enregistré{:else}<BookmarkPlus size={17} />Enregistrer{/if}</button>
+          {#if data.isAlbum && data.tracks.length}
+            <PlaylistButton tracks={data.tracks} album={data.title} />
+          {/if}
           <button class="icon-btn" onclick={() => { api.downloadTracks(data!.tracks); player.toast(`Téléchargement de ${data!.tracks.length} titres`); }} aria-label="Télécharger"><Download size={20} /></button>
           <button class="icon-btn" onclick={() => { player.cmd({ t: "addMany", tracks: data!.tracks }); player.toast("Ajouté à la file"); }} aria-label="Ajouter à la file"><ListPlus size={20} /></button>
         </div>
@@ -84,7 +88,7 @@
   .meta { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
   .kicker { font-size: 12px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; }
   .sub { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-weight: 650; } .who { color: var(--text); } a.who:hover { text-decoration: underline; }
-  .info { font-size: 13px; } .actions { display: flex; gap: 10px; margin-top: 14px; align-items: center; }
+  .info { font-size: 13px; } .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; align-items: center; }
   .btn:disabled { opacity: 0.4; pointer-events: none; }
   .err { padding: 24px; border-radius: 18px; }
   .sk { background: linear-gradient(110deg, var(--surface) 30%, var(--surface-2) 50%, var(--surface) 70%); background-size: 200% 100%; animation: sh 1.4s linear infinite; border-radius: 22px; } .sk.line { height: 120px; flex: 1; }

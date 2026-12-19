@@ -196,7 +196,7 @@ struct Failure: Decodable, Error { let error: String }
                 let other = Track(id:"two", title:"La traversée", artist:"Rivage", cover:"", durationMs:192000)
                 playback.item = Entry(track:shared, addedBy:"1")
                 playback.queue = [Entry(track:other,addedBy:"2"),Entry(track:shared,addedBy:"2")]
-                precondition(Blend(playback)?.percent == 50 && Blend(playback)?.songs.count == 1)
+                precondition(Blend(playback)?.percent == 50 && Blend(playback)?.songs.map(\.id) == ["one","two"])
             }
             loading = false
             expanded = ProcessInfo.processInfo.arguments.contains("-player")

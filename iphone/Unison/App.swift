@@ -6,6 +6,13 @@ import SwiftUI
     @State private var pendingQuiz = ""
     @State private var quiz: WrappedCard?
     @State private var invitation = ""
+    private func openLink(_ url: URL) {
+        guard url.scheme == "unison" else { return }
+        if url.host == "join" { invitation = url.absoluteString }
+        if url.host == "wrapped" {
+            pendingQuiz = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "d" })?.value ?? ""
+        }
+    }
     var body: some Scene {
         WindowGroup {
             Group {
@@ -29,13 +36,13 @@ import SwiftUI
             .preferredColorScheme(appearance == 0 ? nil : (appearance == 1 ? .light : .dark))
             .tint(.indigo)
             .task { await music.start() }
-            .onOpenURL { url in
-                guard url.scheme == "unison" else { return }
-                if url.host == "join" { invitation = url.absoluteString }
-                if url.host == "wrapped" {
-                    pendingQuiz = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "d" })?.value ?? ""
-                }
+            .onOpenURL(perform: openLink)
+            #if targetEnvironment(simulator)
+            .onAppear {
+                let args = ProcessInfo.processInfo.arguments
+                if let i = args.firstIndex(of: "-quiz-link"), i+1 < args.count, let url = URL(string: args[i+1]) { openLink(url) }
             }
+            #endif
             .task(id: music.ready ? pendingQuiz : "") {
                 guard music.ready, !pendingQuiz.isEmpty else { return }
                 let card: WrappedCard? = await music.read("quiz", ["arg": pendingQuiz], quiet: true)

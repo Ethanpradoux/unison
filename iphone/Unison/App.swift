@@ -31,6 +31,8 @@ struct UnisonWindow: View {
                     NavigationStack {
                         List { TeamScores(scores:[.init(name:"Lou",points:600),.init(name:"Camille",points:800),.init(name:"Alex",points:400)]) }.navigationTitle("Blind Test")
                     }
+                } else if ProcessInfo.processInfo.arguments.contains("-album") {
+                    NavigationStack { Detail(id: "fixture", artist: false).navigationTitle("Solstice") }
                 } else { Root() }
                 #else
                 Root()
@@ -244,12 +246,38 @@ struct Detail: View {
             }
             Shelves(items: shelves)
         }
-            .task {
-                if artist { shelves = await music.read("artist", ["arg": id]) ?? [] }
-                else { page = await music.read("collection", ["arg": id]) }
+        .task {
+            #if targetEnvironment(simulator)
+            if id == "fixture" && ProcessInfo.processInfo.arguments.contains("-album") {
+                page = await testAlbum()
+                return
             }
+            #endif
+            if artist { shelves = await music.read("artist", ["arg": id]) ?? [] }
+            else { page = await music.read("collection", ["arg": id]) }
+        }
     }
+
+    #if targetEnvironment(simulator)
+    private func testAlbum() async -> CollectionPage {
+        let songs = ["Lumière", "La traversée", "Rivage"].enumerated().map { index, title in
+            Track(id: "fixture-\(index)", title: title, artist: "Solstice", cover: "", durationMs: 180000)
+        }
+        guard let pid: Int = await music.read("create", ["arg": "Test album"]) else {
+            preconditionFailure("Création impossible")
+        }
+        let first = await music.append(songs, to: pid)
+        let again = await music.append(songs, to: pid)
+        let rows: [Entry]? = await music.read("playlist", ["pid": pid])
+        let _: Bool? = await music.read("dropList", ["pid": pid])
+        await music.refresh()
+        precondition(first == songs.count && again == 0 && rows?.map(\.track.id) == songs.map(\.id))
+        try! Data("OK".utf8).write(to: URL.documentsDirectory.appending(path: "album-test.txt"))
+        return CollectionPage(title: "Solstice", isAlbum: true, tracks: songs)
+    }
+    #endif
 }
+
 private struct AlbumPlaylistMenu: View {
     @Environment(Music.self) private var music
     let page: CollectionPage

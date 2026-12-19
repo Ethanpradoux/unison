@@ -272,7 +272,10 @@ async fn request(v: Value) -> ResultValue {
             .await?
         ),
         "artist" => json!(c.yt.artist(arg).await?.sections),
-        "collection" => json!(c.yt.collection(arg).await?.tracks),
+        "collection" => {
+            let page = c.yt.collection(arg).await?;
+            json!({"title": page.title, "isAlbum": page.is_album, "tracks": page.tracks})
+        }
         "lyrics" => {
             let t = track()?;
             if t.id.contains('/') {
@@ -426,6 +429,11 @@ async fn request(v: Value) -> ResultValue {
         }
         "favorite" => json!(db.toggle_favorite(&track()?)?),
         "create" => json!(db.create_playlist(arg)?),
+        "appendMany" => {
+            let tracks: Vec<Track> = serde_json::from_value(v["tracks"].clone())?;
+            let target = v["pid"].as_i64().ok_or("Playlist manquante")?;
+            json!(db.append_to_playlist(target, &tracks)?)
+        }
         "append" => json!(db.append_to_playlist(pid, &[track()?])?),
         "playlist" => json!(db.playlist_tracks(pid)?),
         "download" | "delete" | "pauseFile" => {
@@ -570,6 +578,23 @@ fn swift_contract() {
     assert_eq!(call(json!({"op":"state"}))["shuffle"], true);
     call(json!({"op":"rename","pid":pid,"arg":"Jazz"}));
     assert_eq!(call(json!({"op":"library"}))["lists"][0]["name"], "Jazz");
+    let mut second = song.clone();
+    second["id"] = json!("second");
+    let mut third = song.clone();
+    third["id"] = json!("third");
+    let album = json!({"op":"appendMany","pid":pid,"tracks":[third,song,second,third]});
+    assert_eq!(call(album.clone()), 2);
+    assert_eq!(call(album), 0);
+    let rows = call(json!({"op":"playlist","pid":pid}));
+    let rows = rows.as_array().unwrap();
+    let ids: Vec<_> = rows
+        .iter()
+        .map(|r| r["track"]["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["abc", "third", "second"]);
+    for row in &rows[1..] {
+        call(json!({"op":"removeRow","pid":row["rowId"]}));
+    }
     let row = call(json!({"op":"playlist","pid":pid}))[0]["rowId"].clone();
     call(json!({"op":"removeRow","pid":row}));
     assert_eq!(call(json!({"op":"playlist","pid":pid})), json!([]));

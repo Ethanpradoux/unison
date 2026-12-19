@@ -55,6 +55,11 @@ struct Library: Decodable {
     var history = [Entry]()
     var files = [Entry]()
 }
+struct CollectionPage: Decodable {
+    let title: String
+    let isAlbum: Bool
+    let tracks: [Track]
+}
 struct Shelf: Decodable { let title: String; let items: [ResultItem] }
 struct ResultItem: Decodable {
     let title: String
@@ -142,11 +147,10 @@ struct Failure: Decodable, Error { let error: String }
             await refresh()
         }
     }
-    func append(_ songs: [Track], to pid: Int) {
-        Task {
-            for song in songs { let _: Int? = await read("append", ["track":song.payload,"pid":pid]) }
-            await refresh()
-        }
+    func append(_ songs: [Track], to pid: Int) async -> Int? {
+        let added: Int? = await read("appendMany", ["tracks": songs.map(\.payload), "pid": pid])
+        await refresh()
+        return added
     }
     func configureAudio() {
         let defaults = UserDefaults.standard

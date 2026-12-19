@@ -82,7 +82,10 @@ struct SongList: View {
                     Button("Lire ensuite") { music.command("addMany", ["tracks": selected.map(\.payload), "playNext": true]) }
                     Button("Télécharger") { music.download(selected) }
                     ForEach(music.library.lists, id: \.pid) { list in
-                        Button("Ajouter à \(list.name)") { music.append(selected, to: list.pid) }
+                        Button("Ajouter à \(list.name)") {
+                            let songs = selected
+                            Task { _ = await music.append(songs, to: list.pid) }
+                        }
                     }
                 }.disabled(selection.isEmpty)
                 ForEach(songs.indices, id: \.self) { i in

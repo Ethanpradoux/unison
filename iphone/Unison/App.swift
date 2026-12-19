@@ -91,6 +91,16 @@ struct Root: View {
                 }
             }
             Tab("Bibliothèque", systemImage: "books.vertical.fill") { NavigationStack { CollectionView() } }
+            Tab("Favoris", systemImage: "heart.fill") {
+                NavigationStack { SongList(title: "Favoris", songs: music.library.favorites) }
+            }
+            Tab("Playlists", systemImage: "music.note.list") {
+                NavigationStack {
+                    List { PlaylistSection() }
+                        .navigationTitle("Playlists")
+                        .refreshable { await music.refresh() }
+                }
+            }
             Tab(role: .search) { NavigationStack { Search() } }
         }
         .modifier(PlayerAccessory(song: music.track))

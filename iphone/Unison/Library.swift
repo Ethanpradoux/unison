@@ -31,7 +31,7 @@ struct CollectionView: View {
     }
 }
 
-private struct PlaylistSection: View {
+struct PlaylistSection: View {
     @Environment(Music.self) var music
     @State private var name = ""
     @State private var deleting: Playlist?

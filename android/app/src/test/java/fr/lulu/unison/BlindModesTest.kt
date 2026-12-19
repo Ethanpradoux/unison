@@ -7,6 +7,10 @@ import org.junit.Test
 
 class BlindModesTest {
     @Test fun parenthesesAreOptionalInExpertMode() {
+        val acoustic = "State Of Grace (Acoustic Version) [Taylor’s Version]"
+        assertTrue(BlindLogic.matchesTitle("State Of Grace", acoustic))
+        assertTrue(BlindLogic.matchesTitle("State Of Grace (Acoustic Version)", acoustic))
+        assertFalse(BlindLogic.matchesTitle("", "[Intro]"))
         val title = "Pray for Plagues (2026 Repented)"
         assertTrue(BlindLogic.matchesTitle("Pray for Plagues", title))
         assertTrue(BlindLogic.matchesTitle(title, title))

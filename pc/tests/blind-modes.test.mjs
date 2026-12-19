@@ -36,3 +36,13 @@ test("parentheses are optional in expert mode", () => {
   assert.ok(!matchesTitle("!!!", "(Intro)"));
   assert.ok(matchesTitle("Song", "Song (Live (2026 Remaster))"));
 });
+
+test("expert accepts titles without square brackets, with or without parentheses", () => {
+  const title = "State Of Grace (Acoustic Version) [Taylor’s Version]";
+  assert.ok(matchesTitle(title, title));
+  assert.ok(matchesTitle("State Of Grace (Acoustic Version)", title));
+  assert.ok(matchesTitle("State Of Grace", title));
+  assert.ok(matchesTitle("Song", "Song [Live] [2026]"));
+  assert.ok(!matchesTitle("State", title));
+  assert.ok(!matchesTitle("", "[Intro]"));
+});

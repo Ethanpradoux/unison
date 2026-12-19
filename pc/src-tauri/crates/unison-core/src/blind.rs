@@ -98,8 +98,13 @@ fn matches(input: &str, title: &str) -> bool {
     if answer.is_empty() {
         return false;
     }
-    let brackets = regex::Regex::new(r"[(][^()]*[)]").unwrap();
-    answer == full || answer == normalize(&brackets.replace_all(title, " "))
+    if answer == full {
+        return true;
+    }
+    let brackets = regex::Regex::new(r"\[[^\]]*\]").unwrap();
+    let bare = brackets.replace_all(title, " ");
+    let parentheses = regex::Regex::new(r"[(][^()]*[)]").unwrap();
+    answer == normalize(&bare) || answer == normalize(&parentheses.replace_all(&bare, " "))
 }
 
 impl Game {

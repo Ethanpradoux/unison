@@ -46,7 +46,7 @@ fn round() -> Round {
     Round {
         track: Track {
             id: "song".into(),
-            title: "Été (Live)".into(),
+            title: "Été (Live) [2026]".into(),
             ..Default::default()
         },
         correct: 2,

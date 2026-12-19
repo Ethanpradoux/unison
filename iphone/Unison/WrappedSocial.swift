@@ -132,6 +132,7 @@ struct WrappedQuiz: View {
     }
     @Environment(\.dismiss) var dismiss
     let card: WrappedCard
+    var close: (() -> Void)? = nil
     @State private var questions = [Question]()
     @State private var index = 0
     @State private var score = 0
@@ -173,7 +174,9 @@ struct WrappedQuiz: View {
                     Button("Rejouer") { prepare() }
                 }
             }.padding().navigationTitle("Quiz Wrapped")
-                .toolbar { Button("Fermer") { dismiss() } }
+                .toolbar { Button("Fermer") {
+                    if let close { close() } else { dismiss() }
+                } }
         }.onAppear { prepare() }
     }
 }

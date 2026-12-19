@@ -1,6 +1,12 @@
 import SwiftUI
 
 @main struct UnisonApp: App {
+    var body: some Scene {
+        WindowGroup { UnisonWindow() }
+    }
+}
+
+struct UnisonWindow: View {
     @AppStorage("appearance") var appearance = 0
     @State private var music = Music()
     @State private var pendingQuiz = ""
@@ -13,52 +19,56 @@ import SwiftUI
             pendingQuiz = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "d" })?.value ?? ""
         }
     }
-    var body: some Scene {
-        WindowGroup {
-            Group {
-                if music.ready {
-                    #if targetEnvironment(simulator)
-                    if ProcessInfo.processInfo.arguments.contains("-stories") {
-                        Stories(card: WrappedCard(n:"Lou",p:"2026-11",m:1820,c:603,r:42,a:["Solstice"],t:["Lumière"],u:["Solstice"],h:20,d:3,s:10,e:"Balanced"))
-                    } else if ProcessInfo.processInfo.arguments.contains("-blend") {
-                        NavigationStack { BlendView() }
-                    } else if ProcessInfo.processInfo.arguments.contains("-teams") {
-                        NavigationStack {
-                            List { TeamScores(scores:[.init(name:"Lou",points:600),.init(name:"Camille",points:800),.init(name:"Alex",points:400)]) }.navigationTitle("Blind Test")
-                        }
-                    } else { Root() }
-                    #else
-                    Root()
-                    #endif
-                } else { ProgressView("Unison") }
-            }
-            .environment(music)
-            .preferredColorScheme(appearance == 0 ? nil : (appearance == 1 ? .light : .dark))
-            .tint(.indigo)
-            .task { await music.start() }
-            .onOpenURL(perform: openLink)
-            #if targetEnvironment(simulator)
-            .onAppear {
-                let args = ProcessInfo.processInfo.arguments
-                if let i = args.firstIndex(of: "-quiz-link"), i+1 < args.count, let url = URL(string: args[i+1]) { openLink(url) }
-            }
-            #endif
-            .task(id: music.ready ? pendingQuiz : "") {
-                guard music.ready, !pendingQuiz.isEmpty else { return }
-                let card: WrappedCard? = await music.read("quiz", ["arg": pendingQuiz], quiet: true)
-                guard !Task.isCancelled else { return }
-                pendingQuiz = ""
-                if let card, card.valid { music.expanded = false; quiz = card }
-                else { music.error = "Lien Wrapped invalide ou incompatible." }
-            }
-            .fullScreenCover(item: $quiz) { WrappedQuiz(card: $0) }
-            .confirmationDialog("Rejoindre cette session Unison ?", isPresented: Binding(get: { music.ready && !invitation.isEmpty }, set: { if !$0 { invitation = "" } }), presenting: invitation) { link in
-                Button("Rejoindre") { music.update("join", ["arg": link]) }
-            }
-            .alert("Unison", isPresented: Binding(get: { music.error != nil }, set: { _ in music.error = nil })) {
-                Button("OK") { music.error = nil }
-            } message: { Text(music.error ?? "") }
+    var body: some View {
+        ZStack {
+            if music.ready {
+                #if targetEnvironment(simulator)
+                if ProcessInfo.processInfo.arguments.contains("-stories") {
+                    Stories(card: WrappedCard(n:"Lou",p:"2026-11",m:1820,c:603,r:42,a:["Solstice"],t:["Lumière"],u:["Solstice"],h:20,d:3,s:10,e:"Balanced"))
+                } else if ProcessInfo.processInfo.arguments.contains("-blend") {
+                    NavigationStack { BlendView() }
+                } else if ProcessInfo.processInfo.arguments.contains("-teams") {
+                    NavigationStack {
+                        List { TeamScores(scores:[.init(name:"Lou",points:600),.init(name:"Camille",points:800),.init(name:"Alex",points:400)]) }.navigationTitle("Blind Test")
+                    }
+                } else { Root() }
+                #else
+                Root()
+                #endif
+            } else { ProgressView("Unison") }
         }
+        .environment(music)
+        .preferredColorScheme(appearance == 0 ? nil : (appearance == 1 ? .light : .dark))
+        .tint(.indigo)
+        .task { await music.start() }
+        .onOpenURL(perform: openLink)
+        #if targetEnvironment(simulator)
+        .onAppear {
+            let args = ProcessInfo.processInfo.arguments
+            if let i = args.firstIndex(of: "-quiz-link"), i+1 < args.count, let url = URL(string: args[i+1]) { openLink(url) }
+        }
+        #endif
+        .task(id: music.ready ? pendingQuiz : "") {
+            guard music.ready, !pendingQuiz.isEmpty else { return }
+            let card: WrappedCard? = await music.read("quiz", ["arg": pendingQuiz], quiet: true)
+            guard !Task.isCancelled else { return }
+            pendingQuiz = ""
+            if let card, card.valid { music.expanded = false; quiz = card }
+            else { music.error = "Lien Wrapped invalide ou incompatible." }
+        }
+        .overlay {
+            if let card = quiz {
+                WrappedQuiz(card: card, close: { quiz = nil })
+                    .background(.background)
+                    .accessibilityAddTraits(.isModal)
+            }
+        }
+        .confirmationDialog("Rejoindre cette session Unison ?", isPresented: Binding(get: { music.ready && !invitation.isEmpty }, set: { if !$0 { invitation = "" } }), presenting: invitation) { link in
+            Button("Rejoindre") { music.update("join", ["arg": link]) }
+        }
+        .alert("Unison", isPresented: Binding(get: { music.error != nil }, set: { _ in music.error = nil })) {
+            Button("OK") { music.error = nil }
+        } message: { Text(music.error ?? "") }
     }
 }
 

@@ -41,7 +41,7 @@ print("unison://wrapped?d=" + base64.urlsafe_b64encode(packed).decode().rstrip("
 PYTEST
 )
       xcrun simctl launch --terminate-running-process "$device" fr.lulu.unison -layout-test -quiz-link "$link"
-      sleep 5
+      sleep 7
       xcrun simctl io "$device" screenshot Quiz.png
     fi
   done

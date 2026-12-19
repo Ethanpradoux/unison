@@ -240,6 +240,7 @@ fun CollectionScreen(browseId: String, vm: AppViewModel) {
     }
     val snap by vm.snapshot.collectAsStateWithLifecycle()
     val saved by vm.saved.collectAsStateWithLifecycle()
+    var pickingPlaylist by rememberSaveable(browseId) { mutableStateOf(false) }
     var query by rememberSaveable(browseId) { mutableStateOf<String?>(null) }
     val tracks = (load as? Load.Ready)?.value?.tracks.orEmpty()
     val shown = remember(tracks, query) { query?.let { LibrarySearch.within(it, tracks) } }
@@ -249,6 +250,9 @@ fun CollectionScreen(browseId: String, vm: AppViewModel) {
             if (selection.active) SelectionTopBar(selection, shown ?: tracks.indices.toList())
             else SearchableTopBar(query, { query = it }, "Dans cette liste…", nav.back)
             LoadBox(load, onRetry = { attempt++ }) { page ->
+                if (pickingPlaylist && page.isAlbum && page.tracks.isNotEmpty()) {
+                    PlaylistPicker(page.tracks, vm, onDismiss = { pickingPlaylist = false })
+                }
                 val from = PlayContext.collection(browseId, page.title, page.artist.ifBlank { page.subtitle }, page.thumbnail, page.isAlbum)
                 LazyColumn(contentPadding = PaddingValues(bottom = LocalBottomInset.current + if (selection.active) 110.dp else 24.dp)) {
                     if (shown != null) {
@@ -276,6 +280,13 @@ fun CollectionScreen(browseId: String, vm: AppViewModel) {
                             GlassButton(null, { vm.addAllToQueue(page.tracks) }, icon = R.drawable.ic_queue_line, enabled = page.tracks.isNotEmpty())
                             DownloadAllButton(page.tracks, vm)
                         }
+                    }
+                    if (page.isAlbum && page.tracks.isNotEmpty()) item {
+                        GlassButton(
+                            "Ajouter l’album à une playlist", { pickingPlaylist = true },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 20.dp),
+                            icon = R.drawable.ic_add_line,
+                        )
                     }
                     if (page.tracks.isEmpty()) item { Notice("Aucun titre lisible ici", icon = R.drawable.ic_music_line) }
                     trackPanel(page.tracks, vm, snap.anchor.item?.track?.id, snap.anchor.playing, numbered = page.isAlbum, onMore = nav.trackMenu, selection = selection, from = from)

@@ -173,7 +173,8 @@ class BlindLogic(
             val answer = normalize(input)
             if (answer == key) return true
             val parentheses = Regex("""[(][^()]*[)]""")
-            var bare = title
+            var bare = title.replace(Regex("""\[[^\]]*\]"""), " ")
+            if (answer.isNotEmpty() && answer == normalize(bare)) return true
             while (parentheses.containsMatchIn(bare)) bare = bare.replace(parentheses, " ")
             val base = normalize(bare)
             return base.isNotEmpty() && answer == base

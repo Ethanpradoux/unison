@@ -98,8 +98,20 @@ fn matches(input: &str, title: &str) -> bool {
     if answer.is_empty() {
         return false;
     }
-    let brackets = regex::Regex::new(r"[(][^()]*[)]").unwrap();
-    answer == full || answer == normalize(&brackets.replace_all(title, " "))
+    if answer == full {
+        return true;
+    }
+    let brackets = regex::Regex::new(r"\[[^\]]*\]").unwrap();
+    let bare = brackets.replace_all(title, " ");
+    if answer == normalize(&bare) {
+        return true;
+    }
+    let parentheses = regex::Regex::new(r"[(][^()]*[)]").unwrap();
+    let mut bare = bare.into_owned();
+    while parentheses.is_match(&bare) {
+        bare = parentheses.replace_all(&bare, " ").into_owned();
+    }
+    answer == normalize(&bare)
 }
 
 impl Game {
@@ -314,4 +326,22 @@ pub fn tick(s: &mut SessionSnapshot, now: i64, failed: bool) {
         }
     }
     s.version += 1;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::matches;
+
+    #[test]
+    fn expert_titles_match_like_android_and_desktop() {
+        let title = "State Of Grace (Acoustic Version) [Taylor’s Version]";
+        assert!(matches(title, title));
+        assert!(matches("State Of Grace (Acoustic Version)", title));
+        assert!(matches("State Of Grace", title));
+        assert!(matches("Song", "Song (Live (2026 Remaster))"));
+        assert!(matches("Song", "Song [Live] [2026]"));
+        assert!(!matches("State", title));
+        assert!(!matches("", "[Intro]"));
+        assert!(!matches("!!!", "(Intro)"));
+    }
 }

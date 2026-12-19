@@ -33,6 +33,7 @@ struct Tick: Decodable {
     }
 }
 struct Playback: Decodable {
+    var remote: String?
     var item: Entry?
     var playing = false
     var position = 0
@@ -188,6 +189,15 @@ struct Failure: Decodable, Error { let error: String }
             playback.position = 42000
             library.history = [Entry(track: song)]
             home = [Shelf(title: "Test de mise en page", items: [ResultItem(title: song.title, id: song.id, artist: song.artist)])]
+            if ProcessInfo.processInfo.arguments.contains("-blend") {
+                playback.shared = true
+                playback.members = [.init(id:"1",name:"Lou"),.init(id:"2",name:"Camille")]
+                let shared = Track(id:"one", title:"Lumière", artist:"Solstice", cover:"", durationMs:170000)
+                let other = Track(id:"two", title:"La traversée", artist:"Rivage", cover:"", durationMs:192000)
+                playback.item = Entry(track:shared, addedBy:"1")
+                playback.queue = [Entry(track:other,addedBy:"2"),Entry(track:shared,addedBy:"2")]
+                precondition(Blend(playback)?.percent == 50 && Blend(playback)?.songs.count == 1)
+            }
             loading = false
             expanded = ProcessInfo.processInfo.arguments.contains("-player")
             return

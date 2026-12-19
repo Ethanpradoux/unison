@@ -9,7 +9,21 @@ import SwiftUI
     var body: some Scene {
         WindowGroup {
             Group {
-                if music.ready { Root() } else { ProgressView("Unison") }
+                if music.ready {
+                    #if targetEnvironment(simulator)
+                    if ProcessInfo.processInfo.arguments.contains("-stories") {
+                        Stories(card: WrappedCard(n:"Lou",p:"2026-11",m:1820,c:603,r:42,a:["Solstice"],t:["Lumière"],u:["Solstice"],h:20,d:3,s:10,e:"Balanced"))
+                    } else if ProcessInfo.processInfo.arguments.contains("-blend") {
+                        NavigationStack { BlendView() }
+                    } else if ProcessInfo.processInfo.arguments.contains("-teams") {
+                        NavigationStack {
+                            List { TeamScores(scores:[.init(name:"Lou",points:600),.init(name:"Camille",points:800),.init(name:"Alex",points:400)]) }.navigationTitle("Blind Test")
+                        }
+                    } else { Root() }
+                    #else
+                    Root()
+                    #endif
+                } else { ProgressView("Unison") }
             }
             .environment(music)
             .preferredColorScheme(appearance == 0 ? nil : (appearance == 1 ? .light : .dark))
@@ -52,7 +66,7 @@ struct Root: View {
                     .navigationTitle("Unison")
                     .refreshable { await music.loadHome() }
                     .toolbar {
-                        NavigationLink { Devices() } label: { Label("Appareils", systemImage: "hifispeaker.2") }
+                        NavigationLink { Devices() } label: { Label("Appareils", systemImage: music.playback.remote == nil ? "hifispeaker.2" : "hifispeaker.2.fill") }
                         NavigationLink { Settings() } label: { Label("Réglages", systemImage: "gearshape") }
                     }
                 }

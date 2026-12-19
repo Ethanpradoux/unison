@@ -164,10 +164,13 @@ async fn request(v: Value) -> ResultValue {
     if matches!(op, "join" | "host" | "blind" | "logout") {
         remote.release(phone.as_ref());
     }
+    let position_only = op == "tick" && !CHANGED.swap(false, Ordering::AcqRel);
     Ok(match op {
         "blend" => {
             let songs: Vec<Track> = serde_json::from_value(v["songs"].clone())?;
-            json!(db.write_playlist(None, "Unison Blend", system_now(), &songs)?)
+            let id = db.write_playlist(None, "Unison Blend", system_now(), &songs)?;
+            remote.changed.notify_one();
+            json!(id)
         }
         "quiz" => social::quiz(arg, v.get("card"))?,
         "devices" => json!({"target":remote.target(),"devices":remote.devices()}),
@@ -184,14 +187,14 @@ async fn request(v: Value) -> ResultValue {
             remote.changed.notify_one();
             json!(true)
         }
-        "tick" if remote.target().is_some() && !CHANGED.swap(false, Ordering::AcqRel) => {
+        "tick" if position_only && remote.target().is_some() => {
             let position = remote
                 .mirrored()
                 .map(|s| s.anchor.position_at(system_now()).max(0))
                 .unwrap_or_default();
             json!({"position":position,"refresh":social::REFRESH.swap(false,Ordering::AcqRel)})
         }
-        "tick" if !CHANGED.swap(false, Ordering::AcqRel) => {
+        "tick" if position_only => {
             let (anchor, _) = c.anchor();
             let position = c
                 .current_position()
@@ -206,7 +209,7 @@ async fn request(v: Value) -> ResultValue {
             } else {
                 (c.snapshot_for_ui(), c.host_now())
             };
-            json!({"item":s.anchor.item,"playing":s.anchor.playing,"position":s.anchor.position_at(now).max(0),"queue":s.queue,"shuffle":s.shuffle,"mode":s.repeat,"shared":s.shared(),"members":s.members,"blind":s.blind,"autoplay":s.autoplay})
+            json!({"remote":remote.target(),"item":s.anchor.item,"playing":s.anchor.playing,"position":s.anchor.position_at(now).max(0),"queue":s.queue,"shuffle":s.shuffle,"mode":s.repeat,"shared":s.shared(),"members":s.members,"blind":s.blind,"autoplay":s.autoplay})
         }
         "cmd" => social::route(remote, c, serde_json::from_value(v)?)?,
         "manifest" => {
@@ -576,6 +579,14 @@ fn swift_contract() {
         call(json!({"op":"searchLocal","arg":"Unison"}))[0]["id"],
         "abc"
     );
+    let saved = call(json!({"op":"blend","songs":[song]}));
+    assert_eq!(
+        call(json!({"op":"playlist","pid":saved}))[0]["track"]["id"],
+        "abc"
+    );
+    assert_eq!(call(json!({"op":"devices"}))["target"], Value::Null);
+    call(json!({"op":"choose","arg":""}));
+    assert!(call(json!({"op":"tick"})).get("playing").is_some());
     call(json!({"op":"scan"}));
     assert_eq!(call(json!({"op":"sources"})), json!([]));
     assert_eq!(call(json!({"op":"email"})), "");

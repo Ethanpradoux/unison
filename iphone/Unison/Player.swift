@@ -86,7 +86,8 @@ struct Player: View {
                     }.font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 }
                 controls
-                if !music.playback.shared {
+                if music.playback.remote != nil { Label("Lecture à distance", systemImage:"hifispeaker.2.fill") }
+                else if !music.playback.shared {
                     Menu("Minuteur", systemImage: "moon.zzz") {
                         ForEach([5,15,30,60], id: \.self) { m in
                             Button("\(m) min") { music.update("timer", ["pid": m]) }

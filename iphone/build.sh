@@ -22,11 +22,27 @@ else
   xcrun simctl launch "$device" fr.lulu.unison
   sleep 10
   xcrun simctl io "$device" screenshot Accueil.png
-  for screen in Mini Lecteur; do
+  for screen in Mini Lecteur Stories Blend Equipes; do
     args=(-layout-test)
     if [[ $screen == Lecteur ]]; then args+=(-player); fi
+    if [[ $screen == Stories ]]; then args+=(-stories); fi
+    if [[ $screen == Blend ]]; then args+=(-blend); fi
+    if [[ $screen == Equipes ]]; then args+=(-teams); fi
     xcrun simctl launch --terminate-running-process "$device" fr.lulu.unison "${args[@]}"
     sleep 4
     xcrun simctl io "$device" screenshot "$screen.png"
+    if [[ $screen == Mini ]]; then
+      link=$(python3 - <<'PYTEST'
+import base64, json, zlib
+card = dict(n="Lou", p="2026-11", m=1820, c=603, r=42, a=["Solstice", "Rivage"], t=["Lumière"], u=["Solstice"], h=20, d=3, s=10, e="Balanced")
+compressor = zlib.compressobj(wbits=-15)
+packed = compressor.compress(json.dumps(card).encode()) + compressor.flush()
+print("unison://wrapped?d=" + base64.urlsafe_b64encode(packed).decode().rstrip("="))
+PYTEST
+)
+      xcrun simctl openurl "$device" "$link"
+      sleep 3
+      xcrun simctl io "$device" screenshot Quiz.png
+    fi
   done
 fi

@@ -122,6 +122,12 @@ pub async fn automatic() {
         {
             match s.sync.run().await {
                 Ok(report) => {
+                    if report.other_account {
+                        *ERROR.lock().unwrap() = Some(
+                            "Bibliothèque liée à un autre compte. Synchronisation suspendue."
+                                .into(),
+                        );
+                    }
                     if report.sent {
                         s.remote.announce_changed()
                     }

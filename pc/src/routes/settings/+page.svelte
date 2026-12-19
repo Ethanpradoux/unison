@@ -65,7 +65,7 @@
       </div>
       <div class="swatches">
         {#each colors as c}
-          <button class="sw" class:on={intColor(s.color).toLowerCase() === c} style="background:{c}" aria-label={c} onclick={() => saveProfile(c)}></button>
+          <button class="swatch" class:on={intColor(s.color).toLowerCase() === c} style="background:{c}" aria-label={c} onclick={() => saveProfile(c)}></button>
         {/each}
       </div>
     </section>
@@ -138,7 +138,7 @@
   .narrow { max-width: 760px; margin: 0; }
   .card { padding: 26px; border-radius: 22px; margin-bottom: 18px; } .card h2 { margin-bottom: 4px; } .card p { margin-bottom: 16px; }
   .field { width: 100%; max-width: 360px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; font-weight: 650; outline: none; user-select: text; } .field:focus { border-color: var(--c1); }
-  .swatches { display: flex; gap: 10px; margin-top: 16px; } .sw { width: 34px; height: 34px; border-radius: 50%; border: 3px solid transparent; transition: transform 0.2s var(--ease); } .sw:hover { transform: scale(1.12); } .sw.on { border-color: #fff; box-shadow: 0 0 0 2px rgba(0,0,0,0.4) inset; }
+  .swatches { display: flex; gap: 10px; margin-top: 16px; } .swatch { width: 34px; height: 34px; border-radius: 50%; border: 3px solid transparent; transition: transform 0.2s var(--ease); } .swatch:hover { transform: scale(1.12); } .swatch.on { border-color: #fff; box-shadow: 0 0 0 2px rgba(0,0,0,0.4) inset; }
   .levels { display: flex; flex-wrap: wrap; gap: 8px; }
   code { background: var(--surface-2); padding: 2px 8px; border-radius: 8px; font-size: 13px; user-select: text; }
   .file { margin-top: 12px; cursor: pointer; } .file.busy { opacity: 0.6; pointer-events: none; } .rep { margin-top: 14px; } details { margin-top: 8px; } details ul { margin: 8px 0 0 18px; font-size: 13px; user-select: text; }

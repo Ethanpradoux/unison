@@ -1,0 +1,35 @@
+name: iPhone
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['iphone/**', '.github/workflows/iphone.yml']
+  pull_request:
+    paths: ['iphone/**', 'pc/src-tauri/crates/**', 'pc/src-tauri/src/downloads.rs']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    defaults:
+      run:
+        working-directory: iphone
+    steps:
+      - uses: actions/checkout@v4
+      - run: xcrun --sdk iphoneos swiftc -typecheck -target arm64-apple-ios26.0 -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -import-objc-header Unison/Bridge.h Unison/*.swift
+      - run: brew install xcodegen
+      - run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: iphone/RustBridge
+          cache-on-failure: true
+      - run: bash build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Unison-iPhone
+          path: iphone/Build/Unison.ipa
+      - run: bash build.sh simulator
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Accueil
+          path: iphone/Build/*.png

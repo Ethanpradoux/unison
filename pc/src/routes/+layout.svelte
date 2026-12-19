@@ -11,7 +11,7 @@
   import ResumeBanner from "$lib/components/ResumeBanner.svelte";
   import UpdateBanner from "$lib/components/UpdateBanner.svelte";
   import { player } from "$lib/player.svelte";
-  import { navigating } from "$app/state";
+  import { page } from "$app/state";
 
   let { children } = $props();
   onMount(() => { player.init(); });
@@ -31,7 +31,7 @@
 <div class="ambient"></div>
 <Sidebar />
 <main>
-  {#key navigating.to?.url.pathname ?? ""}
+  {#key page.url.pathname}
     <div class="view">{@render children()}</div>
   {/key}
 </main>

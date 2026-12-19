@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { Search, X, Clock, TrendingUp } from "@lucide/svelte";
   import * as api from "$lib/api";
   import { player } from "$lib/player.svelte";
@@ -25,7 +26,22 @@
   let timer: ReturnType<typeof setTimeout>;
   let input: HTMLInputElement;
 
-  $effect(() => { input?.focus(); });
+  function capture() {
+    return {
+      q, searched, filter, results, mine, srcId, srcTracks,
+      scrollTop: document.querySelector("main")?.scrollTop ?? 0,
+    };
+  }
+
+  export const snapshot = {
+    capture,
+    restore(state: ReturnType<typeof capture>) {
+      ({ q, searched, filter, results, mine, srcId, srcTracks } = state);
+      tick().then(() => document.querySelector("main")?.scrollTo({ top: state.scrollTop, behavior: "instant" }));
+    },
+  };
+
+  $effect(() => { input?.focus({ preventScroll: true }); });
   $effect(() => { api.sources().then((v) => (srcList = [{ id: "saavn", name: "JioSaavn", base: "" }, ...v])); });
 
   function typing() {

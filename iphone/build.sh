@@ -22,14 +22,23 @@ else
   xcrun simctl launch "$device" fr.lulu.unison
   sleep 10
   xcrun simctl io "$device" screenshot Accueil.png
-  for screen in Mini Lecteur Stories Blend Equipes; do
+  for screen in Mini Lecteur Stories Blend Equipes Album; do
     args=(-layout-test)
     if [[ $screen == Lecteur ]]; then args+=(-player); fi
     if [[ $screen == Stories ]]; then args+=(-stories); fi
     if [[ $screen == Blend ]]; then args+=(-blend); fi
+    if [[ $screen == Album ]]; then
+      args+=(-album)
+      touch album-start
+    fi
     if [[ $screen == Equipes ]]; then args+=(-teams); fi
     xcrun simctl launch --terminate-running-process "$device" fr.lulu.unison "${args[@]}"
     sleep 4
+    if [[ $screen == Album ]]; then
+      result="$(xcrun simctl get_app_container "$device" fr.lulu.unison data)/Documents/album-test.txt"
+      for i in {1..15}; do [[ "$result" -nt album-start ]] && break; sleep 1; done
+      [[ "$result" -nt album-start ]] || { echo "Échec du test d’ajout de l’album"; exit 1; }
+    fi
     xcrun simctl io "$device" screenshot "$screen.png"
     if [[ $screen == Mini ]]; then
       link=$(python3 - <<'PYTEST'

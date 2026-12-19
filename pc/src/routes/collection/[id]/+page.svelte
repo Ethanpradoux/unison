@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { afterNavigate } from "$app/navigation";
   import { page } from "$app/state";
-  import { Play, Shuffle, BookmarkPlus, BookmarkCheck, ListPlus, Download } from "@lucide/svelte";
+  import { Play, Shuffle, BookmarkPlus, BookmarkCheck, ListPlus, Download, X } from "@lucide/svelte";
   import * as api from "$lib/api";
   import { player } from "$lib/player.svelte";
   import PlaylistButton from "$lib/components/PlaylistButton.svelte";
@@ -11,6 +12,17 @@
   import { itemHref, songs } from "$lib/nav";
   import { longDuration, plural } from "$lib/format";
   import type { CollectionPage, PlayContext } from "$lib/types";
+
+  let fromSearch = $state(false);
+  afterNavigate(({ from, type }) => {
+    if (type !== "popstate") fromSearch = from?.route.id === "/search";
+    if (fromSearch) document.querySelector("main")?.scrollTo({ top: 0, behavior: "instant" });
+  });
+
+  export const snapshot = {
+    capture: () => fromSearch,
+    restore: (value: boolean) => { fromSearch = value; },
+  };
 
   const id = $derived(decodeURIComponent(page.params.id ?? ""));
   let data = $state<CollectionPage | null>(null);
@@ -37,6 +49,11 @@
 </script>
 
 <div class="page">
+  {#if fromSearch && data?.isAlbum}
+    <button class="icon-btn close" aria-label="Retour à la recherche" title="Retour à la recherche" onclick={() => history.back()}>
+      <X size={22} />
+    </button>
+  {/if}
   {#if error}
     <div class="glass err">Impossible de charger cette page.<br /><span class="muted">{error}</span></div>
   {:else if !data}
@@ -83,6 +100,9 @@
 </div>
 
 <style>
+  .page { position: relative; }
+  .close { position: absolute; top: 12px; right: 12px; z-index: 1; }
+  .close + .head { padding-right: 32px; }
   .head { display: flex; gap: 36px; align-items: end; margin-bottom: 30px; }
   .cov { width: 260px; flex-shrink: 0; aspect-ratio: 1; box-shadow: 0 30px 70px -20px color-mix(in srgb, var(--c1) 60%, #000); border-radius: 22px; }
   .meta { min-width: 0; display: flex; flex-direction: column; gap: 8px; }

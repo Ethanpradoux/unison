@@ -36,6 +36,7 @@ struct Settings: View {
 
 struct AccountView: View {
     @Environment(Music.self) var music
+    @AppStorage("autoSync") private var automatic = false
     @State private var email = ""
     @State private var password = ""
     @State private var user = ""
@@ -54,6 +55,7 @@ struct AccountView: View {
                     await music.refresh()
                 }
             case "logout":
+                automatic = false
                 let _: Bool? = await music.read(action)
             default:
                 if let signedIn: Bool = await music.read(action, ["arg": email, "password": password]), !signedIn {
@@ -73,8 +75,11 @@ struct AccountView: View {
             } else {
                 Text(user)
                 Section("Fusionner les favoris, playlists et écoutes locaux avec le compte") {
+                    Toggle("Synchronisation automatique", isOn: $automatic)
+                        .onChange(of: automatic) { music.update("auto", ["pid": automatic ? 1 : 0]) }
                     Button("Synchroniser maintenant") { perform("sync") }
                 }
+                NavigationLink("Appareils et télécommande") { Devices() }
                 Button("Déconnexion") { perform("logout") }
             }
             if busy { ProgressView() }
@@ -103,6 +108,7 @@ struct Together: View {
                 } else {
                     Button("Continuer ici avec la file") { music.update("keep") }
                 }
+                NavigationLink("Unison Blend") { BlendView() }
                 Section("Participants") {
                     ForEach(music.playback.members, id: \.id) { member in
                         Text(member.name + (member.isHost == true ? " · Hôte" : ""))

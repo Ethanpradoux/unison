@@ -3,6 +3,8 @@ import SwiftUI
 @main struct UnisonApp: App {
     @AppStorage("appearance") var appearance = 0
     @State private var music = Music()
+    @State private var pendingQuiz = ""
+    @State private var quiz: WrappedCard?
     @State private var invitation = ""
     var body: some Scene {
         WindowGroup {
@@ -13,7 +15,22 @@ import SwiftUI
             .preferredColorScheme(appearance == 0 ? nil : (appearance == 1 ? .light : .dark))
             .tint(.indigo)
             .task { await music.start() }
-            .onOpenURL { url in if url.scheme == "unison" && url.host == "join" { invitation = url.absoluteString } }
+            .onOpenURL { url in
+                guard url.scheme == "unison" else { return }
+                if url.host == "join" { invitation = url.absoluteString }
+                if url.host == "wrapped" {
+                    pendingQuiz = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "d" })?.value ?? ""
+                }
+            }
+            .task(id: music.ready ? pendingQuiz : "") {
+                guard music.ready, !pendingQuiz.isEmpty else { return }
+                let card: WrappedCard? = await music.read("quiz", ["arg": pendingQuiz], quiet: true)
+                guard !Task.isCancelled else { return }
+                pendingQuiz = ""
+                if let card, card.valid { music.expanded = false; quiz = card }
+                else { music.error = "Lien Wrapped invalide ou incompatible." }
+            }
+            .fullScreenCover(item: $quiz) { WrappedQuiz(card: $0) }
             .confirmationDialog("Rejoindre cette session Unison ?", isPresented: Binding(get: { music.ready && !invitation.isEmpty }, set: { if !$0 { invitation = "" } }), presenting: invitation) { link in
                 Button("Rejoindre") { music.update("join", ["arg": link]) }
             }
@@ -35,6 +52,7 @@ struct Root: View {
                     .navigationTitle("Unison")
                     .refreshable { await music.loadHome() }
                     .toolbar {
+                        NavigationLink { Devices() } label: { Label("Appareils", systemImage: "hifispeaker.2") }
                         NavigationLink { Settings() } label: { Label("Réglages", systemImage: "gearshape") }
                     }
                 }

@@ -1,5 +1,6 @@
 #[path = "../../../pc/src-tauri/src/downloads.rs"]
 mod downloads;
+mod social;
 use serde_json::{Value, json};
 use std::{
     ffi::{CStr, CString, c_char},
@@ -26,6 +27,8 @@ struct Source {
 }
 type Sources = Arc<Mutex<Vec<Source>>>;
 struct State {
+    remote: Arc<unison_sync::remote::Remote>,
+    phone: Arc<social::Phone>,
     sources: Sources,
     jobs: tokio::sync::Mutex<std::collections::HashMap<String, tokio::task::JoinHandle<()>>>,
     local: Arc<unison_library::local::LocalMusic>,
@@ -118,8 +121,16 @@ async fn request(v: Value) -> ResultValue {
             c.me().id,
         );
         let lyrics = LyricsRepository::new(c.yt.http().clone());
+        let remote = Arc::new(unison_sync::remote::Remote::new(
+            account.clone(),
+            &c.me().id,
+            "iPhone",
+        ));
+        let phone = Arc::new(social::Phone { ctl: c.clone() });
         STATE
             .set(State {
+                remote: remote.clone(),
+                phone: phone.clone(),
                 sources,
                 jobs: Default::default(),
                 local,
@@ -131,9 +142,15 @@ async fn request(v: Value) -> ResultValue {
                 lyrics,
             })
             .map_err(|_| "Déjà initialisé")?;
+        if !cfg!(test) {
+            tokio::spawn(async move { remote.run(phone).await });
+            tokio::spawn(social::automatic());
+        }
         return Ok(json!(true));
     }
     let State {
+        remote,
+        phone,
         sources,
         jobs,
         local,
@@ -144,7 +161,36 @@ async fn request(v: Value) -> ResultValue {
         files,
         lyrics,
     } = STATE.get().ok_or("Initialisation en cours")?;
+    if matches!(op, "join" | "host" | "blind" | "logout") {
+        remote.release(phone.as_ref());
+    }
     Ok(match op {
+        "blend" => {
+            let songs: Vec<Track> = serde_json::from_value(v["songs"].clone())?;
+            json!(db.write_playlist(None, "Unison Blend", system_now(), &songs)?)
+        }
+        "quiz" => social::quiz(arg, v.get("card"))?,
+        "devices" => json!({"target":remote.target(),"devices":remote.devices()}),
+        "choose" => {
+            if !arg.is_empty() && !remote.devices().iter().any(|d| d.id == arg && d.pickable) {
+                return Err("Appareil indisponible".into());
+            }
+            remote.choose((!arg.is_empty()).then_some(arg), phone.as_ref());
+            CHANGED.store(true, Ordering::Release);
+            json!(true)
+        }
+        "auto" => {
+            social::AUTO.store(pid == 1, Ordering::Release);
+            remote.changed.notify_one();
+            json!(true)
+        }
+        "tick" if remote.target().is_some() && !CHANGED.swap(false, Ordering::AcqRel) => {
+            let position = remote
+                .mirrored()
+                .map(|s| s.anchor.position_at(system_now()).max(0))
+                .unwrap_or_default();
+            json!({"position":position,"refresh":social::REFRESH.swap(false,Ordering::AcqRel)})
+        }
         "tick" if !CHANGED.swap(false, Ordering::AcqRel) => {
             let (anchor, _) = c.anchor();
             let position = c
@@ -152,16 +198,17 @@ async fn request(v: Value) -> ResultValue {
                 .filter(|(uid, _)| anchor.item.as_ref().is_some_and(|item| item.uid == *uid))
                 .map(|(_, ms)| ms)
                 .unwrap_or_else(|| anchor.position_at(c.host_now()));
-            json!({"position":position.max(0),"message":ERROR.lock().unwrap().take()})
+            json!({"position":position.max(0),"refresh":social::REFRESH.swap(false,Ordering::AcqRel),"message":ERROR.lock().unwrap().take()})
         }
         "tick" | "state" => {
-            let s = c.snapshot_for_ui();
-            json!({"item":s.anchor.item,"playing":s.anchor.playing,"position":s.anchor.position_at(c.host_now()).max(0),"queue":s.queue,"shuffle":s.shuffle,"mode":s.repeat,"shared":s.shared(),"members":s.members,"blind":s.blind,"autoplay":s.autoplay})
+            let (s, now) = if remote.target().is_some() {
+                (remote.mirrored().unwrap_or_default(), system_now())
+            } else {
+                (c.snapshot_for_ui(), c.host_now())
+            };
+            json!({"item":s.anchor.item,"playing":s.anchor.playing,"position":s.anchor.position_at(now).max(0),"queue":s.queue,"shuffle":s.shuffle,"mode":s.repeat,"shared":s.shared(),"members":s.members,"blind":s.blind,"autoplay":s.autoplay})
         }
-        "cmd" => {
-            c.dispatch(serde_json::from_value(v)?);
-            json!(true)
-        }
+        "cmd" => social::route(remote, c, serde_json::from_value(v)?)?,
         "manifest" => {
             let base = unison_net::addon::check_base(arg)?;
             let info = unison_net::addon::AddonClient::new(c.yt.http().clone())
@@ -303,11 +350,16 @@ async fn request(v: Value) -> ResultValue {
             json!(matches!(result, unison_net::account::Outcome::SignedIn))
         }
         "logout" => {
+            social::AUTO.store(false, Ordering::Release);
+            remote.leave();
             account.sign_out().await;
             json!(true)
         }
         "sync" => {
             let report = sync.run().await?;
+            if report.sent {
+                remote.announce_changed()
+            }
             if report.other_account {
                 return Err(
                     "Bibliothèque liée à un autre compte. Synchronisation suspendue.".into(),

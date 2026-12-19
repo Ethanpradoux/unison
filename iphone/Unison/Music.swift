@@ -14,18 +14,20 @@ struct Track: Codable, Identifiable, Hashable {
 }
 struct Entry: Decodable {
     let track: Track
-    var uid: String?
+    var uid, addedBy: String?
     var rowId, bytes, totalBytes: Int?
     var state: Int?
 }
 struct Tick: Decodable {
     let position: Int
+    var refresh: Bool?
     var message: String?
     var state: Playback?
-    enum CodingKeys: String, CodingKey { case position, message, playing }
+    enum CodingKeys: String, CodingKey { case position, message, playing, refresh }
     init(from decoder: Decoder) throws {
         let data = try decoder.container(keyedBy: CodingKeys.self)
         position = try data.decode(Int.self, forKey: .position)
+        refresh = try data.decodeIfPresent(Bool.self, forKey: .refresh)
         message = try data.decodeIfPresent(String.self, forKey: .message)
         if data.contains(.playing) { state = try Playback(from: decoder) }
     }
@@ -173,6 +175,7 @@ struct Failure: Decodable, Error { let error: String }
         defaults.set(id, forKey: "device")
         guard let _: Bool = await read("init", ["arg": URL.applicationSupportDirectory.path, "id": id]) else { return }
         sources = await read("sources") ?? []
+        let _: Bool? = await read("auto", ["pid": defaults.bool(forKey:"autoSync") ? 1 : 0])
         setupControls()
         configureAudio()
         update("scan")
@@ -193,6 +196,7 @@ struct Failure: Decodable, Error { let error: String }
         Task { await loadHome() }
         while !Task.isCancelled {
             guard let tick: Tick = await read("tick") else { return }
+            if tick.refresh == true { await refresh() }
             if let message = tick.message { error = message }
             if let next = tick.state {
                 let changed = next.item?.uid != playback.item?.uid

@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct SharedGame: Decodable {
+    struct Config: Decodable { var teams: Bool? }
+    var config: Config?
     struct Score: Decodable { let name: String; let points: Int }
     struct Round: Decodable { let choices: [String]; let correct: Int; let track: Track }
     let round: Int
@@ -14,6 +16,7 @@ struct BlindSetup: View {
     let songs: [Track]
     @State private var artists = false
     @State private var expert = false
+    @State private var teams = false
     @State private var faster = false
     @State private var count = 10
     @State private var seconds = 20
@@ -34,7 +37,7 @@ struct BlindSetup: View {
             return SharedGame.Round(choices: options, correct: options.firstIndex(of: correct) ?? 0, track: track)
         }
         if music.playback.shared {
-            let config: [String: Any] = ["rounds":rounds.count,"clipSeconds":seconds,"artistOnly":artists,"expert":expert,"faster":faster]
+            let config: [String: Any] = ["rounds":rounds.count,"clipSeconds":seconds,"artistOnly":artists,"expert":expert,"faster":faster,"teams":teams]
             let payload: [[String:Any]] = rounds.map { ["choices":$0.choices,"correct":$0.correct,"track":$0.track.payload,"offsetMs":$0.track.durationMs / 3] }
             Task {
                 let started: Bool? = await music.read("sharedBlind", ["config":config,"rounds":payload])
@@ -53,6 +56,7 @@ struct BlindSetup: View {
             Stepper("\(seconds) secondes", value: $seconds, in: 10...45, step: 5)
             Toggle("Deviner l’artiste", isOn: $artists).disabled(expert)
             Toggle("Expert · saisir le titre", isOn: $expert).disabled(artists)
+            if music.playback.shared { Toggle("Deux équipes", isOn: $teams) }
             Toggle("Accélérer à chaque manche", isOn: $faster)
             Button(music.playback.shared ? "Lancer en groupe" : "Jouer en solo") { start() }
         }.navigationTitle("Blind Test")
@@ -149,6 +153,7 @@ struct SharedRound: View {
                         }
                     }
                 }
+                if game.config?.teams == true { TeamScores(scores: game.scores) }
                 Section("Classement") {
                     ForEach(game.scores.sorted { $0.points > $1.points }, id: \.name) { score in
                         LabeledContent(score.name, value: "\(score.points)")
@@ -170,6 +175,10 @@ struct Wrapped: View {
     @State private var events = [Play]()
     @State private var annual = false
     @State private var period = ""
+    @State private var story: WrappedCard?
+    @State private var quiz: WrappedCard?
+    @State private var link = ""
+    @AppStorage("wrappedName") private var displayName = "Un ami"
     func key(_ play: Play) -> String {
         let c = Calendar.current.dateComponents([.year,.month], from: play.date)
         return annual ? String(c.year ?? 0) : String(format: "%04d-%02d", c.year ?? 0, c.month ?? 0)
@@ -178,6 +187,7 @@ struct Wrapped: View {
         let grouped = Dictionary(grouping: events, by: key)
         let dates = grouped.keys.sorted(by: >)
         let plays = grouped[period] ?? []
+        let card = WrappedCard.make(plays, period: period, name: displayName)
         let tracks = Dictionary(grouping: plays, by: \.trackId).values.sorted { $0.count > $1.count }
         let artists = Dictionary(grouping: plays, by: \.artist).sorted { $0.value.count > $1.value.count }
         List {
@@ -189,7 +199,18 @@ struct Wrapped: View {
             else {
                 Picker("Période", selection: $period) { ForEach(dates, id: \.self) { Text($0) } }
                 Text("\(plays.count) écoutes").font(.largeTitle.bold())
-                Text("Durée estimée · \(plays.reduce(0) { $0 + $1.durationMs } / 60000) min")
+                Text("Durée estimée · \(card.m) min")
+                if !plays.isEmpty {
+                    Button("Voir mes stories", systemImage: "play.rectangle") { story = card }
+                    Button("Jouer au quiz", systemImage: "questionmark.circle") { quiz = card }
+                    Section("Défier mes amis") {
+                        TextField("Pseudo", text: $displayName)
+                        Text("Le lien contient ton pseudo, tes statistiques et tes cinq premiers titres et artistes.").font(.caption)
+                        if !link.isEmpty {
+                            ShareLink(item: "Devine mon Wrapped Unison · " + link)
+                        }
+                    }
+                }
                 Section("Artistes") {
                     ForEach(artists.prefix(10), id: \.key) { artist in LabeledContent(artist.key, value: "\(artist.value.count)") }
                 }
@@ -202,6 +223,14 @@ struct Wrapped: View {
             }
         }.navigationTitle("Wrapped")
             .task { events = await music.read("wrap") ?? [] }
+            .task(id: card.id) {
+                link = ""
+                guard !plays.isEmpty, let data = try? JSONEncoder().encode(card),
+                      let payload = try? JSONSerialization.jsonObject(with: data) else { return }
+                if let url: String = await music.read("quiz", ["card":payload]) { link = url }
+            }
+            .fullScreenCover(item: $story) { Stories(card: $0) }
+            .fullScreenCover(item: $quiz) { WrappedQuiz(card: $0) }
             .onChange(of: dates, initial: true) { period = dates.first ?? "" }
     }
 }

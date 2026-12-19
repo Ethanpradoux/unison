@@ -54,10 +54,10 @@ Une relance recommence le transfert au début.
 | Sources | YouTube Music, JioSaavn, vérification des manifestes HTTPS, recherche et lecture par source | Pas de connexion YouTube via microG, pas de téléchargement depuis les extensions |
 | Téléchargements | Listes, progression, suspension, relance, suppression, taille et cache des paroles disponibles | Pas de reprise à l’octet, de restriction Wi-Fi ou de garantie de cache des pochettes |
 | Fichiers et CSV | Copie des MP3, M4A, FLAC, OGG et WAV depuis Fichiers, métadonnées locales. CSV UTF-8 vers favoris ou playlist, rapport des titres introuvables | Pas de surveillance de dossiers ni de recréation de toutes les playlists d’un export |
-| Compte Unison | Inscription, connexion, déconnexion et synchronisation manuelle | Pas de transfert de lecture, de télécommande ou de fusion entre comptes différents |
-| Ensemble | File partagée sur réseau local, QR code, lien ouvert depuis Appareil photo avec confirmation, participants et reprise de la file | Pas de Nearby Connections ni de Blend |
-| Blind Test | Solo et groupe, choix multiples, artiste, saisie du titre, accélération, classement de groupe | Équipes et mort subite absentes |
-| Wrapped | Bilans mensuels et annuels, durée estimée à partir des pistes, artistes, titres et partage de texte | Pas de stories animées ni de quiz par lien |
+| Compte Unison | Connexion, synchronisation manuelle ou automatique, sélection d’appareil et télécommande | Pas de fusion entre comptes différents |
+| Ensemble | File partagée sur réseau local, QR code, lien ouvert depuis Appareil photo avec confirmation, participants, Blend et reprise de la file | Pas de Nearby Connections |
+| Blind Test | Solo et groupe, choix multiples, artiste, saisie du titre, accélération, équipes et classement de groupe | Pas de mort subite |
+| Wrapped | Bilans mensuels et annuels, durée estimée à partir des pistes, artistes, titres, stories et quiz par lien | Durée estimée |
 | Distribution | IPA non signée, lien vers les versions GitHub | Pas de mise à jour automatique |
 
 La synchronisation est déclenchée depuis Réglages après connexion. Les imports
@@ -75,3 +75,11 @@ privé de l’application. Un fichier portant le même nom n’est pas écrasé.
 - Jouer quatre titres distincts en solo puis avec un hôte Android. Vérifier
   les réponses, le classement et la restauration de la file.
 - Vérifier le classement Wrapped sur deux périodes et le texte partagé.
+
+## Fonctions sociales
+
+- Dans Bibliothèque → Wrapped, choisir un mois ou une année. Les stories avancent toutes les six secondes. Maintenir le doigt sur une page suspend la progression. Le lien du quiz partage une carte avec le pseudo, les statistiques et les cinq premiers titres et artistes, sans envoi à un serveur Unison.
+- Dans Ensemble, faire ajouter au moins un morceau par deux membres. Blend compare les artistes et les titres, alterne les contributions puis permet de sauvegarder le mix. Les morceaux locaux et automatiques sont exclus.
+- Depuis le Blind Test partagé, activer Deux équipes. Les participants sont répartis alternativement dans A et B selon la liste du serveur. Le classement compare les points moyens.
+- Dans Réglages → Compte Unison, activer la synchronisation automatique pour fusionner favoris, playlists et écoutes. Elle surveille les modifications locales et les notifications du compte et vérifie aussi toutes les cinq minutes tant que le processus peut tourner. iOS peut suspendre le travail en arrière-plan.
+- Depuis Accueil → Appareils, sélectionner un autre client connecté au même compte. Le lecteur et la file pilotent alors cet appareil. Sélectionner Cet iPhone pour revenir. Pour tester, vérifier lecture, pause, saut, position et modification de la file dans les deux sens, puis déconnecter le second appareil. Les fichiers locaux, les parties et les sessions partagées restent exclus.

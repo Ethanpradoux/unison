@@ -1,5 +1,7 @@
 package fr.lulu.unison
 
+import fr.lulu.unison.playback.FlacInfo
+import fr.lulu.unison.playback.flacInfo
 import fr.lulu.unison.source.AddonClient
 import fr.lulu.unison.source.AddonFormat
 import fr.lulu.unison.source.ManifestSource
@@ -219,6 +221,28 @@ class SourcePolicyTest {
         assertNull(debug.checkStream("https://cdn.example.test/a.flac", rule))
     }
 
+    @Test fun aManifestOnlyLeadsWhereItsSourceMay() {
+        val g = StreamGuard()
+        val phone = ok(release, "http://127.0.0.1:8765/x")!!.rule
+        g.allow("127.0.0.1", phone)
+        val mpd = "http://127.0.0.1:8765/a.mpd"
+        assertTrue(g.follow(mpd, "http://127.0.0.1:8765/seg1.m4s"))
+        assertTrue(g.follow(mpd, "https://cdn.example.test/seg1.m4s"))
+        // L'hôte public atteint par le manifeste ne peut plus revenir vers le téléphone.
+        assertFalse(g.follow("https://cdn.example.test/b.mpd", "http://127.0.0.1:8765/seg1.m4s"))
+        for (bad in listOf("http://cdn.example.test/1", "https://192.168.1.2/1", "file:///sdcard/1", "content://media/1", "data:audio/mp4;base64,AA")) assertFalse(bad, g.follow(mpd, bad))
+        assertFalse(g.follow("https://inconnu.test/a.mpd", "https://cdn.example.test/1"))
+    }
+
+    @Test fun flacFormatComesFromItsHeader() {
+        // 20 bits de fréquence, 3 de canaux moins un, 5 de profondeur moins un.
+        val info = ByteArray(42).also { "fLaC".toByteArray().copyInto(it); it[18] = 0x17; it[19] = 0x70; it[20] = 0x03; it[21] = 0x70 }
+        assertEquals(FlacInfo(96_000, 24), flacInfo(listOf(info)))
+        info[18] = 0x0A; info[19] = 0xC4.toByte(); info[20] = 0x42; info[21] = 0xF0.toByte()
+        assertEquals(FlacInfo(44_100, 16), flacInfo(listOf(info)))
+        assertNull(flacInfo(listOf(ByteArray(42))))
+    }
+
     @Test fun privateAddresses() {
         for (a in listOf("10.0.0.1", "172.31.255.255", "192.168.1.1", "127.0.0.1", "169.254.0.1", "100.64.0.1", "0.0.0.0", "224.0.0.1", "::1", "fe80::1", "fc00::1")) {
             assertTrue(a, SourcePolicy.isPrivateAddress(InetAddress.getByName(a)))
@@ -315,7 +339,9 @@ class ManifestSourceTest {
         assertNull(s.stream("1", StreamRequest.Best))
         server.enqueue(json("""{"url":"${server.url("/a.flac")}","encrypted":true}"""))
         assertNull(s.stream("2", StreamRequest.Best))
-        server.enqueue(json("""{"url":"${server.url("/a.mpd")}","manifest":"dash"}"""))
+        server.enqueue(json("""{"url":"${server.url("/b.mpd")}","manifest":"dash"}"""))
+        assertEquals(Transport.DASH, s.stream("8", StreamRequest.Best)!!.transport)
+        server.enqueue(json("""{"url":"${server.url("/a.m3u8")}","manifest":"hls"}"""))
         assertNull(s.stream("3", StreamRequest.Best))
         // Source de ce téléphone : un flux public en HTTPS passe, pas en HTTP, ni ailleurs sur le réseau local.
         server.enqueue(json("""{"url":"http://cdn.example.test/a.flac"}"""))

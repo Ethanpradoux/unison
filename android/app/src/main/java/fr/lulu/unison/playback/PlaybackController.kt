@@ -42,6 +42,7 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import fr.lulu.unison.data.Prefs
@@ -57,10 +58,13 @@ import fr.lulu.unison.model.SessionSnapshot
 import fr.lulu.unison.session.Cmd
 import fr.lulu.unison.session.RemoteSession
 import fr.lulu.unison.session.SessionManager
+import fr.lulu.unison.source.SourceTrackId
+import fr.lulu.unison.source.StreamGuard
 import fr.lulu.unison.source.StreamResolver
 import fr.lulu.unison.source.StreamUnavailableException
 import fr.lulu.unison.source.TrackRef
 import fr.lulu.unison.source.TrackUri
+import fr.lulu.unison.source.Transport
 import fr.lulu.unison.source.toRequest
 import fr.lulu.unison.youtube.ChunkedDataSource
 import fr.lulu.unison.youtube.YtParser
@@ -107,6 +111,7 @@ class PlaybackController(
     private val downloads: Downloads,
     private val connectivity: Connectivity,
     private val localMusic: LocalMusic,
+    private val guard: StreamGuard,
 ) {
     data class State(
         val loadedUid: String? = null,
@@ -586,6 +591,8 @@ class PlaybackController(
     private suspend fun warm(stream: StreamInfo): Exception? {
         return try {
             runInterruptible(Dispatchers.IO) {
+                // DASH : le manifeste suffit à savoir si le flux est lisible ; ExoPlayer précharge les segments.
+                if (stream.transport == Transport.DASH) { dash.check(stream); return@runInterruptible }
                 val spec = DataSpec.Builder()
                     .setUri(Uri.parse(stream.url))
                     .setKey(stream.cacheKey)
@@ -721,6 +728,8 @@ class PlaybackController(
                 return@Factory spec.buildUpon().setKey(Downloads.cacheKey(id)).build()
             }
             val stream = runBlocking { streams.resolve(ref, settings.quality.toRequest()) }
+            // Le format a changé depuis la préparation : l'erreur fait repartir le titre avec le bon.
+            if (stream.transport != Transport.PROGRESSIVE) throw java.io.IOException("Format du flux changé")
             main.post { loudness[id] = stream.loudnessDb; applyVolume(); declare(id, stream) }
             spec.buildUpon()
                 .setUri(Uri.parse(stream.url))
@@ -729,7 +738,7 @@ class PlaybackController(
                 .build()
         }
         val player = ExoPlayer.Builder(context, audioRenderers(context, bass))
-            .setMediaSourceFactory(DefaultMediaSourceFactory(resolving))
+            .setMediaSourceFactory(SourceAwareFactory(DefaultMediaSourceFactory(resolving)))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
                 true,
@@ -737,11 +746,46 @@ class PlaybackController(
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
+        // Un manifeste DASH peut proposer plusieurs débits : la source a déjà appliqué la qualité choisie, on prend le meilleur.
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setForceHighestSupportedBitrate(true)
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
+            .build()
         player.addListener(listener)
         player.addAnalyticsListener(diagnostics)
         // Le titre suivant commence à se charger dès que le titre en cours est prêt, pas seulement à sa fin.
         player.preloadConfiguration = ExoPlayer.PreloadConfiguration(PRELOAD_US)
         return player
+    }
+
+    private val dash = DashStreams(guard, OkHttpDataSource.Factory(okHttp)) { cacheFactory }
+
+    /**
+     * Seule une source importée peut donner du DASH : son titre attend de connaître son format. Tous les autres
+     * suivent le chemin habituel, sans étape de plus.
+     */
+    private inner class SourceAwareFactory(private val files: DefaultMediaSourceFactory) : MediaSource.Factory by files {
+        override fun createMediaSource(mediaItem: MediaItem): MediaSource {
+            val ref = mediaItem.localConfiguration?.uri?.let { TrackUri.parse(it.toString()) }
+            val imported = ref != null && (ref.via != null || SourceTrackId.parse(ref.id) != null || settings.activeSource != SourceIds.YOUTUBE)
+            if (ref == null || !imported) return files.createMediaSource(mediaItem)
+            return ResolvedMediaSource(mediaItem, scope) { choose(it, ref) }
+        }
+
+        private suspend fun choose(item: MediaItem, ref: TrackRef): MediaSource {
+            if (downloads.awaitComplete(ref.id)) return files.createMediaSource(item)
+            // En cas d'échec, le chemin habituel refait la demande et signale l'erreur lui-même.
+            val stream = try {
+                streams.resolve(ref, settings.quality.toRequest())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            if (stream?.transport != Transport.DASH) return files.createMediaSource(item)
+            main.post { loudness[ref.id] = stream.loudnessDb; applyVolume(); declare(ref.id, stream) }
+            return dash.mediaSource(item, stream)
+        }
     }
 
     // Le cache est créé à la première lecture, hors du fil principal : lire les réglages de façon bloquante
@@ -992,20 +1036,36 @@ class PlaybackController(
 
 /** Ce que le décodeur reçoit, d'après le format d'ExoPlayer (profondeur tirée de l'encodage PCM s'il est connu). */
 internal fun decodedOf(format: Format): DecodedFormat {
+    val flac = flacInfo(format.initializationData)
     val depth = when (format.pcmEncoding) {
         C.ENCODING_PCM_8BIT -> 8
         C.ENCODING_PCM_16BIT, C.ENCODING_PCM_16BIT_BIG_ENDIAN -> 16
         C.ENCODING_PCM_24BIT, C.ENCODING_PCM_24BIT_BIG_ENDIAN -> 24
         C.ENCODING_PCM_32BIT, C.ENCODING_PCM_32BIT_BIG_ENDIAN, C.ENCODING_PCM_FLOAT -> 32
-        else -> null
+        else -> flac?.bitDepth
     }
     val bps = listOf(format.averageBitrate, format.bitrate, format.peakBitrate).firstOrNull { it != Format.NO_VALUE && it > 0 }
     return DecodedFormat(
         mimeType = format.sampleMimeType,
-        sampleRateHz = format.sampleRate.takeIf { it != Format.NO_VALUE && it > 0 },
+        sampleRateHz = flac?.sampleRateHz ?: format.sampleRate.takeIf { it != Format.NO_VALUE && it > 0 },
         bitDepth = depth,
         bitrateKbps = bps?.let { (it + 500) / 1000 },
     )
+}
+
+/** Fréquence et profondeur d'origine d'un FLAC. */
+internal data class FlacInfo(val sampleRateHz: Int, val bitDepth: Int)
+
+/**
+ * Lit l'en-tête STREAMINFO d'un FLAC (« fLaC », en-tête de bloc de 4 octets, puis le bloc). Dans un conteneur MP4,
+ * celui des flux DASH, ExoPlayer ne donne pas la profondeur, et la fréquence annoncée ne peut pas dépasser 65 kHz.
+ */
+internal fun flacInfo(initializationData: List<ByteArray>): FlacInfo? = initializationData.firstNotNullOfOrNull { d ->
+    if (d.size < 22 || String(d, 0, 4, Charsets.ISO_8859_1) != "fLaC") return@firstNotNullOfOrNull null
+    val b = IntArray(4) { d[18 + it].toInt() and 0xFF }
+    val rate = (b[0] shl 12) or (b[1] shl 4) or (b[2] shr 4)
+    val depth = (((b[2] and 0x01) shl 4) or (b[3] shr 4)) + 1
+    FlacInfo(rate, depth).takeIf { rate in 8_000..768_000 && depth in 8..32 }
 }
 
 /** Rendu audio habituel d'ExoPlayer, avec [processor] (renfort des graves) en tête de la chaîne de traitement. */

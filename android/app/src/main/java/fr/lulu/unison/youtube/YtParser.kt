@@ -348,6 +348,11 @@ object YtParser {
         return resize(url, size)
     }
 
+    fun isVideoThumbnail(url: String) = "ytimg.com/" in url
+
+    /** Miniature en 4:3 d'une vidéo en 16:9 : YouTube comble le haut et le bas avec des bandes noires. */
+    fun hasBlackBars(url: String) = isVideoThumbnail(url) && ("/hqdefault" in url || "/sddefault" in url)
+
     /** Adapte la taille d'une pochette hébergée par Google ; laisse les autres URL intactes. */
     fun resize(url: String, size: Int): String =
         if (url.contains("googleusercontent.com") || url.contains("ggpht.com")) {

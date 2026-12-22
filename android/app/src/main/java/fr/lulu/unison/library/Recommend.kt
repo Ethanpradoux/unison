@@ -1,5 +1,12 @@
 package fr.lulu.unison.library
 
+import fr.lulu.unison.youtube.YtParser
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
 import fr.lulu.unison.importer.ImportMatch
 import fr.lulu.unison.model.Track
 import fr.lulu.unison.source.SourceTrackId
@@ -25,7 +32,8 @@ data class HomeMix(val key: String, val title: String, val subtitle: String, val
 
     companion object {
         fun coversOf(tracks: List<Track>): List<String> =
-            tracks.map { it.cover }.filter { it.isNotBlank() }.distinct().let { if (it.size >= 4) it.take(4) else it.take(1) }
+            // Les vraies pochettes d'abord : une miniature de vidéo, large, est coupée et parfois bordée de noir.
+            tracks.map { it.cover }.filter { it.isNotBlank() }.distinct().sortedBy { YtParser.isVideoThumbnail(it) }.let { if (it.size >= 4) it.take(4) else it.take(1) }
     }
 }
 
@@ -273,6 +281,25 @@ object Recommend {
             .groupBy { it.browseId }.values.sortedByDescending { it.size }.map { it.first() }.take(15)
         return Recommendations(now, seeds.map { it.track.id }, mixes, discover, if (artists.size >= 3) artists else emptyList())
     }
+
+    /**
+     * Interroge le catalogue pour chaque titre de départ, trois à la fois. YouTube refuse parfois une rafale : les titres
+     * sans réponse sont redemandés après une pause, tant qu'il en manque plus de la moitié.
+     */
+    suspend fun exploreAll(ids: List<String>, explore: suspend (String) -> Explored?): Map<String, Explored> {
+        val gate = Semaphore(3)
+        val found = LinkedHashMap<String, Explored>()
+        for (pause in RETRY_PAUSES_MS) {
+            delay(pause)
+            val missing = ids.filter { it !in found }
+            coroutineScope { missing.map { id -> async { id to gate.withPermit { explore(id) } } }.awaitAll() }
+                .forEach { (id, e) -> if (e != null && !e.isEmpty) found[id] = e }
+            if (found.size * 2 >= ids.size) break
+        }
+        return found
+    }
+
+    private val RETRY_PAUSES_MS = listOf(0L, 3_000L, 12_000L)
 
     /** Faut-il refaire la sélection ? Trop vieille, tirée de bien moins de goûts qu'on n'en connaît, ou la moitié a changé. */
     fun isStale(old: Recommendations?, seeds: List<String>, now: Long, ttlMs: Long): Boolean {

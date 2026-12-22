@@ -18,6 +18,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -79,7 +81,9 @@ fun MixPoster(title: String, subtitle: String, covers: List<String>, busy: Boole
 private fun PosterArt(covers: List<String>) {
     @Composable
     fun Art(url: String, modifier: Modifier, px: Int) = AsyncImage(
-        model = OfflineArt[url] ?: YtParser.resize(url, px), contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier,
+        model = OfflineArt[url] ?: YtParser.resize(url, px), contentDescription = null, contentScale = ContentScale.Crop,
+        // Agrandie de ce qu'il faut pour pousser les bandes noires hors du cadre.
+        modifier = if (YtParser.hasBlackBars(url)) modifier.clipToBounds().scale(4f / 3) else modifier,
     )
     when {
         covers.isEmpty() -> Box(Modifier.fillMaxSize().background(Brush.linearGradient(FavoritesColors)))

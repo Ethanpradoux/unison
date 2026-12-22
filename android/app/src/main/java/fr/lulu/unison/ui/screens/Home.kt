@@ -1,5 +1,7 @@
 package fr.lulu.unison.ui.screens
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -192,7 +194,7 @@ fun HomeScreen(vm: AppViewModel) {
         if (library || found.mixes.isNotEmpty()) {
             item(key = "mixes", contentType = "mixes") {
                 SectionHeader(forYou)
-                LazyRow(contentPadding = PaddingValues(horizontal = Space.Gutter), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LazyRow(state = rowState(found.mixes.map { it.key }, library), contentPadding = PaddingValues(horizontal = Space.Gutter), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (library) item(key = "mix") {
                         MixPoster("Ton mix", if (discover.isEmpty()) "Ta bibliothèque, mélangée" else "Ta bibliothèque et du neuf", mixCovers, busy = mixing) { vm.playMix(discoveries = true) }
                     }
@@ -206,7 +208,7 @@ fun HomeScreen(vm: AppViewModel) {
         if (discover.size >= 3) {
             item(key = "discover", contentType = "row") {
                 SectionHeader("À découvrir")
-                LazyRow(contentPadding = PaddingValues(horizontal = Space.Gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                LazyRow(state = rowState(found.savedAt), contentPadding = PaddingValues(horizontal = Space.Gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     itemsIndexed(discover, key = { _, p -> p.track.id }) { i, pick ->
                         DiscoveryCard(pick, onClick = { vm.playDiscovery(discover, i) }, onLong = { nav.trackMenu(pick.track) })
                     }
@@ -278,6 +280,10 @@ private fun ShortcutTile(ctx: PlayContext, modifier: Modifier = Modifier, onClic
         Text(ctx.title, style = Type.Label, color = Ink.Primary, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
     }
 }
+
+/** Position d'une rangée, remise au début quand sa sélection change ([keys]) : sinon elle s'ouvrirait au milieu. */
+@Composable
+private fun rowState(vararg keys: Any?) = rememberSaveable(*keys, saver = LazyListState.Saver) { LazyListState() }
 
 /** Session ouverte : rappel discret sous l'en-tête, qui mène à « Écouter ensemble ». */
 @Composable

@@ -711,20 +711,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (starts.isEmpty()) { Log.i("Unison", "recommandations : pas encore de goûts connus"); return }
         if (!force && !Recommend.isStale(cached, starts.map { it.id }, now, RECOMMEND_TTL_MS)) return
 
-        val gate = Semaphore(3)
-        val seeds = coroutineScope {
-            starts.map { t ->
-                async {
-                    val found = gate.withPermit {
-                        withTimeoutOrNull(12_000) {
-                            try { catalog.explore(t.id) } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                                Log.w("Unison", "titres proches indisponibles (${e::class.simpleName}: ${e.message})"); null
-                            }
-                        }
-                    }
-                    found?.takeIf { !it.isEmpty }?.let { Recommend.Seed(t, Recommend.displayArtist(t, tastes.map { x -> x.track.artist } + it.radio.map { x -> x.artist } + followed.map { x -> x.name }), it) }
+        val found = Recommend.exploreAll(starts.map { it.id }) { id ->
+            withTimeoutOrNull(12_000) {
+                try { catalog.explore(id) } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                    Log.w("Unison", "titres proches indisponibles (${e::class.simpleName}: ${e.message})"); null
                 }
-            }.awaitAll().filterNotNull()
+            }
+        }
+        val seeds = starts.mapNotNull { t ->
+            val e = found[t.id] ?: return@mapNotNull null
+            Recommend.Seed(t, Recommend.displayArtist(t, tastes.map { x -> x.track.artist } + e.radio.map { x -> x.artist } + followed.map { x -> x.name }), e)
         }
         Log.i("Unison", "recommandations : ${seeds.size} titres de départ sur ${starts.size}")
         if (seeds.isEmpty()) return

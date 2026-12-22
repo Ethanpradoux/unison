@@ -223,7 +223,7 @@ class AppGraph(private val app: Application) {
     private val mediaDb = StandaloneDatabaseProvider(app)
     val connectivity = Connectivity(app)
     val downloads = Downloads(app, mediaHttp, resolver, library, lyrics, prefs, mediaDb, scope)
-    val playback = PlaybackController(app, sessions, resolver, prefs, mediaHttp, mediaDb, downloads, connectivity, localMusic)
+    val playback = PlaybackController(app, sessions, resolver, prefs, mediaHttp, mediaDb, downloads, connectivity, localMusic, streamGuard)
     private val apkInstaller = ApkInstaller(app)
     val updates = UpdateManager(app, http, apkInstaller)
     val microG = MicroGInstaller(app, http, apkInstaller)

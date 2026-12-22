@@ -85,7 +85,7 @@ class ManifestSource(
     }
 
     /**
-     * Flux du titre [trackId] ; null quand la source ne l'a pas ou qu'il est refusé (chiffré, manifeste HLS/DASH,
+     * Flux du titre [trackId] ; null quand la source ne l'a pas ou qu'il est refusé (chiffré, manifeste HLS,
      * adresse non sûre). Une panne lève [AddonException] : l'appelant passe alors à YouTube Music.
      */
     override suspend fun stream(trackId: String, request: StreamRequest): StreamInfo? {
@@ -116,9 +116,9 @@ class ManifestSource(
             return null
         }
         if (s.encrypted) { Log.w(TAG, "flux chiffré (DRM) refusé"); return null }
-        if (s.transport != Transport.PROGRESSIVE) { Log.i(TAG, "flux ${s.transport} non pris en charge"); return null }
+        if (s.transport == Transport.HLS) { Log.i(TAG, "flux ${s.transport} non pris en charge"); return null }
         val url = policy.checkStream(s.url, rule) ?: run { Log.w(TAG, "adresse de flux refusée par la sécurité des sources"); return null }
-        guard.allow(url.host, rule)
+        guard.allow(url.host, rule.forStream(url))
         val t = now()
         return StreamInfo(
             url = url.toString(),

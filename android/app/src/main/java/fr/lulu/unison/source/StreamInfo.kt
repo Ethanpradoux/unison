@@ -11,7 +11,7 @@ class AgeRestrictedException(message: String = AGE_RESTRICTED_MESSAGE, cause: Th
 
 const val AGE_RESTRICTED_MESSAGE = "Réservé aux adultes sur YouTube : connecte ton compte dans les réglages"
 
-/** Manière dont le flux est servi. Seul le fichier progressif (une seule ressource HTTP) est lu pour l'instant. */
+/** Manière dont le flux est servi. Le fichier progressif (une seule ressource HTTP) et DASH sont lus, pas HLS. */
 enum class Transport { PROGRESSIVE, HLS, DASH }
 
 /** Ce que l'on demande à une source : sa meilleure qualité, ou un débit plafonné (économie de données). */

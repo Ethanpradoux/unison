@@ -110,7 +110,7 @@ class SourceResolver(
             }
             val skip = s.fallbackToYouTube && unusable(configId, ref.id)
             if (imp != null && !skip && (purpose == StreamResolver.Purpose.PLAY || imp.allowDownloads)) {
-                attempt(budget) { imp.source.stream(trackId, request) }?.let { return served(ref.id, imp.source, trackId, it) }
+                attempt(budget) { imp.source.stream(trackId, request)?.takeIf { it.fits(purpose) } }?.let { return served(ref.id, imp.source, trackId, it) }
             }
             if (!s.fallbackToYouTube && imp != null) throw StreamUnavailableException("Titre indisponible dans la source")
             val ytId = matchIn(youtube, SourceIds.YOUTUBE, ref, budget)
@@ -127,7 +127,7 @@ class SourceResolver(
         val imp = substituteFor(ref, request)?.takeIf { purpose == StreamResolver.Purpose.PLAY || it.allowDownloads }
         if (imp != null) {
             val f = when {
-                purpose == StreamResolver.Purpose.DOWNLOAD -> attempt(budget) { lookup(imp.source, ref, request, budget) }
+                purpose == StreamResolver.Purpose.DOWNLOAD -> attempt(budget) { lookup(imp.source, ref, request, budget)?.takeIf { it.info.fits(purpose) } }
                 ref.via == imp.source.id -> attempt(budget) { find(imp.source, ref, request) }
                 // Sans repli, c'est la source ou rien : mieux vaut lui laisser le temps de répondre.
                 !s.fallbackToYouTube -> find(imp.source, ref, request)
@@ -318,6 +318,10 @@ class SourceResolver(
         const val COOLDOWN_MS = 3 * 60_000L
     }
 }
+
+/** Un téléchargement enregistre un fichier unique : un flux DASH (manifeste et segments) ne s'y prête pas. */
+private fun StreamInfo.fits(purpose: StreamResolver.Purpose) =
+    purpose == StreamResolver.Purpose.PLAY || transport == Transport.PROGRESSIVE
 
 /** Demande de flux correspondant au réglage de qualité : « Économie de données » plafonne le débit. */
 fun Quality.toRequest(): StreamRequest = when (this) {

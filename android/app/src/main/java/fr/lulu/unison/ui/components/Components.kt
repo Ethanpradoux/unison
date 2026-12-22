@@ -73,6 +73,7 @@ import fr.lulu.unison.ui.LocalDownloads
 import fr.lulu.unison.ui.LocalReduceMotion
 import fr.lulu.unison.ui.theme.Ink
 import fr.lulu.unison.ui.theme.Radius
+import fr.lulu.unison.ui.theme.Space
 import fr.lulu.unison.ui.theme.Type
 import fr.lulu.unison.youtube.YtParser
 
@@ -401,7 +402,7 @@ fun GlassButton(
 
 @Composable
 fun SectionHeader(title: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
-    Row(modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 26.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().padding(start = Space.Gutter, end = if (action != null) 6.dp else Space.Gutter, top = 26.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = Type.Section, color = Ink.Primary, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (action != null && onAction != null) {
             Text(

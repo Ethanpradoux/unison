@@ -68,6 +68,7 @@ import fr.lulu.unison.ui.components.TrackRow
 import fr.lulu.unison.ui.components.pressable
 import fr.lulu.unison.ui.theme.Ink
 import fr.lulu.unison.ui.theme.Radius
+import fr.lulu.unison.ui.theme.Space
 import fr.lulu.unison.ui.theme.Type
 import fr.lulu.unison.youtube.ArtistItem
 import fr.lulu.unison.youtube.BrowseRef
@@ -115,7 +116,7 @@ fun SectionBlock(section: Section, vm: AppViewModel) {
         LazyHorizontalGrid(
             rows = GridCells.Fixed(rows),
             modifier = Modifier.fillMaxWidth().height(64.dp * rows),
-            contentPadding = PaddingValues(horizontal = 8.dp),
+            contentPadding = PaddingValues(horizontal = 4.dp),
         ) {
             items(songs, key = { it.key }) { item ->
                 TrackRow(
@@ -130,7 +131,7 @@ fun SectionBlock(section: Section, vm: AppViewModel) {
             }
         }
     } else {
-        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        LazyRow(contentPadding = PaddingValues(horizontal = Space.Gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(section.items, key = { it.key }) { item -> ItemCard(item, onClick = { nav.open(item, vm, section.items) }) }
         }
     }
@@ -158,7 +159,7 @@ fun CollectionHeader(
     onSubtitleClick: (() -> Unit)? = null,
     extra: @Composable () -> Unit = {},
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Space.Gutter), horizontalAlignment = Alignment.CenterHorizontally) {
         Cover(cover, 200.dp, shape = Radius.Art)
         Spacer(Modifier.height(20.dp))
         Text(title, style = Type.Hero, color = Ink.Primary, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -209,7 +210,7 @@ fun LazyListScope.trackPanel(
             pos == rows.lastIndex -> androidx.compose.foundation.shape.RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
             else -> androidx.compose.foundation.shape.RoundedCornerShape(0.dp)
         }
-        Box(Modifier.animateItem().padding(horizontal = 12.dp).clip(shape).background(Ink.Fill)) {
+        Box(Modifier.animateItem().padding(horizontal = Space.Gutter).clip(shape).background(Ink.Fill)) {
             TrackRow(
                 track,
                 onClick = { if (selecting) selection!!.toggle(i) else vm.play(tracks, i, from) },
@@ -284,7 +285,7 @@ fun CollectionScreen(browseId: String, vm: AppViewModel) {
                     if (page.isAlbum && page.tracks.isNotEmpty()) item {
                         GlassButton(
                             "Ajouter l’album à une playlist", { pickingPlaylist = true },
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 20.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = Space.Gutter).padding(bottom = 20.dp),
                             icon = R.drawable.ic_add_line,
                         )
                     }
@@ -316,7 +317,7 @@ fun ArtistScreen(browseId: String, vm: AppViewModel) {
                     Box(Modifier.fillMaxWidth().aspectRatio(1.15f)) {
                         AsyncImage(page.thumbnail, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.35f), 0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.92f))))
-                        Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
+                        Column(Modifier.align(Alignment.BottomStart).padding(Space.Gutter)) {
                             Text(page.name, style = Type.Hero.copy(fontSize = Type.Hero.fontSize * 1.25f, lineHeight = Type.Hero.lineHeight * 1.2f), color = Ink.Primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             if (page.listeners.isNotBlank()) Text(page.listeners, style = Type.Label, color = Ink.Secondary, modifier = Modifier.padding(top = 4.dp))
                             val following = browseId in subscribed
@@ -330,7 +331,7 @@ fun ArtistScreen(browseId: String, vm: AppViewModel) {
                     val songs = section.items.filterIsInstance<SongItem>()
                     if (songs.isNotEmpty() && songs.size == section.items.size && songs.all { it.track.album.isNotBlank() || it.track.durationMs > 0 }) {
                         item(key = "h:" + section.title) {
-                            Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(Modifier.padding(start = Space.Gutter, end = Space.Gutter, top = 20.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 PrimaryButton("Lire", { vm.playAll(songs.map { it.track }, from = from) }, icon = R.drawable.ic_play_fill)
                                 GlassButton("Radio", { vm.startRadio(songs.first().track) }, icon = R.drawable.ic_radio_line)
                                 section.more?.let { ref -> GlassButton("Tous les titres", { nav.more(ref, section.title) }) }
@@ -344,7 +345,7 @@ fun ArtistScreen(browseId: String, vm: AppViewModel) {
                 if (page.description.isNotBlank()) {
                     item {
                         SectionHeader("À propos")
-                        GlassPanel(Modifier.padding(horizontal = 12.dp), padding = PaddingValues(16.dp)) {
+                        GlassPanel(Modifier.padding(horizontal = Space.Gutter), padding = PaddingValues(16.dp)) {
                             Text(page.description, style = Type.Body, color = Ink.Secondary, maxLines = 8, overflow = TextOverflow.Ellipsis)
                         }
                     }
@@ -369,7 +370,7 @@ fun BrowseScreen(ref: BrowseRef, title: String, vm: AppViewModel) {
         LoadBox(load, onRetry = { attempt++ }) { sections ->
             val items = sections.flatMap { it.items }
             if (items.isEmpty()) Notice("Rien à afficher", icon = R.drawable.ic_music_line)
-            else LazyColumn(contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = LocalBottomInset.current + 24.dp)) {
+            else LazyColumn(contentPadding = PaddingValues(start = Space.Gutter, end = Space.Gutter, bottom = LocalBottomInset.current + 24.dp)) {
                 items(items.chunked(2), key = { row -> row.first().key }) { row ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                         row.forEach { item -> ItemCard(item, onClick = { nav.open(item, vm, items) }, width = 160.dp) }

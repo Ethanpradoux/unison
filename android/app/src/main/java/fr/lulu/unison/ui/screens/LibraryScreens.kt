@@ -51,6 +51,7 @@ import fr.lulu.unison.ui.components.TopBar
 import fr.lulu.unison.ui.components.pressable
 import fr.lulu.unison.ui.theme.Ink
 import fr.lulu.unison.ui.theme.Radius
+import fr.lulu.unison.ui.theme.Space
 import fr.lulu.unison.ui.theme.Type
 import fr.lulu.unison.youtube.ArtistItem
 
@@ -79,11 +80,12 @@ fun LibraryScreen(vm: AppViewModel) {
     val artists by vm.subscribed.collectAsStateWithLifecycle()
     val localTracks by vm.localTracks.collectAsStateWithLifecycle()
     val mixing by vm.mixing.collectAsStateWithLifecycle()
+    val account by vm.account.session.collectAsStateWithLifecycle()
     var creating by remember { mutableStateOf(false) }
 
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = LocalBottomInset.current + 24.dp)) {
         item(key = "head") {
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(start = Space.Gutter, end = Space.Gutter, top = 14.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Bibliothèque", style = Type.Hero, color = Ink.Primary, modifier = Modifier.weight(1f))
                 IconBtn(R.drawable.ic_search_line, "Chercher dans la bibliothèque", nav.librarySearch, background = Ink.Fill, size = 44.dp, iconSize = 22.dp)
             }
@@ -106,14 +108,16 @@ fun LibraryScreen(vm: AppViewModel) {
             ) { GeneratedCover(R.drawable.ic_phone_line, LocalFilesColors, 54.dp) }
         }
         item {
-            Row(Modifier.fillMaxWidth().padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(end = Space.Gutter), verticalAlignment = Alignment.CenterVertically) {
                 SectionHeader("Playlists", Modifier.weight(1f))
                 IconBtn(R.drawable.ic_import_line, "Importer une bibliothèque", nav.import, Modifier.padding(top = 16.dp, end = 8.dp), background = Ink.Fill, size = 40.dp, iconSize = 20.dp)
                 IconBtn(R.drawable.ic_add_line, "Nouvelle playlist", { creating = true }, Modifier.padding(top = 16.dp), background = Ink.Fill, size = 40.dp, iconSize = 20.dp)
             }
         }
         if (playlists.isEmpty()) {
-            item { Text("Crée une playlist pour ranger tes titres. Elle reste sur ce téléphone.", style = Type.Body, color = Ink.Tertiary, modifier = Modifier.padding(horizontal = 20.dp)) }
+            item { Text(
+                "Crée une playlist pour ranger tes titres." + if (account == null) " Elle reste sur ce téléphone." else "",
+                style = Type.Body, color = Ink.Tertiary, modifier = Modifier.padding(horizontal = Space.Gutter)) }
         }
         items(playlists, key = { "p${it.pid}" }) { p ->
             LibraryRow(p.name, plural(p.count, "titre"), onClick = { nav.playlist(p.pid) }) {
@@ -123,7 +127,7 @@ fun LibraryScreen(vm: AppViewModel) {
         if (artists.isNotEmpty()) {
             item {
                 SectionHeader("Artistes")
-                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                LazyRow(contentPadding = PaddingValues(horizontal = Space.Gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(artists, key = { it.browseId }) { a ->
                         ItemCard(ArtistItem(a.browseId, a.name, "", a.thumbnail), onClick = { nav.artist(a.browseId) }, width = 96.dp)
                     }
@@ -153,7 +157,7 @@ private fun plural(n: Int, word: String) = when (n) {
 @Composable
 private fun LibraryRow(title: String, subtitle: String, onClick: () -> Unit, cover: @Composable () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(72.dp).pressable(scale = 0.985f, onClick = onClick).padding(horizontal = 20.dp),
+        Modifier.fillMaxWidth().height(72.dp).pressable(scale = 0.985f, onClick = onClick).padding(horizontal = Space.Gutter),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         cover()
@@ -203,7 +207,7 @@ private fun LocalList(
                     return@LazyColumn
                 }
                 item {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = Space.Gutter), horizontalAlignment = Alignment.CenterHorizontally) {
                         cover()
                         Spacer(Modifier.height(18.dp))
                         Text(title, style = Type.Hero, color = Ink.Primary, maxLines = 2, overflow = TextOverflow.Ellipsis)

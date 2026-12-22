@@ -60,6 +60,7 @@ import fr.lulu.unison.ui.components.TopBar
 import fr.lulu.unison.ui.components.pressable
 import fr.lulu.unison.ui.theme.Ink
 import fr.lulu.unison.ui.theme.Radius
+import fr.lulu.unison.ui.theme.Space
 import fr.lulu.unison.ui.theme.Type
 import fr.lulu.unison.update.Release
 import fr.lulu.unison.update.UpdateState
@@ -108,7 +109,7 @@ fun SettingsScreen(vm: AppViewModel) {
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TopBar("Réglages", onBack = nav.back)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = LocalBottomInset.current + 24.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.Gutter).padding(bottom = LocalBottomInset.current + 24.dp)) {
             val p = profile
             Row(
                 Modifier.fillMaxWidth().clip(Radius.Panel).background(Ink.Fill).border(0.5.dp, Ink.Hairline, Radius.Panel)
@@ -185,7 +186,7 @@ fun SettingsPageScreen(page: SettingsPage, vm: AppViewModel) {
     val nav = LocalNav.current
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TopBar(page.title, onBack = nav.back)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(top = 8.dp, bottom = LocalBottomInset.current + 24.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.Gutter).padding(top = 8.dp, bottom = LocalBottomInset.current + 24.dp)) {
             when (page) {
                 SettingsPage.Profile -> ProfilePage(vm)
                 SettingsPage.Unison -> UnisonAccountPanel(vm)
@@ -523,7 +524,7 @@ private fun RowDivider() = Box(Modifier.padding(start = 66.dp).fillMaxWidth().he
 
 @Composable
 private fun Label(text: String, top: Dp = 22.dp) =
-    Text(text, style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(start = 8.dp, top = top, bottom = 10.dp))
+    Text(text, style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(top = top, bottom = 10.dp))
 
 @Composable
 private fun Divider() = Box(Modifier.padding(vertical = 14.dp).fillMaxWidth().height(0.5.dp).background(Ink.Hairline))

@@ -77,6 +77,7 @@ import fr.lulu.unison.ui.components.TopBar
 import fr.lulu.unison.ui.components.pressable
 import fr.lulu.unison.ui.theme.Ink
 import fr.lulu.unison.ui.theme.Radius
+import fr.lulu.unison.ui.theme.Space
 import fr.lulu.unison.ui.theme.Type
 import fr.lulu.unison.wrapped.Persona
 import fr.lulu.unison.wrapped.Wrapped
@@ -179,7 +180,7 @@ fun WrappedListScreen(vm: AppViewModel) {
         } else {
             LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = LocalBottomInset.current + 24.dp),
+                contentPadding = PaddingValues(start = Space.Gutter, end = Space.Gutter, bottom = LocalBottomInset.current + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(home.entries, key = { it.period.key }) { e -> WrappedCardRow(e) { nav.wrappedStory(e.period.key) } }

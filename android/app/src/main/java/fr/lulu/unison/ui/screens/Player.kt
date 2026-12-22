@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -185,7 +186,10 @@ fun PlayerScreen(vm: AppViewModel, page: PlayerPage, onPage: (PlayerPage) -> Uni
     // Le glisser vers le bas (qui abaisse le lecteur en suivant le doigt) est géré par PlayerSheet.
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // Tant que le lecteur bouge (glisser, retour), le fond se fige : chaque image du geste reste fluide.
-        KawarpBackground(track?.cover, Modifier.fillMaxSize(), dim = if (page == PlayerPage.Art) 0.22f else 0.42f, animated = settings.animatedBackground && !gesturing)
+        KawarpBackground(
+            track?.cover, Modifier.fillMaxSize(), dim = if (page == PlayerPage.Art) 0.22f else 0.42f,
+            maxBrightness = if (page == PlayerPage.Art) 0.34f else 0.26f, animated = settings.animatedBackground && !gesturing,
+        )
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconBtn(R.drawable.ic_down_line, "Réduire", onClose)
@@ -232,15 +236,21 @@ fun PlayerScreen(vm: AppViewModel, page: PlayerPage, onPage: (PlayerPage) -> Uni
 
             if (track != null) {
                 val favorites by vm.favoriteIds.collectAsStateWithLifecycle()
-                Row(Modifier.fillMaxWidth().padding(start = 28.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp).padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(track.title, style = Type.PlayerTitle, color = Ink.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // Un titre trop long défile ; avec « Réduire les animations », il est coupé.
+                        val reduce = LocalReduceMotion.current
+                        Text(
+                            track.title, style = Type.PlayerTitle, color = Ink.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = if (reduce) Modifier else Modifier.basicMarquee(iterations = Int.MAX_VALUE, repeatDelayMillis = 3_000, initialDelayMillis = 2_000),
+                        )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             DownloadBadge(LocalDownloads.current[track.id], size = 16.dp)
                             if (track.explicit) ExplicitBadge()
                             Text(track.artist, style = Type.PlayerArtist, color = Ink.Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
+                    Spacer(Modifier.width(12.dp))
                     // « + » : ajouter le titre en cours à une playlist, sans passer par le menu.
                     var picking by remember { mutableStateOf(false) }
                     if (picking) PlaylistPicker(listOf(track), vm, onDismiss = { picking = false })

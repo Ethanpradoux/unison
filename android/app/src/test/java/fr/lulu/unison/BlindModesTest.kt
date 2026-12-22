@@ -63,6 +63,17 @@ class BlindModesTest {
         assertEquals(question.correct, revealed.forGuests().blind!!.current!!.correct)
     }
 
+    @Test fun expertLyricsRequireTheMissingWord() {
+        val question = BlindRound(tracks.first(), listOf("été", "hiver", "automne", "printemps"), 0, prompt = "Voici la saison ____")
+        val s = SessionSnapshot(members = listOf(Member("1", "Moi", 1, isHost = true)))
+        val config = BlindConfig(lyrics = true, expert = true)
+        val started = logic.apply(s, Cmd.BlindStart(tracks, config, listOf(question)), "1")
+        now = started.blind!!.roundStartMs
+        fun score(text: String) = logic.apply(started, Cmd.BlindAnswer(0, -1, text), "1").blind!!.scores.single().correct
+        assertEquals(1, score("ETE"))
+        assertEquals(0, score(question.track.title))
+    }
+
     @Test fun expertAnswersAreJudgedByHostAndHiddenUntilReveal() {
         var s = start(BlindConfig(expert = true), 2)
         now = s.blind!!.roundStartMs

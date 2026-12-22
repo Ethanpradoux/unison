@@ -19,6 +19,8 @@
   let count = $state(10);
   let seconds = $state(20);
   let mode = $state("Titres");
+  const expert = $derived(mode === "Expert" || mode === "Paroles + Expert");
+  const lyrics = $derived(mode === "Paroles" || mode === "Paroles + Expert");
   let faster = $state(false);
   let death = $state(false);
   let teams = $state(false);
@@ -99,7 +101,7 @@
       return;
     }
     const next = (mode === "Artistes" ? blind.artistRounds : blind.rounds)(source!.tracks, count, seconds * 1000);
-    if (mode === "Paroles") {
+    if (lyrics) {
       phase = "setup";
       const session = player.snap.sessionId;
       const token = ++request;
@@ -126,7 +128,7 @@
     if (hosting) {
       try {
         await invoke("shared_blind_start", { rounds: next, config: {
-          rounds: next.length, clipSeconds: seconds, expert: mode === "Expert",
+          rounds: next.length, clipSeconds: seconds, expert,
           impostor: mode === "Imposteur", artistOnly: mode === "Artistes", faster, teams: teams && player.snap.members.length >= 4
         } });
       } catch (e) { player.toast(String(e)); }
@@ -209,7 +211,7 @@
   function key(e: KeyboardEvent) {
     if (phase === "setup") return;
     if (e.key === "Escape") quit();
-    else if (mode !== "Expert" && phase === "guess" && ["1", "2", "3", "4"].includes(e.key) && Number(e.key) <= round.choices.length) reveal(Number(e.key) - 1);
+    else if (!expert && phase === "guess" && ["1", "2", "3", "4"].includes(e.key) && Number(e.key) <= round.choices.length) reveal(Number(e.key) - 1);
   }
 
   /** Les pages sont dans un conteneur animé, qui bornerait le plein écran : on remonte le jeu à côté de lui. */
@@ -239,7 +241,7 @@
     <p class="muted">Devine le titre à partir d'un extrait. Plus tu réponds vite, plus tu marques.</p>
     <h3>Mode</h3>
     <div class="chips">
-      {#each ["Titres", "Artistes", "Expert", "Paroles", ...(hosting ? ["Imposteur"] : [])] as name}
+      {#each ["Titres", "Artistes", "Expert", "Paroles", "Paroles + Expert", ...(hosting ? ["Imposteur"] : [])] as name}
         <button class="chip" class:active={mode === name} onclick={() => (mode = name)}>{name}</button>
       {/each}
       <button class="chip" class:active={faster} aria-pressed={faster} onclick={() => (faster = !faster)}>−2 s par manche</button>
@@ -249,6 +251,7 @@
         <button class="chip" class:active={teams} aria-pressed={teams} onclick={() => (teams = !teams)}>Deux équipes</button>
       {/if}
     </div>
+    {#if mode === "Paroles + Expert"}<p>Écris le mot manquant sans proposition de réponse.</p>{/if}
     {#if mode === "Paroles"}<p>Complète le dernier mot. Les morceaux sans paroles utilisables seront ignorés.</p>{/if}
     {#if mode === "Imposteur"}<p>Au moins trois joueurs, chacun au casque. Discutez puis votez pour la personne qui entend un autre morceau.</p>{/if}
     {#if mode === "Artistes"}<p>Un extrait par artiste · {playable} disponibles. Il faut quatre artistes différents.</p>{/if}
@@ -291,12 +294,12 @@
           <div class="count">{Math.ceil(left / 1000)}</div>
           <div class="time"><i style="width:{(left / duration) * 100}%"></i></div>
           <h2>{round.prompt || (mode === "Artistes" ? "Qui chante ?" : "Quel est ce titre ?")}</h2>
-          {#if mode === "Expert"}
+          {#if expert}
             <form onsubmit={(e) => {
               e.preventDefault();
-              if (input.trim()) reveal(blind.matchesTitle(input, round.track.title) ? round.correct : -1);
+              if (input.trim()) reveal(blind.matchesTitle(input, round.prompt ? round.choices[round.correct] : round.track.title) ? round.correct : -1);
             }}>
-              <input aria-label="Titre" placeholder="Titre" maxlength="256" bind:value={input} autocomplete="off" />
+              <input aria-label={round.prompt ? "Mot manquant" : "Titre"} placeholder={round.prompt ? "Mot manquant" : "Titre"} maxlength="256" bind:value={input} autocomplete="off" />
               <button class="btn primary" disabled={!input.trim()}>Valider</button>
             </form>
           {:else}

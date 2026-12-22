@@ -100,7 +100,7 @@
           <h1>{round.prompt || (game.config.artistOnly ? "Qui chante ?" : "Quel est ce titre ?")}</h1>
           {#if game.config.expert}
             <form onsubmit={e => { e.preventDefault(); answer(-1); }}>
-              <input bind:this={field} bind:value={input} maxlength="256" placeholder="Titre" aria-label="Titre" autocomplete="off" disabled={!ready || !!mine} />
+              <input bind:this={field} bind:value={input} maxlength="256" placeholder={round.prompt ? "Mot manquant" : "Titre"} aria-label={round.prompt ? "Mot manquant" : "Titre"} autocomplete="off" disabled={!ready || !!mine} />
               <button class="btn primary" disabled={!ready || !!mine || !input.trim() || pending !== null}>Valider</button>
             </form>
           {:else}

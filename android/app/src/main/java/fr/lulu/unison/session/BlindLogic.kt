@@ -58,7 +58,8 @@ class BlindLogic(
         if (t < g.roundStartMs || t >= g.deadlineMs) return s
         val choice = if (g.config.expert) {
             if (text.isNullOrBlank() || text.length > 256) return s
-            if (matchesTitle(text, r.track.title)) r.correct else (r.correct + 1) % r.choices.size
+            val expected = if (r.prompt.isEmpty()) r.track.title else r.choices.getOrNull(r.correct) ?: return s
+            if (matchesTitle(text, expected)) r.correct else (r.correct + 1) % r.choices.size
         } else index
         if (choice !in r.choices.indices || g.guessOf(by) != null || s.member(by) == null) return s
         val withGuess = s.copy(blind = g.copy(guesses = g.guesses + BlindGuess(by, choice, t - g.roundStartMs)), version = s.version + 1)

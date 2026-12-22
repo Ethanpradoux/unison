@@ -7,15 +7,15 @@ import fr.lulu.unison.model.SessionSnapshot
 import fr.lulu.unison.youtube.ArtistItem
 import java.text.Normalizer
 
-/** D'où vient ce qu'on écoute, affiché en haut du lecteur. [place] ou [session] : ce qu'ouvre un toucher. */
-data class PlayOrigin(val label: String, val place: PlayContext? = null, val session: Boolean = false)
+/** D'où vient ce qu'on écoute, affiché en haut du lecteur. [label] est vide si on ne le sait pas. [place] ou [session] : ce qu'ouvre un toucher. */
+data class PlayOrigin(val label: String = "", val place: PlayContext? = null, val session: Boolean = false)
 
 /** [context] : l'endroit d'où le titre en cours a été lancé, s'il est connu. */
 fun playOrigin(snap: SessionSnapshot, isHost: Boolean, context: PlayContext?): PlayOrigin = when {
     snap.shared -> PlayOrigin(if (isHost || snap.hostName.isBlank()) "Ta session" else "Session de ${snap.hostName}", session = true)
     snap.anchor.item?.addedBy == QueueItem.AUTO -> PlayOrigin("Radio automatique")
     context != null && context.title.isNotBlank() -> PlayOrigin("Depuis « ${context.title} »", place = context.takeIf { it.kind in PAGES })
-    else -> PlayOrigin("En écoute")
+    else -> PlayOrigin()
 }
 
 private val PAGES = setOf(

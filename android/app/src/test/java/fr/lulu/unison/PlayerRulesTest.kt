@@ -28,9 +28,9 @@ class PlayerRulesTest {
         assertEquals(PlayContext.Favorites, favorites.place)
         // « Les plus écoutés » n'a pas de page : le nom s'affiche sans s'ouvrir.
         assertNull(playOrigin(playing(), true, PlayContext.MostPlayed).place)
-        assertEquals("En écoute", playOrigin(playing(), true, null).label)
-        // Une file sans nom ne laisse pas de guillemets vides.
-        assertEquals("En écoute", playOrigin(playing(), true, PlayContext("~queue", "queue", "")).label)
+        assertEquals("", playOrigin(playing(), true, null).label)
+        // Une file sans nom n'affiche rien, pas même des guillemets vides.
+        assertEquals("", playOrigin(playing(), true, PlayContext("~queue", "queue", "")).label)
     }
 
     @Test

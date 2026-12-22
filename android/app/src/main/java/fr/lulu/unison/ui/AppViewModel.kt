@@ -407,7 +407,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         snapshot.distinctUntilChangedBy { listOf(it.anchor.item?.uid, it.shared, it.hostName) }, graph.nowPlaying.changes,
     ) { snap, _ ->
         playOrigin(snap, isHost, snap.anchor.item?.let { graph.nowPlaying.contextOf(it.track.id) })
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlayOrigin("En écoute"))
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlayOrigin())
 
     /** Avance ou recule de [deltaMs] dans le titre en cours. */
     fun seekBy(deltaMs: Long) {

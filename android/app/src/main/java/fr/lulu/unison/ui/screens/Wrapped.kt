@@ -102,8 +102,6 @@ private fun gradientFor(period: WrappedPeriod) = Gradients[((period.month ?: 0) 
 
 private fun title(period: WrappedPeriod) = if (period.isYear) "Ton année ${period.year}" else period.label.replaceFirstChar { it.uppercase() }
 
-// --- Accueil : bandeau ---
-
 // --- Liste ---
 
 @Composable

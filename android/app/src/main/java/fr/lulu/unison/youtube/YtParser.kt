@@ -77,6 +77,8 @@ data class CollectionPage(
     val isAlbum: Boolean,
     val tracks: List<Track>,
     val related: List<Section>,
+    /** Suite d'une longue playlist (YouTube en donne 100 titres à la fois) ; null quand tout est là. */
+    val continuation: String? = null,
 )
 
 data class ArtistPage(
@@ -86,6 +88,9 @@ data class ArtistPage(
     val description: String,
     val sections: List<Section>,
 )
+
+/** Un morceau de liste, et de quoi demander le suivant. */
+data class ItemsPage(val items: List<YtItem>, val continuation: String?)
 
 data class SectionsPage(val sections: List<Section>, val continuation: String?)
 
@@ -133,10 +138,7 @@ object YtParser {
             (h as? JsonObject)?.values?.firstOrNull() as? JsonObject
         }
         val titleNode = s["title"] ?: header?.get("title")
-        val items = (s["contents"] ?: s["items"]).array().mapNotNull { c ->
-            val o = c as? JsonObject ?: return@mapNotNull null
-            o[ROW]?.let { row(it as JsonObject) } ?: o[TWO_ROW]?.let { twoRow(it as JsonObject) }
-        }
+        val items = itemsOf(s)
         val more = titleNode.runs().firstNotNullOfOrNull { browseRef(it["navigationEndpoint"]) }
         return Section(titleNode.text(), items, more)
     }
@@ -222,8 +224,34 @@ object YtParser {
             isAlbum = isAlbum,
             tracks = tracks,
             related = all.filter { it !== main && it.items.isNotEmpty() && it.title.isNotBlank() },
+            continuation = if (isAlbum) null else root.findAll(PLAYLIST_SHELF).firstOrNull()?.let(::continuationOf),
         )
     }
+
+    /** La suite d'une liste, demandée avec sa continuation. */
+    fun itemsPage(root: JsonElement): ItemsPage {
+        // Forme actuelle : des lignes à ajouter, la dernière portant la suite. Forme ancienne : un bloc entier.
+        val block = root.findAll("appendContinuationItemsAction").firstOrNull()
+            ?: (root["continuationContents"] as? JsonObject)?.firstValue()
+            ?: return ItemsPage(emptyList(), null)
+        return ItemsPage(itemsOf(block), continuationOf(block))
+    }
+
+    /** Les playlists de la bibliothèque du compte ; null si YouTube ne montre pas de bibliothèque (session fermée). */
+    fun library(root: JsonElement): ItemsPage? =
+        root.findAll(GRID).firstOrNull()?.let { ItemsPage(itemsOf(it), continuationOf(it)) }
+
+    private fun contentsOf(block: JsonObject) = (block["contents"] ?: block["items"] ?: block["continuationItems"]).array()
+
+    private fun itemsOf(block: JsonObject): List<YtItem> = contentsOf(block).mapNotNull { c ->
+        val o = c as? JsonObject ?: return@mapNotNull null
+        (o[ROW] as? JsonObject)?.let(::row) ?: (o[TWO_ROW] as? JsonObject)?.let(::twoRow)
+    }
+
+    private fun continuationOf(block: JsonObject): String? =
+        contentsOf(block).firstNotNullOfOrNull { c ->
+            c["continuationItemRenderer"]?.findAll("continuationCommand")?.firstNotNullOfOrNull { it.string("token") }
+        } ?: block["continuations"].array().firstNotNullOfOrNull { it["nextContinuationData"].string("continuation") }
 
     fun artist(root: JsonElement): ArtistPage {
         val header = root.findAll("musicImmersiveHeaderRenderer").firstOrNull()

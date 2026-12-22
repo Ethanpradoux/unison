@@ -63,7 +63,7 @@ class YouTubeEngine(
     private val nowMs: () -> Long = System::currentTimeMillis,
     /** Dossier où garder le lecteur YouTube déjà préparé d'un lancement à l'autre ; null : rien n'est gardé. */
     private val cacheDir: File? = null,
-    /** Cookies de la session YouTube de l'utilisateur, s'il l'a connectée : seulement pour les titres réservés aux adultes. */
+    /** Cookies de la session YouTube de l'utilisateur, s'il l'a connectée : pour les titres réservés aux adultes et l'import de ses playlists. */
     private val signedInCookie: () -> String? = { null },
 ) {
     private val http = HttpClient(OkHttp) {
@@ -298,11 +298,15 @@ class YouTubeEngine(
     suspend fun suggestionsRaw(input: String): JsonObject =
         tube.getSearchSuggestions(YouTubeClient.WEB_REMIX, input).json()
 
-    suspend fun browseRaw(browseId: String, params: String? = null): JsonObject =
-        tube.browse(YouTubeClient.WEB_REMIX, browseId = browseId, params = params).json()
+    /** [signedIn] : avec la session de l'utilisateur, pour lire ses propres playlists. */
+    suspend fun browseRaw(browseId: String, params: String? = null, signedIn: Boolean = false): JsonObject =
+        tubeFor(signedIn).browse(YouTubeClient.WEB_REMIX, browseId = browseId, params = params, setLogin = signedIn).json()
 
-    suspend fun browseContinuationRaw(continuation: String): JsonObject =
-        tube.browse(YouTubeClient.WEB_REMIX, continuation = continuation).json()
+    suspend fun browseContinuationRaw(continuation: String, signedIn: Boolean = false): JsonObject =
+        tubeFor(signedIn).browse(YouTubeClient.WEB_REMIX, continuation = continuation, setLogin = signedIn).json()
+
+    private fun tubeFor(signedIn: Boolean): InnerTube =
+        if (signedIn) signedInFor(signedInCookie() ?: throw YouTubeSignedOutException()).tube else tube
 
     suspend fun nextRaw(videoId: String, playlistId: String? = null, params: String? = null): JsonObject =
         tube.next(YouTubeClient.WEB_REMIX, videoId = videoId, playlistId = playlistId, params = params).json()

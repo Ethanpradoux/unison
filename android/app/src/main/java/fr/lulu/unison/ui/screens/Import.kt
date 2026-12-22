@@ -13,12 +13,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -26,32 +29,43 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.lulu.unison.R
 import fr.lulu.unison.importer.ImportEntry
 import fr.lulu.unison.importer.ImportReport
 import fr.lulu.unison.importer.ImportTarget
 import fr.lulu.unison.importer.ImportUi
+import fr.lulu.unison.importer.RemoteList
+import fr.lulu.unison.importer.RemoteSource
 import fr.lulu.unison.model.Track
 import fr.lulu.unison.ui.AppViewModel
+import fr.lulu.unison.ui.Load
 import fr.lulu.unison.ui.LocalBottomInset
 import fr.lulu.unison.ui.LocalNav
-import fr.lulu.unison.ui.Load
+import fr.lulu.unison.ui.YouTubeSignIn
 import fr.lulu.unison.ui.components.CenterBox
+import fr.lulu.unison.ui.components.Cover
 import fr.lulu.unison.ui.components.GlassButton
 import fr.lulu.unison.ui.components.GlassPanel
 import fr.lulu.unison.ui.components.Glyph
@@ -70,7 +84,7 @@ import fr.lulu.unison.ui.theme.Type
 /** Types de fichiers proposés par le sélecteur : les exports CSV portent des types variés selon l'appareil. */
 private val CsvTypes = arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream")
 
-/** Import d'une bibliothèque exportée (Deezer, Spotify… via TuneMyMusic, Exportify) : aperçu, progression, bilan. */
+/** Import d'une bibliothèque : compte YouTube, lien d'une playlist, ou fichier CSV ; choix, progression, bilan. */
 @Composable
 fun ImportScreen(vm: AppViewModel) {
     val nav = LocalNav.current
@@ -81,9 +95,13 @@ fun ImportScreen(vm: AppViewModel) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TopBar("Importer une bibliothèque", onBack = nav.back)
         when (val s = state) {
-            ImportUi.Idle -> Intro(onPick = { pick.launch(CsvTypes) })
+            ImportUi.Idle -> Intro(vm, onPick = { pick.launch(CsvTypes) })
             ImportUi.Reading -> CenterBox(Modifier.fillMaxSize()) { Spinner() }
-            is ImportUi.Failed -> Notice(
+            is ImportUi.Choose -> Choose(s, onImport = { lists, favorites -> vm.importLists(s, lists, favorites) }, onCancel = vm::dismissImport)
+            is ImportUi.Fetching -> ProgressPanel("Lecture des playlists…", "${s.done} sur ${s.total}", s.done, s.total)
+            is ImportUi.Failed -> if (!s.fromFile) Notice(
+                "Import impossible", detail = s.message, icon = R.drawable.ic_info_line, action = "Retour", onAction = vm::dismissImport,
+            ) else Notice(
                 "Import impossible", detail = s.message, icon = R.drawable.ic_info_line,
                 action = "Choisir un autre fichier", onAction = { pick.launch(CsvTypes) },
             )
@@ -103,20 +121,160 @@ fun ImportScreen(vm: AppViewModel) {
 }
 
 @Composable
-private fun Intro(onPick: () -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.Gutter).padding(bottom = LocalBottomInset.current + 24.dp)) {
-        GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(18.dp)) {
-            Glyph(R.drawable.ic_import_line, tint = Ink.Accent, size = 32.dp)
-            Spacer(Modifier.height(12.dp))
-            Text("Retrouve ta musique d'ailleurs", style = Type.Heading, color = Ink.Primary)
-            Text(
-                "Exporte ta bibliothèque Deezer, Spotify ou Apple Music en fichier CSV (avec TuneMyMusic, Exportify ou Soundiiz), puis choisis ce fichier ici. " +
-                    "Chaque titre est recherché sur YouTube Music : tes titres favoris rejoignent tes favoris, chaque playlist devient une playlist Unison et tes artistes sont suivis.",
-                style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(top = 6.dp),
-            )
-            Spacer(Modifier.height(18.dp))
-            PrimaryButton("Choisir un fichier CSV", onPick, Modifier.fillMaxWidth(), icon = R.drawable.ic_import_line)
+private fun Intro(vm: AppViewModel, onPick: () -> Unit) {
+    val login by vm.youtubeLogin.collectAsStateWithLifecycle()
+    val signIn by vm.youtubeSignIn.collectAsStateWithLifecycle()
+    val connected by vm.offerYouTubeImport.collectAsStateWithLifecycle()
+    val connect = rememberYouTubeSignIn(vm)
+    // Connecté depuis cet écran : c'est pour importer, inutile de reposer la question.
+    LaunchedEffect(connected) { if (connected) vm.openYouTubeImport() }
+    var link by rememberSaveable { mutableStateOf("") }
+
+    Column(
+        Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = Space.Gutter).padding(bottom = LocalBottomInset.current + 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        ImportCard(R.drawable.ic_music_line, "Importer depuis YouTube Music", "Tes playlists et tes titres aimés, copiés tels quels. Tu choisis lesquels.") {
+            when {
+                login != null -> PrimaryButton("Choisir mes playlists", vm::openYouTubeImport, Modifier.fillMaxWidth())
+                !vm.microGInstalled() -> Text("$MICROG_MISSING Sinon, colle le lien d'une playlist publique ci-dessous.", style = Type.Caption, color = Ink.Tertiary)
+                signIn != YouTubeSignIn.Idle -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Spinner() }
+                else -> PrimaryButton("Se connecter avec microG", connect, Modifier.fillMaxWidth())
+            }
         }
+        ImportCard(R.drawable.ic_link_line, "Importer avec un lien", "Une playlist publique YouTube Music ou Deezer, ou un profil Deezer public pour voir toutes ses playlists.") {
+            val submit = { if (link.isNotBlank()) vm.openImportLink(link) }
+            InputField(link, { link = it.take(500) }, "Colle le lien ici", R.drawable.ic_link_line, ImeAction.Go, submit)
+            Spacer(Modifier.height(12.dp))
+            PrimaryButton("Continuer", submit, Modifier.fillMaxWidth(), enabled = link.isNotBlank())
+        }
+        ImportCard(
+            R.drawable.ic_import_line, "Importer un fichier CSV",
+            "Pour Spotify, Apple Music et les autres : exporte ta bibliothèque avec TuneMyMusic, Exportify ou Soundiiz, puis choisis le fichier. " +
+                "Favoris, playlists et artistes suivis sont repris.",
+        ) { GlassButton("Choisir un fichier CSV", onPick, Modifier.fillMaxWidth()) }
+    }
+}
+
+@Composable
+private fun ImportCard(icon: Int, title: String, detail: String, action: @Composable () -> Unit) {
+    GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(18.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Glyph(icon, tint = Ink.Accent, size = 24.dp)
+            Spacer(Modifier.width(12.dp))
+            Text(title, style = Type.Heading, color = Ink.Primary)
+        }
+        Text(detail, style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp))
+        action()
+    }
+}
+
+/** Les playlists trouvées, à cocher ; pour une seule, où la mettre. */
+@Composable
+private fun Choose(s: ImportUi.Choose, onImport: (List<RemoteList>, Boolean) -> Unit, onCancel: () -> Unit) {
+    val single = s.lists.singleOrNull()
+    // Un compte peut suivre des dizaines de playlists : on part de rien plutôt que de tout importer par mégarde.
+    var picked by remember(s) { mutableStateOf(if (single != null) setOf(single.id) else emptySet()) }
+    var favorites by remember(s) { mutableStateOf(single?.liked == true) }
+    Column(Modifier.fillMaxSize().padding(bottom = LocalBottomInset.current + 12.dp)) {
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = Space.Gutter)) {
+            if (single != null) item {
+                GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(18.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Cover(single.cover, 64.dp)
+                        Spacer(Modifier.width(14.dp))
+                        Column {
+                            Text(single.title, style = Type.Heading, color = Ink.Primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(listOf(s.source.label, single.detail).filter { it.isNotBlank() }.joinToString(" · "), style = Type.Body, color = Ink.Secondary)
+                        }
+                    }
+                    Text("Où mettre les titres ?", style = Type.Label, color = Ink.Secondary, modifier = Modifier.padding(top = 20.dp, bottom = 4.dp))
+                    Option("Dans une playlist", "Une playlist du même nom sera complétée", !favorites, Role.RadioButton) { favorites = false }
+                    Option("Dans mes favoris", "", favorites, Role.RadioButton) { favorites = true }
+                }
+            } else {
+                item {
+                    Row(Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Que veux-tu importer ?", style = Type.Heading, color = Ink.Primary)
+                            Text("Une playlist du même nom sera complétée.", style = Type.Caption, color = Ink.Tertiary)
+                        }
+                        val all = picked.size == s.lists.size
+                        GlassButton(if (all) "Aucune" else "Toutes", { picked = if (all) emptySet() else s.lists.map { it.id }.toSet() })
+                    }
+                }
+                items(s.lists, key = { it.id }) { l ->
+                    Option(l.title, if (l.liked) "Vers tes favoris" else l.detail, l.id in picked, Role.Checkbox, l) {
+                        picked = if (l.id in picked) picked - l.id else picked + l.id
+                    }
+                }
+            }
+            item {
+                Text(
+                    if (s.source == RemoteSource.DEEZER) "Deezer donne le nom des titres ; chacun est ensuite cherché sur YouTube Music. Tu peux quitter cet écran pendant ce temps."
+                    else "Les titres sont copiés tels quels, sans recherche.",
+                    style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(horizontal = 4.dp, vertical = 14.dp),
+                )
+            }
+        }
+        // Toujours visible, même au bout de cent playlists.
+        Row(Modifier.padding(start = Space.Gutter, end = Space.Gutter, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            GlassButton("Annuler", onCancel)
+            PrimaryButton(
+                if (single != null || picked.isEmpty()) "Importer" else "Importer (${picked.size})",
+                { onImport(s.lists.filter { it.id in picked }, single != null && favorites) },
+                Modifier.weight(1f).alpha(if (picked.isEmpty()) 0.4f else 1f), icon = R.drawable.ic_import_line, enabled = picked.isNotEmpty(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Option(title: String, detail: String, checked: Boolean, role: Role, list: RemoteList? = null, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().semantics { this.role = role; selected = checked }.pressable(scale = 0.985f, onClick = onClick).padding(vertical = 8.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (list != null) {
+            if (list.liked) Box(Modifier.size(48.dp).clip(Radius.Item).background(Ink.FillStrong), contentAlignment = Alignment.Center) { Glyph(R.drawable.ic_heart_fill, tint = Ink.Accent, size = 22.dp) }
+            else Cover(list.cover, 48.dp)
+            Spacer(Modifier.width(14.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = Type.Row, color = Ink.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (detail.isNotBlank()) Text(detail, style = Type.Caption, color = Ink.Tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.width(12.dp))
+        val shape = if (role == Role.RadioButton) CircleShape else RoundedCornerShape(8.dp)
+        Box(Modifier.size(26.dp).clip(shape).background(if (checked) Ink.Accent else Ink.FillStrong), contentAlignment = Alignment.Center) {
+            if (checked) Glyph(R.drawable.ic_check_line, tint = Color.White, size = 18.dp)
+        }
+    }
+}
+
+/** Champ d'une ligne, avec son icône et un bouton pour l'effacer. */
+@Composable
+private fun InputField(value: String, onChange: (String) -> Unit, hint: String, icon: Int, action: ImeAction, onSubmit: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().height(50.dp).clip(Radius.Item).background(Ink.FillHover).padding(start = 14.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Glyph(icon, tint = Ink.Secondary, size = 20.dp)
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) Text(hint, style = Type.Row, color = Ink.Tertiary)
+            BasicTextField(
+                value = value,
+                onValueChange = onChange,
+                singleLine = true,
+                textStyle = Type.Row.copy(color = Ink.Primary),
+                cursorBrush = SolidColor(Ink.Accent),
+                keyboardOptions = KeyboardOptions(imeAction = action),
+                keyboardActions = KeyboardActions(onAny = { onSubmit() }),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (value.isNotEmpty()) IconBtn(R.drawable.ic_close_line, "Effacer", { onChange("") }, size = 42.dp, iconSize = 18.dp, tint = Ink.Secondary)
     }
 }
 
@@ -156,12 +314,18 @@ private fun Line(icon: Int, label: String, value: String) {
 }
 
 @Composable
-private fun Progress(s: ImportUi.Running) {
-    val fraction = if (s.total > 0) s.done.toFloat() / s.total else 0f
+private fun Progress(s: ImportUi.Running) = ProgressPanel(
+    if (s.artists) "Recherche des artistes…" else "Recherche des titres…",
+    "${s.done} titres sur ${s.total} · ${s.found} retrouvés", s.done, s.total,
+)
+
+@Composable
+private fun ProgressPanel(title: String, detail: String, done: Int, total: Int) {
+    val fraction = if (total > 0) done.toFloat() / total else 0f
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.Gutter)) {
         GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(18.dp)) {
-            Text(if (s.artists) "Recherche des artistes…" else "Recherche des titres…", style = Type.Heading, color = Ink.Primary)
-            Text("${s.done} titres sur ${s.total} · ${s.found} retrouvés", style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(top = 4.dp))
+            Text(title, style = Type.Heading, color = Ink.Primary)
+            Text(detail, style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(top = 4.dp))
             Box(Modifier.padding(top = 16.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(Ink.FillStrong)) {
                 Box(Modifier.fillMaxWidth(fraction.coerceIn(0.02f, 1f)).height(6.dp).clip(RoundedCornerShape(50)).background(Color.White))
             }
@@ -185,6 +349,9 @@ private fun Report(name: String, r: ImportReport, onManual: (ImportEntry.Song) -
                 if (r.ignored > 0) Line(R.drawable.ic_info_line, "Ignorés (doublons, lignes vides…)", "${r.ignored}")
                 if (r.failed > 0) {
                     Text("${r.failed} recherches ont échoué faute de réseau.", style = Type.Caption, color = Ink.Accent, modifier = Modifier.padding(top = 8.dp))
+                }
+                if (r.failedLists.isNotEmpty()) {
+                    Text("Playlists non lues, à réessayer : " + r.failedLists.joinToString(", "), style = Type.Caption, color = Ink.Accent, modifier = Modifier.padding(top = 8.dp))
                 }
                 Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (r.failed > 0) GlassButton("Reprendre", onRetry, icon = R.drawable.ic_refresh_line)
@@ -237,27 +404,7 @@ private fun ManualMatch(entry: ImportEntry.Song, vm: AppViewModel, onDismiss: ()
             "Choisis la bonne version pour « ${(entry.target as? ImportTarget.Playlist)?.name ?: "Favoris"} »",
             style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp),
         )
-        Row(
-            Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().height(50.dp).clip(Radius.Item).background(Ink.FillHover).padding(start = 14.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Glyph(R.drawable.ic_search_line, tint = Ink.Secondary, size = 20.dp)
-            Spacer(Modifier.width(10.dp))
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                if (input.isEmpty()) Text("Titre, artiste…", style = Type.Row, color = Ink.Tertiary)
-                BasicTextField(
-                    value = input,
-                    onValueChange = { input = it.take(120) },
-                    singleLine = true,
-                    textStyle = Type.Row.copy(color = Ink.Primary),
-                    cursorBrush = SolidColor(Ink.Accent),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { submit() }),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            if (input.isNotEmpty()) IconBtn(R.drawable.ic_close_line, "Effacer", { input = "" }, size = 42.dp, iconSize = 18.dp, tint = Ink.Secondary)
-        }
+        InputField(input, { input = it.take(120) }, "Titre, artiste…", R.drawable.ic_search_line, ImeAction.Search, submit, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
             when (val r = results) {
                 Load.Loading -> CenterBox { Spinner() }

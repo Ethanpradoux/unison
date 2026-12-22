@@ -298,7 +298,7 @@ fun CollectionScreen(browseId: String, vm: AppViewModel) {
     var attempt by remember { mutableIntStateOf(0) }
     val load by produceState<Load<fr.lulu.unison.youtube.CollectionPage>>(Load.Loading, browseId, attempt) {
         value = Load.Loading
-        value = vm.collection(browseId)
+        vm.collectionPages(browseId).collect { value = it }
     }
     val snap by vm.snapshot.collectAsStateWithLifecycle()
     val saved by vm.saved.collectAsStateWithLifecycle()

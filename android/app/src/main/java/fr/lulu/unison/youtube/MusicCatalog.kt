@@ -33,7 +33,9 @@ interface MusicCatalog {
     suspend fun search(query: String, filter: SearchFilter): List<YtItem>
     suspend fun suggestions(input: String): List<String>
     suspend fun home(): List<Section>
+    /** Une playlist longue arrive par morceaux : [CollectionPage.continuation] se demande avec [more]. */
     suspend fun collection(browseId: String): CollectionPage
+    suspend fun more(continuation: String): ItemsPage = ItemsPage(emptyList(), null)
     suspend fun artist(browseId: String): ArtistPage
     suspend fun browse(browseId: String, params: String?): List<Section>
     /** Titres proches de [videoId], pour prolonger la file. */
@@ -44,11 +46,35 @@ interface MusicCatalog {
     suspend fun explore(videoId: String): Explored = Explored(radio = radio(videoId))
 }
 
+/** La page complétée par sa suite [next]. */
+fun CollectionPage.plus(next: ItemsPage): CollectionPage = copy(
+    tracks = tracks + next.items.filterIsInstance<SongItem>().map { it.track }.map { if (it.cover.isBlank()) it.copy(cover = thumbnail) else it },
+    // Une suite vide ou qui renvoie à elle-même ne mène nulle part.
+    continuation = next.continuation?.takeIf { it != continuation && next.items.isNotEmpty() },
+)
+
+/** Tous les titres d'une playlist, quelle que soit sa longueur. Un morceau qui manque fait échouer l'ensemble. */
+suspend fun MusicCatalog.fullCollection(browseId: String): CollectionPage {
+    var page = collection(browseId)
+    repeat(MAX_PAGES) {
+        page = page.plus(more(page.continuation ?: return page))
+    }
+    return page
+}
+
+/** Garde-fou : 20 000 titres. */
+const val MAX_PAGES = 200
+
+/** La session YouTube manque ou n'est plus valable. */
+class YouTubeSignedOutException : Exception("Ta session YouTube n'est plus valable : déconnecte puis reconnecte ton compte.")
+
 /**
  * Catalogue YouTube Music. Le JSON est déjà décodé hors du fil principal ; sa lecture par [YtParser] (des
  * centaines de titres pour une grosse playlist) l'est aussi, pour ne pas saccader l'écran qui attend la page.
+ *
+ * Avec [signedIn], les pages sont lues avec le compte de l'utilisateur : seulement pour importer ses playlists.
  */
-class YouTubeCatalog(private val yt: YouTubeEngine) : MusicCatalog {
+class YouTubeCatalog(private val yt: YouTubeEngine, private val signedIn: Boolean = false) : MusicCatalog {
     private suspend fun <T> parse(block: () -> T): T = withContext(Dispatchers.Default) { block() }
 
     override suspend fun search(query: String, filter: SearchFilter): List<YtItem> =
@@ -75,7 +101,23 @@ class YouTubeCatalog(private val yt: YouTubeEngine) : MusicCatalog {
         out.filter { it.title.isNotBlank() }.distinctBy { it.title }
     }
 
-    override suspend fun collection(browseId: String): CollectionPage = yt.browseRaw(browseId).let { parse { YtParser.collection(it, browseId) } }
+    override suspend fun collection(browseId: String): CollectionPage =
+        yt.browseRaw(browseId, signedIn = signedIn).let { parse { YtParser.collection(it, browseId) } }
+
+    override suspend fun more(continuation: String): ItemsPage =
+        yt.browseContinuationRaw(continuation, signedIn).let { parse { YtParser.itemsPage(it) } }
+
+    /** Les playlists du compte connecté, créées ou enregistrées. */
+    suspend fun libraryPlaylists(): List<PlaylistItem> {
+        var page = yt.browseRaw("FEmusic_liked_playlists", signedIn = true).let { parse { YtParser.library(it) } } ?: throw YouTubeSignedOutException()
+        val out = page.items.toMutableList()
+        repeat(MAX_PAGES) {
+            val next = page.continuation ?: return@repeat
+            page = more(next).let { if (it.items.isEmpty() || it.continuation == next) it.copy(continuation = null) else it }
+            out += page.items
+        }
+        return out.filterIsInstance<PlaylistItem>().distinctBy { it.browseId }
+    }
 
     override suspend fun artist(browseId: String): ArtistPage = yt.browseRaw(browseId).let { parse { YtParser.artist(it) } }
 

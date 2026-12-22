@@ -149,6 +149,18 @@ object LibraryCsv {
         return ImportPlan(songs, artists, skipped)
     }
 
+    /** Les titres d'un import dans le même format : un import venu d'un lien se reprend alors comme un fichier. */
+    fun write(songs: List<ImportEntry.Song>): String = buildString {
+        append("Track name,Artist name,Album,Playlist name,Type,Duration\n")
+        songs.forEach { s ->
+            val list = (s.target as? ImportTarget.Playlist)?.name
+            val seconds = s.durationMs / 1_000
+            listOf(s.title, s.artist, s.album, list.orEmpty(), if (list == null) "Favorite" else "Playlist", "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}")
+                .joinTo(this, ",") { "\"" + it.replace("\"", "\"\"") + "\"" }
+            append('\n')
+        }
+    }
+
     private fun song(line: Int, title: String, artist: String, album: String, duration: String, seconds: Boolean, target: ImportTarget): ImportEntry.Song {
         val d = parseDuration(duration, seconds)
         return ImportEntry.Song(line, title, artist, album, d, target)

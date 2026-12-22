@@ -293,6 +293,16 @@ private fun App(vm: AppViewModel, incoming: String?, consumeIncoming: () -> Unit
         else if (JoinInfo.inspect(text) is JoinInfo.Companion.Parsed.Outdated) togetherOpen = true
     }
 
+    // Un lien de playlist partagé vers Unison ouvre la page d'import, par-dessus le lecteur s'il est ouvert.
+    val showImport by vm.showImport.collectAsStateWithLifecycle()
+    LaunchedEffect(showImport) {
+        if (!showImport) return@LaunchedEffect
+        vm.importShown()
+        playerOpen = false
+        togetherOpen = false
+        navController.navigate("import") { launchSingleTop = true }
+    }
+
     val nav = remember(navController) {
         Nav(
             back = { navController.popBackStack() },

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
@@ -31,21 +32,23 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import fr.lulu.unison.R
 import fr.lulu.unison.ui.AppViewModel
+import fr.lulu.unison.ui.LocalNav
 import fr.lulu.unison.ui.YouTubeSignIn
 import fr.lulu.unison.ui.components.GlassButton
 import fr.lulu.unison.ui.components.GlassPanel
+import fr.lulu.unison.ui.components.PrimaryButton
 import fr.lulu.unison.ui.components.Spinner
 import fr.lulu.unison.ui.theme.Ink
 import fr.lulu.unison.ui.theme.Type
 import fr.lulu.unison.youtube.MicroG
 import kotlinx.coroutines.delay
 
-/** Réglages : le compte YouTube, connecté par microG RE, pour les titres réservés aux adultes. */
+/** La connexion au compte YouTube par microG : à poser une fois dans l'écran, la valeur rendue la lance. */
 @Composable
-fun YouTubeAccountPanel(vm: AppViewModel) {
+fun rememberYouTubeSignIn(vm: AppViewModel): () -> Unit {
     val context = LocalContext.current
-    val login by vm.youtubeLogin.collectAsStateWithLifecycle()
     val signIn by vm.youtubeSignIn.collectAsStateWithLifecycle()
     val chooser = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data ?: return@rememberLauncherForActivityResult
@@ -53,16 +56,31 @@ fun YouTubeAccountPanel(vm: AppViewModel) {
         val type = data.getStringExtra(AccountManager.KEY_ACCOUNT_TYPE) ?: MicroG.ACCOUNT_TYPE
         context.findActivity()?.let { vm.startYouTubeSignIn(it, Account(name, type)) }
     }
+    (signIn as? YouTubeSignIn.OpenSession)?.let { open ->
+        SessionOpener(open.url) { cookie -> vm.finishYouTubeSignIn(open.account, cookie) }
+    }
+    return { runCatching { chooser.launch(MicroG.chooseAccountIntent()) } }
+}
+
+/** Réglages : le compte YouTube, connecté par microG RE, pour les titres réservés aux adultes et ses playlists. */
+@Composable
+fun YouTubeAccountPanel(vm: AppViewModel) {
+    val nav = LocalNav.current
+    val login by vm.youtubeLogin.collectAsStateWithLifecycle()
+    val signIn by vm.youtubeSignIn.collectAsStateWithLifecycle()
+    val offer by vm.offerYouTubeImport.collectAsStateWithLifecycle()
+    val connect = rememberYouTubeSignIn(vm)
+    val import = { vm.openYouTubeImport(); nav.import() }
 
     GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
         val current = login
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(current?.account ?: "Titres réservés aux adultes", style = Type.Row, color = Ink.Primary)
+                Text(current?.account ?: "Tes playlists et les titres réservés aux adultes", style = Type.Row, color = Ink.Primary)
                 Text(
                     when {
-                        current != null -> "Connecté : sert seulement aux titres que YouTube réserve aux adultes"
-                        else -> "YouTube ne les donne qu'à un compte connecté et majeur. La connexion passe par microG RE : " +
+                        current != null -> "Connecté : sert aux titres que YouTube réserve aux adultes, et à importer tes playlists quand tu le demandes"
+                        else -> "Importe tes playlists, et écoute les titres que YouTube réserve aux comptes majeurs. La connexion passe par microG RE : " +
                             "Unison ne voit jamais ton mot de passe."
                     },
                     style = Type.Caption, color = Ink.Tertiary,
@@ -75,24 +93,31 @@ fun YouTubeAccountPanel(vm: AppViewModel) {
         }
         Spacer(Modifier.height(12.dp))
         when {
-            current != null -> GlassButton("Déconnecter", vm::signOutYouTube, Modifier.fillMaxWidth())
-            !vm.microGInstalled() -> Text(
-                "Installe microG RE (celui des applis Morphe) et connecte-y ton compte Google pour activer cette option.",
-                style = Type.Caption, color = Ink.Secondary,
-            )
-            else -> GlassButton(
-                "Se connecter avec microG",
-                { runCatching { chooser.launch(MicroG.chooseAccountIntent()) } },
-                Modifier.fillMaxWidth(),
-                enabled = signIn == YouTubeSignIn.Idle,
-            )
+            current != null -> {
+                PrimaryButton("Importer mes playlists", import, Modifier.fillMaxWidth(), icon = R.drawable.ic_import_line)
+                Spacer(Modifier.height(10.dp))
+                GlassButton("Déconnecter", vm::signOutYouTube, Modifier.fillMaxWidth())
+            }
+            !vm.microGInstalled() -> Text(MICROG_MISSING, style = Type.Caption, color = Ink.Secondary)
+            else -> GlassButton("Se connecter avec microG", connect, Modifier.fillMaxWidth(), enabled = signIn == YouTubeSignIn.Idle)
         }
     }
 
-    (signIn as? YouTubeSignIn.OpenSession)?.let { open ->
-        SessionOpener(open.url) { cookie -> vm.finishYouTubeSignIn(open.account, cookie) }
+    if (offer) Sheet(vm::declineYouTubeImport) {
+        Column(Modifier.padding(horizontal = 22.dp, vertical = 8.dp)) {
+            Text("Compte connecté", style = Type.Heading, color = Ink.Primary)
+            Text(
+                "Veux-tu importer tes playlists et tes titres aimés de YouTube Music ? Tu choisiras lesquels.",
+                style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(top = 4.dp, bottom = 18.dp),
+            )
+            PrimaryButton("Choisir mes playlists", import, Modifier.fillMaxWidth(), icon = R.drawable.ic_import_line)
+            Spacer(Modifier.height(10.dp))
+            GlassButton("Plus tard", vm::declineYouTubeImport, Modifier.fillMaxWidth())
+        }
     }
 }
+
+const val MICROG_MISSING = "Installe microG RE (celui des applis Morphe) et connecte-y ton compte Google pour activer cette option."
 
 /**
  * Ouvre l'adresse de connexion donnée par microG dans une page invisible : Google la redirige vers

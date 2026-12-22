@@ -7,6 +7,9 @@ import android.util.Log
 import fr.lulu.unison.library.Library
 import fr.lulu.unison.model.Track
 import fr.lulu.unison.youtube.MusicCatalog
+import fr.lulu.unison.youtube.YouTubeCatalog
+import fr.lulu.unison.youtube.YouTubeSignedOutException
+import fr.lulu.unison.youtube.fullCollection
 import fr.lulu.unison.youtube.SearchFilter
 import fr.lulu.unison.youtube.SongItem
 import kotlinx.coroutines.CancellationException
@@ -113,11 +116,20 @@ data class ImportReport(
     /** Artistes suivis grâce à l'import. */
     val artists: Int = 0,
     val artistsNotFound: List<String> = emptyList(),
+    /** Playlists dont la lecture a échoué : à importer de nouveau. */
+    val failedLists: List<String> = emptyList(),
 )
+
+/** D'où viennent les playlists proposées. */
+enum class RemoteSource(val label: String) { YOUTUBE_ACCOUNT("YouTube Music"), YOUTUBE_LINK("YouTube Music"), DEEZER("Deezer") }
 
 sealed interface ImportUi {
     data object Idle : ImportUi
     data object Reading : ImportUi
+    /** Playlists trouvées par un lien ou dans un compte : l'utilisateur choisit lesquelles importer. */
+    data class Choose(val source: RemoteSource, val name: String, val lists: List<RemoteList>) : ImportUi
+    /** Lecture des playlists choisies. */
+    data class Fetching(val done: Int, val total: Int) : ImportUi
     data class Ready(val name: String, val plan: ImportPlan) : ImportUi
     data class Running(
         val name: String,
@@ -130,11 +142,12 @@ sealed interface ImportUi {
     data class Finished(val name: String, val report: ImportReport) : ImportUi
     /** Un import a été interrompu (app fermée) : on peut le reprendre là où il en était. */
     data class Interrupted(val name: String) : ImportUi
-    data class Failed(val message: String) : ImportUi
+    data class Failed(val message: String, val fromFile: Boolean = true) : ImportUi
 }
 
 /**
- * Import d'une bibliothèque exportée d'un autre service (fichier CSV) : favoris, playlists et artistes.
+ * Import d'une bibliothèque d'un autre service : fichier CSV (favoris, playlists et artistes), playlists du
+ * compte YouTube, ou lien d'une playlist YouTube ou Deezer.
  * Les correspondances trouvées sont gardées sur le téléphone au fil de l'eau : un import interrompu
  * reprend sans refaire les recherches déjà faites. Écrire deux fois le même import ne crée pas de doublon.
  */
@@ -143,6 +156,9 @@ class Importer(
     private val library: Library,
     private val catalog: MusicCatalog,
     private val scope: CoroutineScope,
+    /** Les playlists du compte YouTube connecté. */
+    private val account: YouTubeCatalog,
+    private val deezer: DeezerLists,
     /** Abonnement aux artistes de l'import (branché par les abonnements). */
     private val followArtists: suspend (List<ImportEntry.Artist>) -> Pair<Int, List<String>> = { 0 to it.map { a -> a.name } },
 ) {
@@ -191,6 +207,123 @@ class Importer(
         }
     }
 
+    /** Propose les playlists du compte YouTube connecté. */
+    fun openYouTubeAccount() = choose {
+        val lists = account.libraryPlaylists()
+            .filter { it.browseId != LIKED && it.browseId != SAVED_EPISODES }
+            .map { RemoteList(it.browseId, it.title, it.subtitle, it.thumbnail) }
+        ImportUi.Choose(RemoteSource.YOUTUBE_ACCOUNT, "YouTube Music", listOf(RemoteList(LIKED, "Titres aimés", "Vers tes favoris", "", liked = true)) + lists)
+    }
+
+    /** Lit la playlist ou le profil que désigne [text] ; faux si ce n'est pas un lien reconnu. */
+    fun openLink(text: String): Boolean {
+        val link = ImportLink.parse(text) ?: return false
+        choose { describe(link) }
+        return true
+    }
+
+    private fun choose(load: suspend () -> ImportUi) {
+        if (job?.isActive == true) return
+        _state.value = ImportUi.Reading
+        job = scope.launch {
+            _state.value = try {
+                load()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failure(e)
+            }
+        }
+    }
+
+    private suspend fun describe(link: ImportLink): ImportUi = when (link) {
+        is ImportLink.DeezerShort -> describe(deezer.resolve(link) ?: throw ImportException("Ce lien n'ouvre ni une playlist ni un profil Deezer."))
+        is ImportLink.DeezerPlaylist -> deezer.playlist(link.id).let { ImportUi.Choose(RemoteSource.DEEZER, it.title, listOf(it)) }
+        is ImportLink.DeezerProfile -> {
+            val (name, lists) = deezer.profile(link.id)
+            if (lists.isEmpty()) throw ImportException("Ce profil Deezer n'a aucune playlist publique.")
+            ImportUi.Choose(RemoteSource.DEEZER, name, lists)
+        }
+        is ImportLink.YouTubePlaylist -> {
+            val page = catalog.collection("VL${link.id}")
+            if (page.tracks.isEmpty()) throw ImportException("Cette playlist YouTube est introuvable, vide ou privée.")
+            val list = RemoteList("VL${link.id}", page.title.ifBlank { "Playlist YouTube" }, trackCount(page.info), page.thumbnail)
+            ImportUi.Choose(RemoteSource.YOUTUBE_LINK, list.title, listOf(list))
+        }
+    }
+
+    /** « 1 Md de vues • 182 titres • 13 heures » : seul le nombre de titres aide à choisir. */
+    private fun trackCount(info: String): String =
+        info.split("•").map { it.trim() }.firstOrNull { part -> listOf("titre", "track", "song").any { it in part.lowercase() } }.orEmpty()
+
+    private fun failure(e: Exception): ImportUi {
+        Log.w(TAG, "lecture impossible : ${e::class.simpleName}")
+        val message = when (e) {
+            is ImportException, is YouTubeSignedOutException -> e.message
+            else -> null
+        }
+        return ImportUi.Failed(message ?: "Lecture impossible, vérifie ta connexion.", fromFile = false)
+    }
+
+    /** Importe les playlists choisies. [toFavorites] : dans les favoris plutôt que dans des playlists. */
+    fun importLists(source: RemoteSource, name: String, lists: List<RemoteList>, toFavorites: Boolean = false) {
+        if (job?.isActive == true || lists.isEmpty()) return
+        _state.value = ImportUi.Fetching(0, lists.size)
+        job = scope.launch {
+            // Les noms sont réglés avant toute écriture : deux playlists homonymes ne se mélangent pas.
+            val names = uniqueNames(lists.map { it.title })
+            val targets = lists.mapIndexed { i, l -> if (toFavorites || l.liked) ImportTarget.Favorites else ImportTarget.Playlist(names[i]) }
+            if (source == RemoteSource.DEEZER) importDeezer(name, lists, targets) else importYouTube(source, name, lists, targets)
+        }
+    }
+
+    /** Les titres viennent de YouTube Music avec leur identifiant : rien à rechercher. */
+    private suspend fun importYouTube(source: RemoteSource, name: String, lists: List<RemoteList>, targets: List<ImportTarget>) {
+        val from = if (source == RemoteSource.YOUTUBE_ACCOUNT) account else catalog
+        var favorites = 0
+        val playlists = LinkedHashMap<String, Int>()
+        val failed = readAll(lists) { i, list ->
+            val tracks = from.fullCollection(list.id).tracks.distinctBy { it.id }
+            withContext(Dispatchers.IO) {
+                when (val t = targets[i]) {
+                    ImportTarget.Favorites -> { library.importFavorites(tracks); favorites += tracks.size }
+                    is ImportTarget.Playlist -> { if (tracks.isNotEmpty()) library.importPlaylist(t.name, tracks); playlists[t.name] = tracks.size }
+                }
+            }
+        } ?: return
+        _state.value = ImportUi.Finished(name, ImportReport(favorites, playlists, emptyList(), 0, 0, failedLists = failed))
+    }
+
+    /** Deezer ne donne que des noms : ils suivent ensuite le même chemin qu'un fichier, reprise comprise. */
+    private suspend fun importDeezer(name: String, lists: List<RemoteList>, targets: List<ImportTarget>) {
+        val songs = mutableListOf<ImportEntry.Song>()
+        val failed = readAll(lists) { i, list -> songs += deezer.songs(list, targets[i], songs.size + 1) } ?: return
+        withContext(Dispatchers.IO) { dir.mkdirs(); pendingCsv.writeText(LibraryCsv.write(songs)); pendingName.writeText(name); matchesFile.delete() }
+        run(name, ImportPlan(songs, emptyList(), 0), HashMap(), failed)
+    }
+
+    /** Lit chaque playlist, avec un nouvel essai. Renvoie celles qui ont échoué, ou null si aucune n'a pu être lue. */
+    private suspend fun readAll(lists: List<RemoteList>, read: suspend (Int, RemoteList) -> Unit): List<String>? {
+        val failed = mutableListOf<String>()
+        var last: Exception? = null
+        lists.forEachIndexed { i, list ->
+            for (attempt in 0..1) {
+                try {
+                    read(i, list)
+                    break
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "playlist illisible (${e::class.simpleName}), essai ${attempt + 1}")
+                    if (attempt == 0) delay(LIST_RETRY_MS) else { failed += list.title; last = e }
+                }
+            }
+            _state.value = ImportUi.Fetching(i + 1, lists.size)
+        }
+        last?.takeIf { failed.size == lists.size }?.let { _state.value = failure(it); return null }
+        return failed
+    }
+
     /** Lance l'import préparé (ou reprend celui qui a été interrompu). */
     fun start() {
         if (job?.isActive == true) return
@@ -217,7 +350,7 @@ class Importer(
         _state.value = ImportUi.Idle
     }
 
-    private suspend fun run(name: String, plan: ImportPlan, known: MutableMap<String, Track?>) {
+    private suspend fun run(name: String, plan: ImportPlan, known: MutableMap<String, Track?>, failedLists: List<String> = emptyList()) {
         val total = plan.songs.distinctBy { it.key }.size
         var found = known.values.count { it != null }
         var done = known.size
@@ -265,7 +398,7 @@ class Importer(
         val (followed, missingArtists) = runCatching { followArtists(plan.artists) }.getOrElse { 0 to plan.artists.map { it.name } }
         // Tout s'est bien passé : rien à reprendre (sauf si des recherches ont échoué faute de réseau).
         if (report.failed == 0) withContext(Dispatchers.IO) { pendingCsv.delete(); pendingName.delete(); matchesFile.delete() }
-        _state.value = ImportUi.Finished(name, report.copy(artists = followed, artistsNotFound = missingArtists))
+        _state.value = ImportUi.Finished(name, report.copy(artists = followed, artistsNotFound = missingArtists, failedLists = failedLists))
     }
 
     /** Recherche manuelle d'un titre non trouvé : le titre choisi rejoint sa destination. */
@@ -321,6 +454,10 @@ class Importer(
     private fun File.readTextOrNull() = runCatching { if (exists()) readText() else null }.getOrNull()
 
     private companion object {
+        const val TAG = "UnisonImport"
         const val MAX_BYTES = 8 * 1024 * 1024
+        const val LIST_RETRY_MS = 2_000L
+        const val LIKED = "VLLM"
+        const val SAVED_EPISODES = "VLSE"
     }
 }

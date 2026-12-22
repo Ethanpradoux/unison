@@ -81,6 +81,8 @@ A YouTube Music player with a shared queue, offline downloads and word-by-word l
 - Computed on the phone from a log of each play (`wrapped.db`, included in Android backup). Listening time is estimated: a track skipped early only counts for the time it was played. Plays made before this version are not in the log.
 
 ### 🔁 Import your library
+- **YouTube Music** (Android): connect your account through microG RE and pick the playlists and liked tracks to copy. No search needed, the tracks are the same.
+- **A link** (Android): paste, or share to Unison, a public YouTube Music or Deezer playlist, or a public Deezer profile to pick from all its playlists.
 - Import a **CSV export** from another service (for example from [TuneMyMusic](https://www.tunemymusic.com), Deezer format included) from Settings or the Library.
 - Liked tracks go to your favourites, each playlist becomes a Unison playlist, artists become follows.
 - Tracks are matched through YouTube Music search. A final report lists what was imported, what was not found (with a manual search) and what was skipped. An interrupted import can be resumed.
@@ -133,7 +135,7 @@ A YouTube Music player with a shared queue, offline downloads and word-by-word l
 - **Bass Booster** (`BassBoost`): a Media3 audio processor (low-shelf biquad around 100 Hz, input headroom, limiter), updated live without reloading the track.
 - **Sources** (`source/`): `MusicSource`, `YouTubeSource`, the addon client, `TrackMatcher` and `SourceResolver` (chosen source first, YouTube Music as a fallback); a network guard checks every hop of a source stream.
 - **Library** (`library/`, `artists/`): Room database (schema versioned in `android/app/schemas/`) for favourites, playlists, history, downloads and followed artists.
-- **Import** (`importer/`): a RFC 4180 CSV parser with columns detected by header name, then a scored YouTube Music search per line.
+- **Import** (`importer/`): YouTube playlists copied by track id; Deezer playlists read from its public API then matched like a CSV; a RFC 4180 CSV parser with columns detected by header name, then a scored YouTube Music search per line.
 
 The Android app lives in [`android/`](android), the desktop (Linux and Windows) app in [`pc/`](pc), and the account backend in `supabase/`.
 

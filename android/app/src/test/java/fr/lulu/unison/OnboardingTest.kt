@@ -45,6 +45,16 @@ class OnboardingTest {
         assertEquals(ids(local), ids(Onboarding.starters(local, listOf(emptyList(), emptyList()))))
     }
 
+    @Test fun firstImportedArtistsAreChecked() {
+        val imported = (1..12).map { a("i$it") }
+        assertEquals(ids(imported.take(6)), ids(Onboarding.precheck(imported, emptySet(), emptySet(), emptySet())))
+        // Décoché à la main : il ne revient pas, et le septième ne prend pas sa place.
+        val six = ids(imported.take(6)).toSet()
+        assertEquals(emptyList<String>(), ids(Onboarding.precheck(imported, six - "i2", six, setOf("i2"))))
+        // L'import avance et l'ordre change : jamais plus de six cochés d'office.
+        assertEquals(listOf("n1"), ids(Onboarding.precheck(listOf(a("n1"), a("n2")) + imported, emptySet(), (1..5).map { "i$it" }.toSet(), emptySet())))
+    }
+
     @Test fun similarArtistsFollowThePickedOne() {
         val grid = listOf(a("1"), a("2"), a("3"))
         val out = Onboarding.insertSimilar(grid, "2", listOf(a("3"), a("8"), a("8"), a("9"), a("10")))

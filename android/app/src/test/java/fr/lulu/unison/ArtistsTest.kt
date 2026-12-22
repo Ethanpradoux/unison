@@ -135,6 +135,14 @@ class SubscriptionsTest {
         assertEquals(listOf("thea", "g"), store.allSubscriptions().map { it.browseId })
     }
 
+    @Test fun findingArtistsFollowsNobody() = runBlocking {
+        val catalog = ArtistCatalog(mapOf("THÉA" to listOf(artist("thea", "Théa")), "Inconnu" to listOf(artist("z", "Quelqu'un d'autre"))), emptyMap())
+        val store = MemoryStore()
+        val found = Subscriptions(store, catalog, scope).findArtists(listOf("THÉA", "Theá", "Inconnu"))
+        assertEquals(listOf("THÉA" to "thea", "Inconnu" to null), found.map { (name, a) -> name to a?.browseId })
+        assertTrue(store.allSubscriptions().isEmpty())
+    }
+
     @Test fun radioPicksPreferArtistsHeardAndSkipKnownTracks() = runBlocking {
         val store = MemoryStore()
         store.subscribe((1..5).map { SubscriptionRow("a$it", "Artiste $it", "", 0) })

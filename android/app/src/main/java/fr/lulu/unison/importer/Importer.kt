@@ -174,6 +174,10 @@ class Importer(
     val state: StateFlow<ImportUi> = _state.asStateFlow()
     private var job: Job? = null
 
+    private val _artistCounts = MutableStateFlow<Map<String, Int>>(emptyMap())
+    /** Les noms d'artiste des titres importés depuis l'ouverture de l'app, et leur nombre de titres (voir [ImportArtists]). */
+    val artistCounts: StateFlow<Map<String, Int>> = _artistCounts.asStateFlow()
+
     init {
         scope.launch(Dispatchers.IO) {
             if (pendingCsv.exists() && _state.value == ImportUi.Idle) _state.value = ImportUi.Interrupted(pendingName.readTextOrNull() ?: "Import")
@@ -290,6 +294,7 @@ class Importer(
                     is ImportTarget.Playlist -> { if (tracks.isNotEmpty()) library.importPlaylist(t.name, tracks); playlists[t.name] = tracks.size }
                 }
             }
+            _artistCounts.update { ImportArtists.add(it, tracks.map { t -> t.artist }) }
         } ?: return
         _state.value = ImportUi.Finished(name, ImportReport(favorites, playlists, emptyList(), 0, 0, failedLists = failed))
     }
@@ -351,6 +356,8 @@ class Importer(
     }
 
     private suspend fun run(name: String, plan: ImportPlan, known: MutableMap<String, Track?>, failedLists: List<String> = emptyList()) {
+        // Connus dès la lecture, sans attendre la recherche de chaque titre.
+        _artistCounts.update { ImportArtists.add(it, plan.songs.map { s -> s.artist }) }
         val total = plan.songs.distinctBy { it.key }.size
         var found = known.values.count { it != null }
         var done = known.size

@@ -37,11 +37,12 @@ class HomeReplayTest {
     private fun heard(id: String, artist: String = "A$id", plays: Int = 5, heat: Double = 3.0, ago: Int = 1, title: String = "Titre $id") =
         HistoryRow(cols(id, artist, title), now - ago * day, plays, heat, now - ago * day)
     private fun liked(id: String, artist: String = "A$id", ago: Int = 200) = FavoriteRow(cols(id, artist), now - ago * day)
-    private fun count(id: String, plays: Int, ago: Int, artist: String = "A$id") = PlayCount(Track(id, "Titre $id", artist), plays, now - ago * day)
+    private fun count(id: String, plays: Int, ago: Int, artist: String = "A$id", days: Int = 2) = PlayCount(Track(id, "Titre $id", artist), plays, days, now - ago * day)
     private fun build(
         history: List<HistoryRow> = emptyList(), favorites: List<FavoriteRow> = emptyList(), counts: List<PlayCount> = emptyList(),
         hidden: Set<String> = emptySet(), hiddenArtists: Set<String> = emptySet(), seed: Int = 1,
-    ) = HomeReplay.build(history, favorites, counts, hidden, hiddenArtists, now, seed)
+        trusted: Set<String> = (history.map { it.track.toTrack() } + favorites.map { it.track.toTrack() } + counts.map { it.track }).flatMap(Recommend::artistKeys).toSet(),
+    ) = HomeReplay.build(history, favorites, counts, trusted, hidden, hiddenArtists, now, seed)
 
     @Test fun whatYouPlayTheseDaysHottestFirst() {
         val rows = (1..5).map { heard("$it", heat = it.toDouble()) } + heard("once", plays = 1, heat = 1.0) + heard("cold", heat = 3.0, ago = 60)
@@ -51,7 +52,7 @@ class HomeReplayTest {
     }
 
     @Test fun forgottenSongsComeBackButNotRecentOnes() {
-        val counts = (1..4).map { count("old$it", 10, 60) } + count("recent", 50, 2) + count("rare", 2, 90)
+        val counts = (1..4).map { count("old$it", 10, 60) } + count("recent", 50, 2) + count("rare", 2, 90) + count("oneDay", 9, 90, days = 1)
         val favorites = listOf(liked("never"), liked("new", ago = 3), liked("played"))
         val history = listOf(heard("played", plays = 1, heat = 0.1, ago = 5))
         assertEquals(setOf("old1", "old2", "old3", "old4", "never"), build(history, favorites, counts).missed.map { it.id }.toSet())
@@ -71,6 +72,18 @@ class HomeReplayTest {
         val r = build(rows)
         assertEquals(listOf("Tyler, The Creator", "Justice"), r.artists.map { it.name })
         assertEquals(setOf("Tyler, The Creator", "Justice"), r.bestOf.map { it.name }.toSet())
+    }
+
+    @Test fun anArtistTriedOnceStaysOut() {
+        // Un après-midi à essayer BLACKPINK, au milieu d'écoutes d'Orelsan.
+        val rows = (1..6).map { heard("b$it", "BLACKPINK", plays = 3, heat = 4.0) } + (1..5).map { heard("o$it", "Orelsan") }
+        val counts = (1..6).map { count("b$it", 3, 1, "BLACKPINK", days = 1) }
+        val r = build(rows, counts = counts, trusted = setOf("orelsan"))
+        assertEquals(listOf("Orelsan"), r.artists.map { it.name })
+        assertTrue((r.hot + r.missed + r.loved + r.bestOf.flatMap { it.tracks }).all { it.artist == "Orelsan" })
+        assertEquals(5, r.hot.size)
+        // Un titre mis en favori suffit à lever le doute sur lui.
+        assertTrue("b1" in build(rows, listOf(liked("b1", "BLACKPINK")), counts, trusted = setOf("orelsan", "blackpink")).hot.map { it.id })
     }
 
     @Test fun hiddenSongsAndArtistsStayAway() {

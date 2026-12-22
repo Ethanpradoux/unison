@@ -73,6 +73,15 @@ object Frecency {
     /** Deux écoutes d'un même contexte à moins de ce délai n'en font qu'une (une playlist enchaînée compte une fois). */
     const val SESSION_GAP_MS = 30 * 60_000L
 
+    /** Temps passé sur un titre avant qu'il entre dans l'historique. */
+    const val HEARD_MS = 2_000L
+
+    /** Temps passé sur un titre avant qu'il compte comme écouté. */
+    const val LISTEN_MS = 30_000L
+
+    /** Temps à passer sur un titre de [durationMs] pour qu'il compte : la moitié d'un titre court, 30 s si la durée est inconnue (0). */
+    fun listenMs(durationMs: Long): Long = if (durationMs <= 0) LISTEN_MS else (durationMs / 2).coerceIn(HEARD_MS, LISTEN_MS)
+
     fun at(heat: Double, heatAt: Long, now: Long): Double {
         if (heat <= 0.0) return 0.0
         val age = (now - heatAt).coerceAtLeast(0L).toDouble()
@@ -136,16 +145,18 @@ object HomeRank {
     /**
      * Raccourcis du haut de l'accueil : les plus chauds, avec toujours les [recent] derniers écoutés,
      * du plus récent au plus ancien. Sans assez d'écoutes, [cold] complète dans son ordre.
+     * Un artiste essayé une seule fois n'y a pas sa place, sauf s'il est suivi ([followed], des browseId).
      */
     fun shortcuts(
         rows: List<PlayContextRow>,
         live: Map<String, PlayContext>,
         cold: List<PlayContext>,
         now: Long,
+        followed: Set<String> = emptySet(),
         slots: Int = 6,
         recent: Int = 2,
     ): List<PlayContext> {
-        val heard = valid(rows, live)
+        val heard = valid(rows, live).filter { (ctx, row) -> ctx.kind != ContextKind.ARTIST || ctx.id in followed || cameBack(row) }
         val latest = heard.sortedByDescending { it.second.lastAt }.take(recent)
         val hottest = heard.sortedByDescending { Frecency.at(it.second.heat, it.second.heatAt, now) }
         val chosen = (latest + hottest).distinctBy { it.first.key }.take(slots)
@@ -153,6 +164,9 @@ object HomeRank {
         val keys = chosen.mapTo(HashSet()) { it.key }
         return chosen + cold.filter { keys.add(it.key) }.take(slots - chosen.size)
     }
+
+    /** Lancé lors d'au moins deux séances : la première donne une chaleur de 1, chaque retour en ajoute à ce qu'il en reste. */
+    private fun cameBack(row: PlayContextRow): Boolean = row.heat > 1.0
 
     /**
      * Garde la place des raccourcis déjà affichés ([old], leurs clés) : un raccourci qu'on vient de toucher ne

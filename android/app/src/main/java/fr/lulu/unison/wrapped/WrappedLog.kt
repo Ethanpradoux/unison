@@ -17,6 +17,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import fr.lulu.unison.library.PlayCount
 import fr.lulu.unison.model.Track
 import kotlinx.coroutines.flow.Flow
+import java.time.Instant
 import java.time.ZoneId
 
 /**
@@ -41,7 +42,7 @@ data class PlayEventRow(
 /** Écoutes d'un titre depuis toujours. */
 data class PlayCountRow(
     val trackId: String, val title: String, val artist: String, val album: String, val cover: String, val durationMs: Long,
-    val plays: Int, val lastAt: Long,
+    val plays: Int, val days: Int, val lastAt: Long,
 )
 
 /** Le plus grand rang connu pour un appareil. */
@@ -84,7 +85,7 @@ interface WrappedDao {
     suspend fun trackIds(): List<String>
 
     @Query(
-        "SELECT trackId, title, artist, album, cover, durationMs, COUNT(*) AS plays, MAX(playedAt) AS lastAt FROM play_event " +
+        "SELECT trackId, title, artist, album, cover, durationMs, COUNT(*) AS plays, COUNT(DISTINCT playedAt / 86400000) AS days, MAX(playedAt) AS lastAt FROM play_event " +
             "GROUP BY trackId HAVING plays >= 2 ORDER BY plays DESC LIMIT :limit",
     )
     suspend fun counts(limit: Int): List<PlayCountRow>
@@ -146,7 +147,13 @@ class WrappedLog(context: Context, private val device: String, private val zone:
 
     /** Les titres les plus écoutés depuis toujours (au moins deux fois). */
     suspend fun counts(limit: Int = 600): List<PlayCount> =
-        dao.counts(limit).map { PlayCount(Track(it.trackId, it.title, it.artist, it.album, it.cover, it.durationMs), it.plays, it.lastAt) }
+        dao.counts(limit).map { PlayCount(Track(it.trackId, it.title, it.artist, it.album, it.cover, it.durationMs), it.plays, it.days, it.lastAt) }
+
+    /** L'artiste et le jour (celui d'ici) de chaque écoute depuis [since], pour savoir vers qui l'on revient. */
+    suspend fun artistDays(since: Long): List<Pair<String, Long>> {
+        val here = zone()
+        return dao.between(since, Long.MAX_VALUE).map { it.artist to Instant.ofEpochMilli(it.playedAt).atZone(here).toLocalDate().toEpochDay() }
+    }
 
     /** Nombre d'écoutes d'une période. */
     suspend fun count(period: WrappedPeriod): Int = dao.count(period.start(zone()), period.end(zone()))

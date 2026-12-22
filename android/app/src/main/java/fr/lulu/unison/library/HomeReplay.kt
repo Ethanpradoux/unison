@@ -4,8 +4,8 @@ import fr.lulu.unison.model.Track
 import kotlin.math.ln
 import kotlin.random.Random
 
-/** Un titre du journal des écoutes : combien de fois on l'a écouté depuis toujours, et la dernière fois. */
-data class PlayCount(val track: Track, val plays: Int, val lastAt: Long)
+/** Un titre du journal des écoutes : combien de fois et combien de jours on l'a écouté depuis toujours, et la dernière fois. */
+data class PlayCount(val track: Track, val plays: Int, val days: Int, val lastAt: Long)
 
 /** Un artiste qu'on écoute, reconnu par un de ses titres : l'historique ne connaît que son nom. */
 data class HeardArtist(val name: String, val track: Track)
@@ -34,6 +34,9 @@ object HomeReplay {
     private const val FAVORITE_PLAYS = 3
 
     /**
+     * [trusted] : les artistes qu'on aime à coup sûr. Un artiste essayé une fois, même pour plusieurs titres, n'a
+     * pas sa place ici ; « Réécouter » suffit à le retrouver.
+     *
      * [seed] fait varier le choix d'une visite à l'autre. Un même [seed] redonne le même ordre, même si la
      * bibliothèque a un peu changé entre-temps : rien ne bouge sous le doigt.
      */
@@ -41,12 +44,14 @@ object HomeReplay {
         history: List<HistoryRow>,
         favorites: List<FavoriteRow>,
         counts: List<PlayCount>,
+        trusted: Set<String>,
         hidden: Set<String>,
         hiddenArtists: Set<String>,
         now: Long,
         seed: Int,
     ): Replay {
         fun wanted(t: Track) = t.id !in hidden && !Recommend.isHiddenArtist(t, hiddenArtists)
+        fun sure(t: Track) = Recommend.artistKeys(t).any { it in trusted }
         fun luck(id: String) = Random(seed * 31 + id.hashCode()).nextDouble()
         val used = HashSet<String>()
         // Le clip et l'album d'un même morceau ne font qu'un.
@@ -61,7 +66,7 @@ object HomeReplay {
         val likedIds = liked.mapTo(HashSet()) { it.track.trackId }
 
         val hot = keep(
-            rows.filter { it.plays >= 2 || it.track.trackId in likedIds }
+            rows.filter { it.track.trackId in likedIds || (it.plays >= 2 && sure(it.track.toTrack())) }
                 .map { it.track.toTrack() to Frecency.at(it.heat, it.heatAt, now) * if (it.track.trackId in likedIds) 1.5 else 1.0 }
                 .filter { it.second >= 0.5 }.sortedByDescending { it.second }.map { it.first }.unused(ROW),
         )
@@ -71,7 +76,7 @@ object HomeReplay {
         for (p in plays.values) lastAt[p.track.id] = maxOf(lastAt[p.track.id] ?: 0, p.lastAt)
         // Un favori jamais écouté compte depuis le jour où on l'a ajouté.
         val old = (liked.map { Triple(it.track.toTrack(), (plays[it.track.trackId]?.plays ?: 0) + FAVORITE_PLAYS, lastAt[it.track.trackId] ?: it.addedAt) } +
-            plays.values.filter { it.track.id !in likedIds && it.plays >= FAVORITE_PLAYS }.map { Triple(it.track, it.plays, lastAt.getValue(it.track.id)) })
+            plays.values.filter { it.track.id !in likedIds && it.plays >= FAVORITE_PLAYS && it.days >= 2 }.map { Triple(it.track, it.plays, lastAt.getValue(it.track.id)) })
             .filter { now - it.third > MISSED_AFTER_MS }
         val missed = keep(old.sortedByDescending { ln(1.0 + it.second) * (0.4 + luck(it.first.id)) }.map { it.first }.unused(ROW))
 
@@ -84,7 +89,8 @@ object HomeReplay {
         }
         val heard = HashMap<String, Heard>()
         fun hear(t: Track, points: Double) {
-            val key = Recommend.mainArtist(t).ifEmpty { return }
+            val key = Recommend.mainArtist(t)
+            if (key !in trusted) return
             val h = heard.getOrPut(key) { Heard(t) }
             h.score += points
             val song = Recommend.songKey(t)

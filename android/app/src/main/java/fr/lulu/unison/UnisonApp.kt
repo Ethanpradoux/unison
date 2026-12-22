@@ -56,6 +56,8 @@ import fr.lulu.unison.update.UpdateManager
 import fr.lulu.unison.youtube.MicroGInstaller
 import fr.lulu.unison.wrapped.WrappedLog
 import fr.lulu.unison.youtube.HomeCache
+import fr.lulu.unison.library.ArtistFeedCache
+import fr.lulu.unison.library.ExploreCache
 import fr.lulu.unison.library.RecommendCache
 import fr.lulu.unison.library.ShownLog
 import fr.lulu.unison.youtube.MusicCatalog
@@ -112,6 +114,8 @@ class AppGraph(private val app: Application) {
     val catalog: MusicCatalog = YouTubeCatalog(youtube)
     val homeCache = HomeCache(File(app.cacheDir, "home.json"))
     val recommendCache = RecommendCache(File(app.cacheDir, "recommend.json"))
+    val exploreCache = ExploreCache(File(app.cacheDir, "explore.json"))
+    val artistFeedCache = ArtistFeedCache(File(app.cacheDir, "artists.json"))
     /** Suggestions déjà montrées, pour les renouveler. */
     val shownLog = ShownLog(File(app.noBackupFilesDir, "shown.json"))
     /** Sources importées par l'utilisateur (aucune par défaut). */

@@ -26,8 +26,13 @@ import fr.lulu.unison.library.Recommendations
 import fr.lulu.unison.library.LocalMusic
 import fr.lulu.unison.library.LocalTrackId
 import fr.lulu.unison.library.HomeRank
+import fr.lulu.unison.library.HomeReplay
+import fr.lulu.unison.library.Replay
+import fr.lulu.unison.library.ArtistFeedCache
+import fr.lulu.unison.library.ExploreCache
 import fr.lulu.unison.library.PlayContext
 import fr.lulu.unison.library.RewindItem
+import fr.lulu.unison.youtube.Explored
 import fr.lulu.unison.youtube.YtParser
 import fr.lulu.unison.library.LibraryEntry
 import fr.lulu.unison.library.LibraryHit
@@ -135,8 +140,8 @@ sealed interface Busy {
 /** Un Wrapped de la liste : sa période, son nombre d'écoutes, s'il est prêt (période finie) et s'il a déjà été ouvert. */
 data class WrappedEntry(val period: WrappedPeriod, val plays: Int, val ready: Boolean, val seen: Boolean)
 
-/** Les Wrapped qui ont de quoi raconter, les plus récents d'abord, et celui à annoncer sur l'accueil. */
-data class WrappedHome(val entries: List<WrappedEntry> = emptyList(), val banner: WrappedEntry? = null)
+/** Les Wrapped qui ont de quoi raconter, les plus récents d'abord, et le dernier prêt pas encore ouvert, signalé dans les réglages. */
+data class WrappedHome(val entries: List<WrappedEntry> = emptyList(), val unseen: WrappedEntry? = null)
 
 /** Ce que l'accueil montre de la session : écoute partagée, nombre de membres, nom de l'hôte. */
 data class SessionSummary(val shared: Boolean, val members: Int, val hostName: String) {
@@ -253,6 +258,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val rewind: StateFlow<List<RewindItem>> = combine(library.contexts, places, library.historyRows, shortcuts) { rows, (live, _), history, top ->
         HomeRank.rewind(rows, live, history, exclude = top.orEmpty().mapTo(HashSet()) { it.key })
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val _replay = MutableStateFlow(Replay())
+    /** Ce qu'on aime déjà, à réécouter ; composé à chaque chargement de l'accueil, pas à chaque écoute. */
+    val replay: StateFlow<Replay> = _replay.asStateFlow()
+
+    private val _homeSeed = MutableStateFlow(kotlin.random.Random.nextInt())
+    /** Change à chaque nouvelle composition de l'accueil. */
+    val homeSeed: StateFlow<Int> = _homeSeed.asStateFlow()
+
+    private fun loadReplay() = viewModelScope.launch {
+        val rows = library.historyRows.first()
+        val favorites = library.favoriteRows()
+        val counts = runCatching { graph.wrapped.counts() }.getOrDefault(emptyList())
+        val now = System.currentTimeMillis()
+        val trusted = trustedArtists(library.allSubscriptions(), library.favorites.first(), now)
+        _replay.value = withContext(Dispatchers.Default) {
+            HomeReplay.build(rows, favorites, counts, trusted, hiddenRecommendations.value, hiddenArtists.value, now, _homeSeed.value)
+        }
+    }
 
     // --- Hors ligne ---
 
@@ -534,13 +558,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val devWrappedNoMin: StateFlow<Boolean> = graph.prefs.devWrappedNoMin.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     fun setDevMode(on: Boolean) = viewModelScope.launch { graph.prefs.setDevMode(on) }
     fun setDevWrappedNoMin(on: Boolean) = viewModelScope.launch { graph.prefs.setDevWrappedNoMin(on) }
-    /** Les Wrapped terminés sont de nouveau annoncés sur l'accueil. */
+    /** Les Wrapped terminés sont de nouveau signalés comme nouveaux. */
     fun resetWrappedSeen() = viewModelScope.launch { graph.prefs.resetWrappedSeen() }
 
     /**
      * Un Wrapped par mois écoulé et un par année écoulée, prêts dès le 1er du mois suivant (le 1er janvier pour
      * l'année) ; le mois et l'année en cours ne sont qu'un aperçu. Seules les périodes qui ont assez d'écoutes
-     * y figurent. [WrappedHome.banner] : le plus récent Wrapped prêt qu'on n'a pas encore ouvert.
+     * y figurent. [WrappedHome.unseen] : le plus récent Wrapped prêt qu'on n'a pas encore ouvert.
      */
     val wrappedHome: StateFlow<WrappedHome> = combine(graph.wrapped.firstPlay.distinctUntilChanged(), graph.prefs.wrappedSeen, wrappedTick, devWrappedNoMin) { first, seen, _, noMin ->
         val minPlays = if (noMin) 1 else fr.lulu.unison.wrapped.WrappedStats.MIN_PLAYS
@@ -560,7 +584,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return withContext(Dispatchers.IO) { graph.wrapped.build(period, if (devWrappedNoMin.value) 1 else fr.lulu.unison.wrapped.WrappedStats.MIN_PLAYS) }
     }
 
-    /** Un Wrapped terminé qu'on vient d'ouvrir n'est plus annoncé sur l'accueil. */
+    /** Un Wrapped terminé qu'on vient d'ouvrir n'est plus signalé comme nouveau. */
     fun markWrappedSeen(key: String) = viewModelScope.launch {
         val period = WrappedPeriod.parse(key) ?: return@launch
         if (period.isOver(System.currentTimeMillis(), ZoneId.systemDefault())) graph.prefs.markWrappedSeen(key)
@@ -655,12 +679,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun loadArtistFeed() = viewModelScope.launch {
-        _artistFeed.value = runCatching {
-            val scores = ArtistRank.scores(
-                library.allSubscriptions(), library.historyRows.first(), library.contexts.first(), System.currentTimeMillis(),
-            )
-            subscriptions.feed(scores = scores)
-        }.getOrNull()?.takeIf { it.artists.isNotEmpty() }
+        val followed = library.allSubscriptions()
+        if (followed.isEmpty()) { _artistFeed.value = null; return@launch }
+        val scores = ArtistRank.scores(followed, library.historyRows.first(), library.contexts.first(), System.currentTimeMillis())
+        // Les artistes viennent du téléphone et leurs sorties de la dernière fois : rien à attendre pour les montrer.
+        val before = _artistFeed.value ?: graph.artistFeedCache.read().let { ArtistFeed(emptyList(), it?.popular.orEmpty(), it?.releases.orEmpty()) }
+        _artistFeed.value = before.copy(artists = ArtistRank.order(followed, scores))
+        val next = try { subscriptions.feed(scores = scores) } catch (e: CancellationException) { throw e } catch (_: Exception) { return@launch }
+        if (next.popular.isEmpty() && next.releases.isEmpty()) return@launch
+        _artistFeed.value = next
+        graph.artistFeedCache.write(ArtistFeedCache.Stored(next.popular, next.releases))
     }
 
     fun setPreferMyArtists(on: Boolean) = viewModelScope.launch { graph.prefs.setPreferMyArtists(on) }
@@ -706,20 +734,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val recommendations: StateFlow<Recommendations> = _recommendations.asStateFlow()
     private var recommendJob: Job? = null
 
+    private var exploreJob: Job? = null
+
     /**
-     * Refait les recommandations quand elles ont plus de [RECOMMEND_TTL_MS] ou que les goûts ont changé ; [force] les
-     * refait tout de suite. Sans réseau, les dernières restent affichées.
+     * Refait les recommandations quand elles ont plus de [RECOMMEND_TTL_MS] ou que les goûts ont changé ; [renew] en
+     * compose d'autres dans tous les cas. Sans réseau, les dernières restent affichées.
      */
-    private fun loadRecommendations(force: Boolean = false): Job {
+    private fun loadRecommendations(renew: Boolean = false): Job {
         recommendJob?.takeIf { it.isActive }?.let { return it }
         return viewModelScope.launch {
-            try { recommend(force) } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w("Unison", "recommandations", e) }
+            try { recommend(renew) } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w("Unison", "recommandations", e) }
         }.also { recommendJob = it }
     }
 
-    private suspend fun recommend(force: Boolean) {
+    /**
+     * Compose tout de suite une sélection avec ce que YouTube Music a déjà répondu ces derniers jours, puis lui
+     * redemande en arrière-plan ce qui date, pour la prochaine fois : l'accueil ne change pas pendant qu'on le regarde.
+     * Le réseau n'est attendu que s'il manque trop de réponses.
+     */
+    private suspend fun recommend(renew: Boolean) {
         val now = System.currentTimeMillis()
-        val cached = _recommendations.value.takeIf { !it.isEmpty } ?: graph.recommendCache.read()?.also { _recommendations.value = it }
+        val cached = _recommendations.value.takeIf { !it.isEmpty } ?: graph.recommendCache.read()
+        // Au lancement, un téléphone lent met du temps à composer : la dernière sélection comble l'attente.
+        if (cached != null && _recommendations.value.isEmpty) viewModelScope.launch {
+            delay(FIRST_PAINT_MS)
+            if (_recommendations.value.isEmpty) _recommendations.value = cached
+        }
         val hidden = hiddenRecommendations.value
         val hiddenArtists = graph.hiddenArtists.value
         val favorites = library.favorites.first()
@@ -729,33 +769,62 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val followed = library.allSubscriptions()
         fun allowed(t: Track) = t.id !in hidden && !Recommend.isHiddenArtist(t, hiddenArtists)
         // Peu d'écoutes : les favoris, puis un titre de chaque artiste suivi, disent déjà quelque chose.
-        val sure = withContext(Dispatchers.Default) {
-            val trusted = Recommend.regulars(graph.wrapped.artistDays(now - REGULAR_WINDOW_MS)) +
-                followed.map { Recommend.artistKey(it.name) } + favorites.flatMap(Recommend::artistKeys)
-            Recommend.sure(tastes, trusted)
-        }
+        val sure = trustedArtists(followed, favorites, now).let { trusted -> withContext(Dispatchers.Default) { Recommend.sure(tastes, trusted) } }
         var starts = Recommend.seeds(sure, favorites.take(60).filter(::allowed))
         if (starts.size < Recommend.MIN_SEEDS && followed.isNotEmpty()) {
-            val popular = runCatching { subscriptions.feed().popular }.getOrDefault(emptyList())
-            starts = Recommend.seeds(sure, favorites.take(60).filter(::allowed) + popular.filter(::allowed))
+            val popular = _artistFeed.value?.popular?.ifEmpty { null } ?: runCatching { subscriptions.feed().popular }.getOrDefault(emptyList())
+            val names = followed.mapTo(HashSet()) { Recommend.artistKey(it.name) }
+            // Un duo peut commencer par quelqu'un d'autre : le mix porte de préférence le nom d'un artiste suivi.
+            val mine = popular.filter(::allowed).sortedByDescending { Recommend.mainArtist(it) in names }
+            starts = Recommend.seeds(sure, favorites.take(60).filter(::allowed) + mine)
         }
         starts = Recommend.completeSeeds(starts, tastes)
         if (starts.isEmpty()) { Log.i("Unison", "recommandations : pas encore de goûts connus"); return }
-        if (!force && !Recommend.isStale(cached, starts.map { it.id }, now, RECOMMEND_TTL_MS)) return
 
-        val found = Recommend.exploreAll(starts.map { it.id }) { id ->
-            withTimeoutOrNull(12_000) {
-                try { catalog.explore(id) } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                    Log.w("Unison", "titres proches indisponibles (${e::class.simpleName}: ${e.message})"); null
-                }
+        val answers = graph.exploreCache.read().filterValues { now - it.at < ExploreCache.KEEP_MS }
+        val ready = starts.filter { it.id in answers }
+        val change = renew || Recommend.isStale(cached, starts.map { it.id }, now, RECOMMEND_TTL_MS)
+        val instant = change && ready.isNotEmpty() && ready.size * 2 >= starts.size &&
+            publish(ready, answers.mapValues { it.value.found }, tastes, followed, now)
+        if (!instant && cached != null && _recommendations.value.isEmpty) _recommendations.value = cached
+
+        val old = starts.map { it.id }.filter { id -> answers[id].let { it == null || now - it.at > RECOMMEND_TTL_MS } }
+        if (old.isEmpty() || !online.value) return
+        if (instant || !change) {
+            if (exploreJob?.isActive != true) exploreJob = viewModelScope.launch { graph.exploreCache.add(explore(old), now) }
+            return
+        }
+        val found = explore(old)
+        graph.exploreCache.add(found, now)
+        if (!publish(starts, answers.mapValues { it.value.found } + found, tastes, followed, now)) homeLoadedAt = 0
+    }
+
+    /** Les artistes qu'on aime à coup sûr : ceux vers qui l'on revient, ceux qu'on suit et ceux de nos favoris. */
+    private suspend fun trustedArtists(followed: List<SubscriptionRow>, favorites: List<Track>, now: Long): Set<String> {
+        val days = graph.wrapped.artistDays(now - REGULAR_WINDOW_MS)
+        return withContext(Dispatchers.Default) {
+            Recommend.regulars(days) + followed.map { Recommend.artistKey(it.name) } + favorites.flatMap(Recommend::artistKeys)
+        }
+    }
+
+    private suspend fun explore(ids: List<String>): Map<String, Explored> = Recommend.exploreAll(ids) { id ->
+        withTimeoutOrNull(12_000) {
+            try { catalog.explore(id) } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                Log.w("Unison", "titres proches indisponibles (${e::class.simpleName}: ${e.message})"); null
             }
         }
+    }
+
+    /** Compose et affiche une sélection à partir des réponses [found] ; faux s'il n'y a pas de quoi. */
+    private suspend fun publish(starts: List<Track>, found: Map<String, Explored>, tastes: List<Recommend.Taste>, followed: List<SubscriptionRow>, now: Long): Boolean {
+        val hidden = hiddenRecommendations.value
+        val hiddenArtists = graph.hiddenArtists.value
         val seeds = starts.mapNotNull { t ->
             val e = found[t.id] ?: return@mapNotNull null
             Recommend.Seed(t, Recommend.displayArtist(t, tastes.map { x -> x.track.artist } + e.radio.map { x -> x.artist } + followed.map { x -> x.name }), e)
         }
         Log.i("Unison", "recommandations : ${seeds.size} titres de départ sur ${starts.size}")
-        if (seeds.isEmpty()) return
+        if (seeds.isEmpty()) return false
         val entries = library.entries()
         val shown = graph.shownLog.read()
         val next = withContext(Dispatchers.Default) {
@@ -766,24 +835,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 hidden = hidden, hiddenArtists = hiddenArtists, followed = followed.mapTo(HashSet()) { it.browseId }, shown = shown, now = now,
             )
         }
-        if (next.isEmpty) return
+        if (next.isEmpty) return false
         _recommendations.value = next
         graph.recommendCache.write(next)
         graph.shownLog.add(next.discover.map { it.track.id }, now)
+        return true
     }
 
     private val _refreshing = MutableStateFlow(false)
     /** Vrai pendant « tirer pour rafraîchir ». */
     val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
 
-    /** L'utilisateur a tiré l'accueil vers le bas : une nouvelle sélection, tout de suite. */
+    /**
+     * L'utilisateur a tiré l'accueil vers le bas : une nouvelle sélection, tout de suite. Ce qui dépend encore du
+     * réseau arrive ensuite, sans retenir l'indicateur.
+     */
     fun refreshHome() {
         if (_refreshing.value) return
         _refreshing.value = true
         viewModelScope.launch {
             try {
-                if (!online.value) { toast("Pas de réseau"); return@launch }
-                listOf(loadRecommendations(force = true), loadArtistFeed(), loadCatalogHome()).joinAll()
+                recommendJob?.takeIf { it.isActive }?.let { withTimeoutOrNull(REFRESH_MAX_MS) { it.join() } }
+                val shown = composeHome()
+                // Assez longtemps pour qu'on voie que ça a répondu.
+                delay(400)
+                withTimeoutOrNull(REFRESH_MAX_MS) { shown.joinAll() }
             } finally { _refreshing.value = false }
         }
     }
@@ -813,10 +889,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var homeLoadedAt = 0L
 
     fun loadHome() {
-        // « Réessayer » recharge aussi « Tes artistes », resté vide si l'app a démarré sans réseau.
+        composeHome()
+    }
+
+    /** Une nouvelle composition de l'accueil ; renvoie ce qu'il faut attendre pour qu'elle soit à l'écran. */
+    private fun composeHome(): List<Job> {
+        homeLoadedAt = System.currentTimeMillis()
+        _homeSeed.value = kotlin.random.Random.nextInt()
         loadArtistFeed()
-        loadRecommendations()
-        loadCatalogHome()
+        val recommended = loadRecommendations(renew = true)
+        // L'accueil de YouTube Music ne sert que sans recommandations : inutile de le demander sinon.
+        viewModelScope.launch {
+            withTimeoutOrNull(1_500) { recommended.join() }
+            if (_recommendations.value.isEmpty) loadCatalogHome()
+        }
+        return listOf(loadReplay(), recommended)
     }
 
     /** Retour dans l'app : Android la garde ouverte des jours, l'accueil doit quand même changer. */
@@ -825,7 +912,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun loadCatalogHome() = viewModelScope.launch {
-        homeLoadedAt = System.currentTimeMillis()
         // Le dernier accueil reçu s'affiche tout de suite ; le nouveau le remplace dès qu'il arrive.
         if (_home.value !is Load.Ready) _home.value = graph.homeCache.read()?.let { Load.Ready(it) } ?: Load.Loading
         runCatching { catalog.home() }.fold(
@@ -1192,11 +1278,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
+        // Historique effacé, favori retiré, bibliothèque synchronisée : les rangées de réécoute suivent.
+        viewModelScope.launch {
+            combine(library.historyRows.map { it.size }, library.favoriteIds, hiddenRecommendations, hiddenArtists) { a, b, c, d -> listOf(a, b, c, d) }
+                .distinctUntilChanged().drop(1).collectLatest { delay(1_000); loadReplay().join() }
+        }
         // Le fil des artistes suivis se recharge quand la liste change (abonnement, import).
         viewModelScope.launch {
             subscriptions.ids.drop(1).collectLatest {
                 delay(800)
-                loadArtistFeed()
+                // Les recommandations partent des titres populaires des artistes suivis : attendre ceux des nouveaux.
+                loadArtistFeed().join()
                 // Un calcul déjà lancé ignore les artistes qu'on vient d'ajouter : on le laisse finir, puis on revérifie.
                 recommendJob?.join()
                 loadRecommendations()
@@ -1211,7 +1303,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         /** Sur combien de temps on regarde si l'on est revenu vers un artiste. */
         const val REGULAR_WINDOW_MS = 90 * 24 * 3_600_000L
         /** Délai avant de vérifier de nouveau l'accueil au retour dans l'app. */
-        const val HOME_CHECK_MS = 3 * 3_600_000L
+        const val HOME_CHECK_MS = 3_600_000L
+        /** Le temps laissé à la nouvelle sélection pour s'afficher directement, sans passer par l'ancienne. */
+        const val FIRST_PAINT_MS = 400L
+        /** Au-delà, l'indicateur de rafraîchissement s'efface et la suite arrive quand elle arrive. */
+        const val REFRESH_MAX_MS = 6_000L
     }
 }
 

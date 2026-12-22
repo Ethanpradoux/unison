@@ -107,6 +107,7 @@ fun SettingsScreen(vm: AppViewModel) {
     val update by vm.updateState.collectAsStateWithLifecycle()
     val devMode by vm.devMode.collectAsStateWithLifecycle()
     val account by vm.account.session.collectAsStateWithLifecycle()
+    val wrapped by vm.wrappedHome.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TopBar("Réglages", onBack = nav.back)
@@ -155,6 +156,14 @@ fun SettingsScreen(vm: AppViewModel) {
                         ?: "Ta musique, depuis les dossiers du téléphone")
                 RowDivider()
                 LinkRow(R.drawable.ic_import_line, "Importer", "Depuis YouTube Music, Deezer ou un fichier CSV", nav.import)
+                RowDivider()
+                LinkRow(R.drawable.ic_sparkles_line, "Mes Wrapped", wrapped.unseen?.period.let {
+                    when {
+                        it == null -> "Ta musique, mois par mois"
+                        it.isYear -> "Ton année ${it.year} est prête"
+                        else -> "Ton ${it.short} en musique est prêt"
+                    }
+                }, nav.wrapped)
             }
 
             Label("Application")
@@ -483,7 +492,7 @@ private fun DeveloperPage(vm: AppViewModel) {
         Spacer(Modifier.height(10.dp))
         GlassButton("Ouvrir le Wrapped ${now.year}", { nav.wrappedStory(WrappedPeriod(now.year).key) }, Modifier.fillMaxWidth())
         Spacer(Modifier.height(10.dp))
-        GlassButton("Réafficher le bandeau d'accueil", { vm.resetWrappedSeen(); vm.toast("Wrapped de nouveau non lus") }, Modifier.fillMaxWidth())
+        GlassButton("Marquer les Wrapped comme non lus", { vm.resetWrappedSeen(); vm.toast("Wrapped de nouveau non lus") }, Modifier.fillMaxWidth())
         Divider()
         SwitchRow("Ignorer le minimum d'écoutes", "Un Wrapped s'ouvre dès une seule écoute au lieu de ${WrappedStats.MIN_PLAYS}.", noMin) { vm.setDevWrappedNoMin(!noMin) }
         Text("${home.entries.sumOf { it.plays }} écoutes enregistrées sur ${home.entries.size} périodes", style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(top = 8.dp))

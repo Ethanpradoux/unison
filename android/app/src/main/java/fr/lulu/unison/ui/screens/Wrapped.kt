@@ -15,7 +15,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -43,13 +42,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -84,7 +81,6 @@ import fr.lulu.unison.wrapped.Wrapped
 import fr.lulu.unison.wrapped.WrappedPeriod
 import fr.lulu.unison.wrapped.WrappedShare
 import fr.lulu.unison.wrapped.WrappedStats
-import kotlinx.coroutines.launch
 
 /** Ouvre la feuille de partage Android avec l'invitation au quiz de ce Wrapped. */
 fun shareWrappedQuiz(context: android.content.Context, vm: AppViewModel, w: Wrapped) {
@@ -105,62 +101,6 @@ private val Gradients = listOf(
 private fun gradientFor(period: WrappedPeriod) = Gradients[((period.month ?: 0) + period.year) % Gradients.size]
 
 private fun title(period: WrappedPeriod) = if (period.isYear) "Ton année ${period.year}" else period.label.replaceFirstChar { it.uppercase() }
-
-// --- Accueil : bandeau ---
-
-/**
- * Bandeau de l'accueil : un Wrapped prêt qu'on n'a pas encore ouvert (dégradé animé), ou, sinon, un accès discret
- * à la liste quand il y en a.
- */
-@Composable
-fun WrappedBanner(vm: AppViewModel, modifier: Modifier = Modifier) {
-    val home by vm.wrappedHome.collectAsStateWithLifecycle()
-    val nav = LocalNav.current
-    val banner = home.banner
-    if (banner != null) {
-        val shift by rememberInfiniteTransition(label = "bandeau").animateFloat(
-            0f, 1f, infiniteRepeatable(tween(6_000, easing = LinearEasing)), label = "decalage",
-        )
-        val still = LocalReduceMotion.current
-        val colors = gradientFor(banner.period)
-        Box(
-            modifier.fillMaxWidth().clip(Radius.Panel)
-                .background(
-                    // Le dégradé est cyclique et glisse d'exactement sa longueur : la boucle est sans couture.
-                    Brush.linearGradient(
-                        colors + colors.first(),
-                        start = Offset(if (still) 0f else shift * 600f, if (still) 0f else shift * 300f),
-                        end = Offset((if (still) 0f else shift * 600f) + 600f, (if (still) 0f else shift * 300f) + 300f),
-                        tileMode = androidx.compose.ui.graphics.TileMode.Repeated,
-                    ),
-                )
-                .pressable(scale = 0.98f) { nav.wrappedStory(banner.period.key) },
-        ) {
-            Sparkles(Modifier.matchParentSize(), count = 14, seed = banner.period.year)
-            Row(Modifier.padding(horizontal = 18.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("WRAPPED", style = Type.Caption, color = Color.White.copy(alpha = 0.8f))
-                    Text(
-                        if (banner.period.isYear) "Ton année en musique est prête" else "Ton ${banner.period.short} en musique est prêt",
-                        style = Type.Title, color = Color.White, modifier = Modifier.padding(top = 2.dp),
-                    )
-                    Text("Touche pour le découvrir", style = Type.Body, color = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(top = 2.dp))
-                }
-                Glyph(R.drawable.ic_sparkles_fill, tint = Color.White, size = 30.dp)
-            }
-        }
-    } else if (home.entries.isNotEmpty()) {
-        Row(
-            modifier.fillMaxWidth().clip(Radius.Item).background(Ink.Fill).pressable(scale = 0.98f, onClick = nav.wrapped).padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Glyph(R.drawable.ic_sparkles_fill, tint = Ink.Accent, size = 20.dp)
-            Spacer(Modifier.width(10.dp))
-            Text("Mes Wrapped", style = Type.Label, color = Ink.Primary, modifier = Modifier.weight(1f))
-            Glyph(R.drawable.ic_right_line, tint = Ink.Tertiary, size = 18.dp)
-        }
-    }
-}
 
 // --- Liste ---
 

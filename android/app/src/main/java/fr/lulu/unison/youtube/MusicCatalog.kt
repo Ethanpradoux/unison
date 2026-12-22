@@ -16,6 +16,7 @@ enum class SearchFilter(val label: String, internal val params: String) {
 }
 
 /** Ce que YouTube Music propose autour d'un titre, avis par avis (voir [fr.lulu.unison.library.Recommend]). */
+@kotlinx.serialization.Serializable
 data class Explored(
     /** La radio ordinaire : un titre sur quatre y est du même artiste. */
     val radio: List<Track> = emptyList(),

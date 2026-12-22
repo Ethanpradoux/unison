@@ -274,9 +274,10 @@ object Recommend {
         return Recommendations(now, seeds.map { it.track.id }, mixes, discover, if (artists.size >= 3) artists else emptyList())
     }
 
-    /** Faut-il refaire la sélection ? Trop vieille, ou la moitié des titres de départ a changé. */
+    /** Faut-il refaire la sélection ? Trop vieille, tirée de bien moins de goûts qu'on n'en connaît, ou la moitié a changé. */
     fun isStale(old: Recommendations?, seeds: List<String>, now: Long, ttlMs: Long): Boolean {
         if (old == null || old.isEmpty || now - old.savedAt !in 0 until ttlMs) return true
+        if (seeds.size >= old.seeds.size * 2 || (old.seeds.size < 3 && seeds.size > old.seeds.size)) return true
         return old.seeds.count { it in seeds } * 2 < minOf(old.seeds.size, seeds.size)
     }
 

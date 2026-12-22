@@ -1113,7 +1113,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         // Le fil des artistes suivis se recharge quand la liste change (abonnement, import).
         viewModelScope.launch {
-            subscriptions.ids.drop(1).collectLatest { delay(800); loadArtistFeed(); loadRecommendations() }
+            subscriptions.ids.drop(1).collectLatest {
+                delay(800)
+                loadArtistFeed()
+                // Un calcul déjà lancé ignore les artistes qu'on vient d'ajouter : on le laisse finir, puis on revérifie.
+                recommendJob?.join()
+                loadRecommendations()
+            }
         }
     }
 

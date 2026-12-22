@@ -128,7 +128,7 @@ class WrappedLog(context: Context, private val device: String, private val zone:
         return clean.filterIndexed { i, _ -> ids[i] != -1L }
     }
 
-    /** Tous les titres écoutés un jour, même sortis de l'historique (limité aux plus récents). */
+    /** Tous les titres écoutés un jour, même sortis de l'historique, qui n'en garde que 500. */
     suspend fun trackIds(): Set<String> = dao.trackIds().toHashSet()
 
     /** Nombre d'écoutes d'une période. */

@@ -122,6 +122,10 @@ class RecommendTest {
         assertFalse(Recommend.isStale(old, listOf("a", "b", "x", "y"), now + 1, day))
         assertTrue(Recommend.isStale(old, listOf("a", "w", "x", "y"), now + 1, day))
         assertTrue(Recommend.isStale(old, listOf("a", "b", "c", "d"), now + 2 * day, day))
+        // Premier lancement : un artiste choisi, puis d'autres.
+        val first = old.copy(seeds = listOf("a"))
+        assertFalse(Recommend.isStale(first, listOf("a"), now + 1, day))
+        assertTrue(Recommend.isStale(first, listOf("a", "b"), now + 1, day))
         assertTrue(Recommend.isStale(null, listOf("a"), now, day))
     }
 

@@ -240,3 +240,24 @@ fn reanchoring_follows_the_player_only_when_alone() {
     assert!(!l.reanchor(&mut s, &uid, 9_000));
     assert_eq!(s.anchor.position_ms, 5_000);
 }
+
+#[test]
+fn play_next_from_search_preserves_playlist_and_resumes_it() {
+    for shuffle in [false, true] {
+        let l = logic();
+        let playlist = Cmd::PlayAll {
+            tracks: vec![track("a"), track("b"), track("c")],
+            index: 0,
+            shuffle,
+        };
+        let playing = l.apply(&SessionSnapshot::default(), &playlist, "me");
+        let add: Cmd = serde_json::from_str(r#"{"t":"add","track":{"id":"x","title":"X","artist":"Artist"},"playNext":true}"#).unwrap();
+        let queued = l.apply(&playing, &add, "me");
+        assert_eq!(queued.anchor, playing.anchor);
+        let next = l.advance(&queued, false);
+        assert_eq!(next.anchor.item.as_ref().unwrap().track.id, "x");
+        assert_eq!(next.queue, playing.queue);
+        let resumed = l.advance(&next, false);
+        assert_eq!(resumed.anchor.item.as_ref(), playing.queue.first());
+    }
+}

@@ -127,16 +127,16 @@
   {#if mine.length && !busy}
     <section class="section">
       <div class="section-head"><h2>Dans ta bibliothèque</h2></div>
-      {#each mine as t, i (t.id)}<TrackRow track={t} index={i} showAlbum={false} onplay={() => player.play(mine, i)} />{/each}
+      {#each mine as t, i (t.id)}<TrackRow showPlayNext track={t} index={i} showAlbum={false} onplay={() => player.play(mine, i)} />{/each}
     </section>
   {/if}
 
   {#if srcId && srcTracks.length && !busy}
-    <section class="section">{#each srcTracks as t, i (t.id)}<TrackRow track={t} index={i} onplay={() => player.play(srcTracks, i)} />{/each}</section>
+    <section class="section">{#each srcTracks as t, i (t.id)}<TrackRow showPlayNext track={t} index={i} onplay={() => player.play(srcTracks, i)} />{/each}</section>
   {:else if results.length && !busy}
     <section class="section">
       {#if filter === "songs"}
-        {#each tracks as t, i (t.id)}<TrackRow track={t} index={i} onplay={() => player.play(tracks, i)} />{/each}
+        {#each tracks as t, i (t.id)}<TrackRow showPlayNext track={t} index={i} onplay={() => player.play(tracks, i)} />{/each}
       {:else}
         <div class="grid">
           {#each results as it (it.type === "song" ? it.id : it.browseId)}

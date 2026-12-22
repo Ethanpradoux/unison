@@ -14,6 +14,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import fr.lulu.unison.library.PlayCount
 import fr.lulu.unison.model.Track
 import kotlinx.coroutines.flow.Flow
 import java.time.ZoneId
@@ -35,6 +36,12 @@ data class PlayEventRow(
     /** Appareil où l'écoute a eu lieu, et son rang parmi les écoutes de cet appareil : la synchro s'en sert pour ne rien dupliquer. */
     @ColumnInfo(defaultValue = "''") val device: String = "",
     @ColumnInfo(defaultValue = "0") val seq: Long = 0,
+)
+
+/** Écoutes d'un titre depuis toujours. */
+data class PlayCountRow(
+    val trackId: String, val title: String, val artist: String, val album: String, val cover: String, val durationMs: Long,
+    val plays: Int, val lastAt: Long,
 )
 
 /** Le plus grand rang connu pour un appareil. */
@@ -75,6 +82,12 @@ interface WrappedDao {
 
     @Query("SELECT DISTINCT trackId FROM play_event")
     suspend fun trackIds(): List<String>
+
+    @Query(
+        "SELECT trackId, title, artist, album, cover, durationMs, COUNT(*) AS plays, MAX(playedAt) AS lastAt FROM play_event " +
+            "GROUP BY trackId HAVING plays >= 2 ORDER BY plays DESC LIMIT :limit",
+    )
+    suspend fun counts(limit: Int): List<PlayCountRow>
 
     @Query("SELECT MIN(playedAt) FROM play_event")
     fun firstPlay(): Flow<Long?>
@@ -130,6 +143,10 @@ class WrappedLog(context: Context, private val device: String, private val zone:
 
     /** Tous les titres écoutés un jour, même sortis de l'historique, qui n'en garde que 500. */
     suspend fun trackIds(): Set<String> = dao.trackIds().toHashSet()
+
+    /** Les titres les plus écoutés depuis toujours (au moins deux fois). */
+    suspend fun counts(limit: Int = 600): List<PlayCount> =
+        dao.counts(limit).map { PlayCount(Track(it.trackId, it.title, it.artist, it.album, it.cover, it.durationMs), it.plays, it.lastAt) }
 
     /** Nombre d'écoutes d'une période. */
     suspend fun count(period: WrappedPeriod): Int = dao.count(period.start(zone()), period.end(zone()))

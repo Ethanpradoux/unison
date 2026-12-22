@@ -13,6 +13,7 @@ import fr.lulu.unison.model.Track
 import fr.lulu.unison.source.SourceTrackId
 import fr.lulu.unison.youtube.ArtistItem
 import fr.lulu.unison.youtube.Explored
+import fr.lulu.unison.youtube.YtItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -75,6 +76,8 @@ object Recommend {
     /** Proposé autant de fois sans être écouté : on n'insiste pas. */
     private const val SHOWN_MAX = 3
     const val SHOWN_REST_MS = 30 * 24 * 3_600_000L
+    /** Tirer l'accueil dix fois de suite ne compte que pour une présentation, mais montre d'autres titres. */
+    const val SHOWN_ONCE_MS = 12 * 3_600_000L
     /** Part d'artistes en commun à partir de laquelle deux titres de départ relèvent du même goût. */
     private const val SAME_FAMILY = 0.25
     private const val CITED = 0.05
@@ -217,7 +220,8 @@ object Recommend {
             if (seen != null && seen.times >= SHOWN_MAX) return@mapNotNull null
             // Un artiste qu'on écoute déjà beaucoup n'est pas une découverte.
             val familiar = if (top <= 0) 0.0 else (artistKeys(c.track).maxOfOrNull { artistWeights[it] ?: 0.0 } ?: 0.0) / top
-            val score = c.score * (if (familiar > 0) 0.4 * (1 - familiar) + 0.1 else 1.0) * 0.6.pow(seen?.times ?: 0)
+            val score = c.score * (if (familiar > 0) 0.4 * (1 - familiar) + 0.1 else 1.0) * 0.6.pow(seen?.times ?: 0) *
+                if (seen != null && now - seen.at < SHOWN_ONCE_MS) 0.25 else 1.0
             Pick(c.track, c.by.maxBy { it.value }.key) to score
         }.sortedByDescending { it.second }.map { it.first }
     }
@@ -334,6 +338,52 @@ class RecommendCache(private val file: File) {
     suspend fun write(value: Recommendations) = withContext(Dispatchers.IO) { file.replaceWith(Lenient.encodeToString(Recommendations.serializer(), value)) }
 }
 
+/**
+ * Ce que YouTube Music a répondu pour les derniers titres de départ : une nouvelle sélection se compose alors sans
+ * attendre le réseau, au lancement comme en tirant l'accueil.
+ */
+class ExploreCache(private val file: File) {
+    @Serializable
+    data class Entry(val at: Long, val found: Explored)
+
+    @Serializable
+    private data class Stored(val entries: Map<String, Entry>)
+
+    private var memory: Map<String, Entry>? = null
+
+    suspend fun read(): Map<String, Entry> = memory ?: withContext(Dispatchers.IO) {
+        runCatching { if (file.isFile) Lenient.decodeFromString(Stored.serializer(), file.readText()).entries else emptyMap() }.getOrDefault(emptyMap())
+    }.also { memory = it }
+
+    suspend fun add(found: Map<String, Explored>, now: Long) {
+        if (found.isEmpty()) return
+        val next = after(read(), found, now)
+        memory = next
+        withContext(Dispatchers.IO) { file.replaceWith(Lenient.encodeToString(Stored.serializer(), Stored(next))) }
+    }
+
+    companion object {
+        const val KEEP = 12
+        const val KEEP_MS = 7 * 24 * 3_600_000L
+
+        fun after(old: Map<String, Entry>, found: Map<String, Explored>, now: Long): Map<String, Entry> =
+            (old + found.mapValues { Entry(now, it.value) }).filterValues { now - it.at < KEEP_MS }
+                .entries.sortedByDescending { it.value.at }.take(KEEP).associate { it.key to it.value }
+    }
+}
+
+/** Dernières sorties et titres populaires des artistes suivis, affichés au lancement avant la réponse du réseau. */
+class ArtistFeedCache(private val file: File) {
+    @Serializable
+    data class Stored(val popular: List<Track>, val releases: List<YtItem>)
+
+    suspend fun read(): Stored? = withContext(Dispatchers.IO) {
+        runCatching { if (file.isFile) Lenient.decodeFromString(Stored.serializer(), file.readText()) else null }.getOrNull()
+    }
+
+    suspend fun write(value: Stored) = withContext(Dispatchers.IO) { file.replaceWith(Lenient.encodeToString(Stored.serializer(), value)) }
+}
+
 /** Les titres déjà proposés, pour ne pas montrer les mêmes tous les jours. */
 class ShownLog(private val file: File) {
     @Serializable
@@ -352,7 +402,9 @@ class ShownLog(private val file: File) {
     companion object {
         fun after(old: Map<String, Recommend.Shown>, ids: List<String>, now: Long): Map<String, Recommend.Shown> {
             val kept = old.filterValues { now - it.at < Recommend.SHOWN_REST_MS }
-            return kept + ids.associateWith { Recommend.Shown((kept[it]?.times ?: 0) + 1, now) }
+            return kept + ids.associateWith { id ->
+                kept[id]?.takeIf { now - it.at < Recommend.SHOWN_ONCE_MS } ?: Recommend.Shown((kept[id]?.times ?: 0) + 1, now)
+            }
         }
     }
 }

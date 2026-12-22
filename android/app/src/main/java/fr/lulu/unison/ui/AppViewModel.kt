@@ -244,9 +244,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Raccourcis du haut de l'accueil : ce qu'on écoute en ce moment et souvent. Null au chargement. */
-    val shortcuts: StateFlow<List<PlayContext>?> = combine(library.contexts, places) { rows, (live, cold) ->
+    val shortcuts: StateFlow<List<PlayContext>?> = combine(library.contexts, places, graph.subscriptions.ids) { rows, (live, cold), followed ->
         // Deux par ligne : un nombre pair de cases, sauf quand il n'y en a qu'une.
-        HomeRank.shortcuts(rows, live, cold, System.currentTimeMillis()).let { if (it.size > 1 && it.size % 2 == 1) it.dropLast(1) else it }
+        HomeRank.shortcuts(rows, live, cold, System.currentTimeMillis(), followed).let { if (it.size > 1 && it.size % 2 == 1) it.dropLast(1) else it }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** « Réécouter » : albums, playlists et artistes écoutés, et titres lancés seuls. */
@@ -729,11 +729,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val followed = library.allSubscriptions()
         fun allowed(t: Track) = t.id !in hidden && !Recommend.isHiddenArtist(t, hiddenArtists)
         // Peu d'écoutes : les favoris, puis un titre de chaque artiste suivi, disent déjà quelque chose.
-        var starts = Recommend.seeds(tastes, favorites.take(60).filter(::allowed))
-        if (starts.size < 3 && followed.isNotEmpty()) {
-            val popular = runCatching { subscriptions.feed().popular }.getOrDefault(emptyList())
-            starts = Recommend.seeds(tastes, favorites.take(60).filter(::allowed) + popular.filter(::allowed))
+        val sure = withContext(Dispatchers.Default) {
+            val trusted = Recommend.regulars(graph.wrapped.artistDays(now - REGULAR_WINDOW_MS)) +
+                followed.map { Recommend.artistKey(it.name) } + favorites.flatMap(Recommend::artistKeys)
+            Recommend.sure(tastes, trusted)
         }
+        var starts = Recommend.seeds(sure, favorites.take(60).filter(::allowed))
+        if (starts.size < Recommend.MIN_SEEDS && followed.isNotEmpty()) {
+            val popular = runCatching { subscriptions.feed().popular }.getOrDefault(emptyList())
+            starts = Recommend.seeds(sure, favorites.take(60).filter(::allowed) + popular.filter(::allowed))
+        }
+        starts = Recommend.completeSeeds(starts, tastes)
         if (starts.isEmpty()) { Log.i("Unison", "recommandations : pas encore de goûts connus"); return }
         if (!force && !Recommend.isStale(cached, starts.map { it.id }, now, RECOMMEND_TTL_MS)) return
 
@@ -1202,6 +1208,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val OFFLINE = "Vérifie ta connexion, puis réessaie."
         /** Les recommandations sont refaites au plus deux fois par jour : les radios bougent peu d'une heure à l'autre. */
         const val RECOMMEND_TTL_MS = 12 * 3_600_000L
+        /** Sur combien de temps on regarde si l'on est revenu vers un artiste. */
+        const val REGULAR_WINDOW_MS = 90 * 24 * 3_600_000L
         /** Délai avant de vérifier de nouveau l'accueil au retour dans l'app. */
         const val HOME_CHECK_MS = 3 * 3_600_000L
     }

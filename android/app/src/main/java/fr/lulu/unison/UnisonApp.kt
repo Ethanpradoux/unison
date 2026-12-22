@@ -17,6 +17,7 @@ import androidx.media3.database.StandaloneDatabaseProvider
 import fr.lulu.unison.artists.Subscriptions
 import fr.lulu.unison.importer.DeezerLists
 import fr.lulu.unison.importer.Importer
+import fr.lulu.unison.library.Frecency
 import fr.lulu.unison.library.Library
 import fr.lulu.unison.library.LocalMusic
 import fr.lulu.unison.library.MediaStoreAudio
@@ -364,7 +365,8 @@ class AppGraph(private val app: Application) {
                     pending = item.track.id
                 }
                 // Wrapped : un titre sauté après quelques secondes n'est pas une écoute, il ne gonfle ni les comptes ni les tops.
-                val needed = WRAPPED_MIN_LISTEN_MS.coerceAtMost((item.track.durationMs / 2).coerceAtLeast(HISTORY_DELAY_MS))
+                // Un titre lancé d'une page d'artiste arrive sans durée : le lecteur, lui, la connaît.
+                val needed = Frecency.listenMs(if (loaded) playback.durationMs() else item.track.durationMs)
                 delay((needed - HISTORY_DELAY_MS).coerceAtLeast(0))
                 val counted = pending != null
                 pending = null
@@ -427,10 +429,8 @@ class AppGraph(private val app: Application) {
         private const val SYNC_AFTER_CHANGE_MS = 2_000L
         private const val SHARE_PLAYBACK_TICK_MS = 1_000L
         private const val SYNC_EVERY_MS = 5 * 60_000L
-        const val HISTORY_DELAY_MS = 2_000L
+        const val HISTORY_DELAY_MS = Frecency.HEARD_MS
         const val WARM_UP_DELAY_MS = 1_500L
-        /** Temps passé sur un titre avant qu'il compte pour le Wrapped (la moitié d'un titre court). */
-        const val WRAPPED_MIN_LISTEN_MS = 30_000L
     }
 }
 

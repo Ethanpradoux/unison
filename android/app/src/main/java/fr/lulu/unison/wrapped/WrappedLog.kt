@@ -16,6 +16,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import fr.lulu.unison.model.Track
 import kotlinx.coroutines.flow.Flow
+import java.time.Instant
 import java.time.ZoneId
 
 /**
@@ -130,6 +131,12 @@ class WrappedLog(context: Context, private val device: String, private val zone:
 
     /** Tous les titres écoutés un jour, même sortis de l'historique, qui n'en garde que 500. */
     suspend fun trackIds(): Set<String> = dao.trackIds().toHashSet()
+
+    /** L'artiste et le jour (celui d'ici) de chaque écoute depuis [since], pour savoir vers qui l'on revient. */
+    suspend fun artistDays(since: Long): List<Pair<String, Long>> {
+        val here = zone()
+        return dao.between(since, Long.MAX_VALUE).map { it.artist to Instant.ofEpochMilli(it.playedAt).atZone(here).toLocalDate().toEpochDay() }
+    }
 
     /** Nombre d'écoutes d'une période. */
     suspend fun count(period: WrappedPeriod): Int = dao.count(period.start(zone()), period.end(zone()))

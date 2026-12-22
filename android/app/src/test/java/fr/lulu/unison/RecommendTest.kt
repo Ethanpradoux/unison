@@ -50,6 +50,19 @@ class RecommendTest {
         assertEquals(listOf("o1", "j", "f"), Recommend.seeds(tastes, listOf(t("f", "Yoa"), t("again", "Justice"))).map { it.id })
     }
 
+    @Test fun anArtistTriedOnceDoesNotShapeTheMixes() {
+        // BLACKPINK essayé un seul jour, plus lourd que tout le reste ; les autres ont été réécoutés.
+        val regulars = Recommend.regulars(listOf("BLACKPINK" to 5L, "BLACKPINK" to 5L, "Justice et Tame Impala" to 1L, "Justice" to 4L, "Yoa" to 1L, "Yoa" to 2L, "Orelsan" to 1L, "Orelsan" to 3L))
+        assertEquals(setOf("Justice", "Yoa", "Orelsan").map(Recommend::artistKey).toSet(), regulars)
+        val tastes = listOf(Taste(t("b", "BLACKPINK"), 6.0), Taste(t("j", "Justice"), 3.0), Taste(t("y", "Yoa"), 2.0), Taste(t("o", "Orelsan"), 1.0))
+        fun starts(trusted: Set<String>) = Recommend.completeSeeds(Recommend.seeds(Recommend.sure(tastes, trusted), emptyList()), tastes).map { it.id }
+        assertEquals(listOf("j", "y", "o"), starts(regulars))
+        // Suivi, il compte.
+        assertEquals(listOf("b", "j", "y", "o"), starts(regulars + Recommend.artistKey("BLACKPINK")))
+        // Rien de sûr : on part de ce qu'on a, pour ne pas laisser l'accueil vide.
+        assertEquals(listOf("b", "j", "y"), starts(emptySet()))
+    }
+
     @Test fun severalOpinionsBeatOne() {
         val a = Seed(t("a", "A"), "A", Explored(radio = listOf(t("solo", "S")), discovery = listOf(t("both", "B"))))
         val b = Seed(t("b", "B2"), "B2", Explored(similar = listOf(t("both", "B"))))

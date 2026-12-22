@@ -69,6 +69,23 @@ class HomeRankTest {
         assertEquals(listOf("c:B"), got.map { it.key })
     }
 
+    @Test fun anArtistTriedOnceIsNotAShortcut() {
+        val once = row("a:UC1", ContextKind.ARTIST, now, 1.0)
+        val back = Frecency.touch(row("a:UC2", ContextKind.ARTIST, now - 20 * day, 1.0), PlayContext.artist("UC2", "Revu", ""), now)
+        fun got(followed: Set<String>) = HomeRank.shortcuts(listOf(once, back), live(), emptyList(), now, followed).map { it.key }.toSet()
+        assertEquals(setOf("a:UC2"), got(emptySet()))
+        assertEquals(setOf("a:UC1", "a:UC2"), got(setOf("UC1")))
+        // Il reste dans « Réécouter ».
+        assertEquals(listOf("a:UC1"), HomeRank.rewind(listOf(once), live(), emptyList(), emptySet()).map { it.key })
+    }
+
+    @Test fun anUnknownDurationStillNeedsARealListen() {
+        assertEquals(30_000L, Frecency.listenMs(0))
+        assertEquals(30_000L, Frecency.listenMs(200_000))
+        assertEquals(20_000L, Frecency.listenMs(40_000))
+        assertEquals(2_000L, Frecency.listenMs(1_000))
+    }
+
     @Test fun coldStartFillsWithTheLibrary() {
         val cold = listOf(PlayContext.Favorites, PlayContext.playlist(5, "Import"), PlayContext.playlist(6, "Autre"))
         val got = HomeRank.shortcuts(listOf(playlist(6, now, 1.0)), cold.associateBy { it.key }, cold, now, slots = 3)

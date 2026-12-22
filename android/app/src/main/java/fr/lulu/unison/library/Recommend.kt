@@ -68,6 +68,7 @@ object Recommend {
     data class Shown(val times: Int, val at: Long)
 
     const val SEEDS = 6
+    const val MIN_SEEDS = 3
     const val MAX_MIXES = 4
     const val DISCOVER = 20
     private const val MIX_SIZE = 40
@@ -121,6 +122,26 @@ object Recommend {
         val heard = tastes.filter { canSeed(it.track) }.distinctBy { mainArtist(it.track) }.sortedByDescending { weights[mainArtist(it.track)] ?: 0.0 }
         return (heard.map { it.track } + extra.filter(::canSeed)).distinctBy { mainArtist(it) }.take(limit)
     }
+
+    /**
+     * Artistes vers lesquels on est revenu : écoutés au moins deux jours différents. [plays] donne l'artiste d'un titre
+     * et le jour de l'écoute. Un après-midi à essayer un artiste n'en fait pas un goût.
+     */
+    fun regulars(plays: List<Pair<String, Long>>): Set<String> {
+        val days = HashMap<String, MutableSet<Long>>()
+        for ((artist, day) in plays.distinct()) for (name in ImportMatch.artists(artist)) {
+            val key = artistKey(name)
+            if (key.isNotEmpty()) days.getOrPut(key) { HashSet() } += day
+        }
+        return days.filterValues { it.size >= 2 }.keys
+    }
+
+    /** Les goûts sûrs : ceux dont l'artiste principal est dans [trusted] (habitués, suivis, favoris). */
+    fun sure(tastes: List<Taste>, trusted: Set<String>): List<Taste> = tastes.filter { mainArtist(it.track) in trusted }
+
+    /** Quand les goûts sûrs ne suffisent pas, les artistes essayés une fois complètent, juste assez pour proposer quelque chose. */
+    fun completeSeeds(sure: List<Track>, tastes: List<Taste>): List<Track> =
+        if (sure.size >= MIN_SEEDS) sure else (sure + seeds(tastes, emptyList())).distinctBy { mainArtist(it) }.take(MIN_SEEDS)
 
     /** Seul un titre de YouTube Music a une radio, et un titre sans artiste ne dit rien d'un goût. */
     private fun canSeed(t: Track) = !LocalTrackId.isLocal(t.id) && !SourceTrackId.isSource(t.id) && mainArtist(t).isNotEmpty()

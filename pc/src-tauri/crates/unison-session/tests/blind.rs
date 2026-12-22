@@ -145,7 +145,7 @@ fn a_blind_test_from_an_android_host_stays_hidden() {
 }
 
 #[test]
-fn shared_game_across_two_desktop_clients() {
+fn shared_expert_and_impostor_across_desktop_clients() {
     use unison_core::blind::{Config as Rules, Phase, Round};
     let rt = tokio::runtime::Runtime::new().unwrap();
     let dir = std::env::temp_dir().join(format!("unison-shared-blind-{}",std::process::id()));

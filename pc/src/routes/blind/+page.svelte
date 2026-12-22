@@ -98,6 +98,8 @@
     }
     const next = (mode === "Artistes" ? blind.artistRounds : blind.rounds)(source!.tracks, count, seconds * 1000);
     if (mode === "Paroles") {
+      phase = "setup";
+      const session = player.snap.sessionId;
       const token = ++request;
       preparing = true;
       const questions: blind.Round[] = [];
@@ -108,6 +110,7 @@
         for (const q of batch) if (q) questions.push(q);
       }
       preparing = false;
+      if (session !== player.snap.sessionId || guest) return;
       if (!questions.length) {
         player.toast("Aucune parole exploitable dans cette sélection");
         return;

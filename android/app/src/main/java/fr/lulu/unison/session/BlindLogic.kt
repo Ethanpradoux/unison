@@ -29,7 +29,8 @@ class BlindLogic(
     /** Lance une partie avec des titres tirés de [tracks]. Sans effet s'il y en a trop peu pour jouer. */
     fun start(s: SessionSnapshot, tracks: List<Track>, config: BlindConfig, prepared: List<BlindRound> = emptyList()): SessionSnapshot {
         val pool = shuffle(playable(tracks, config.clipMs)).take(MAX_POOL)
-        if (pool.size < MIN_TRACKS || (config.lyrics && prepared.isEmpty())) return s
+        if (config.lyrics && prepared.isEmpty()) return s
+        if (!config.lyrics && pool.size < MIN_TRACKS) return s
         if (config.impostor && (s.members.size < 3 || config.rounds < 2 || config.expert || config.lyrics)) return s
         val picked = pool.take(config.rounds.coerceIn(1, pool.size))
         val rounds = if (config.lyrics) prepared else picked.map { round(it, pool, config) }

@@ -283,14 +283,16 @@ private fun GuessPhase(game: BlindGame, me: String, now: Long, memberCount: Int,
                 )
                 PrimaryButton("Valider", { onText(input) }, Modifier.fillMaxWidth(), enabled = mine == null && input.isNotBlank())
             }
-        } else Column(Modifier.weight(5f, fill = false).verticalScroll(rememberScrollState())) { round.choices.forEachIndexed { i, label ->
-            ChoiceButton(
-                label = label, letter = 'A' + i,
-                background = if (mine?.choice == i) Ink.Accent.copy(alpha = 0.35f) else Ink.Fill,
-                enabled = mine == null,
-            ) { onAnswer(i) }
-            Spacer(Modifier.height(10.dp))
-        } }
+        } else Column(Modifier.weight(5f, fill = false).verticalScroll(rememberScrollState())) {
+            round.choices.forEachIndexed { i, label ->
+                ChoiceButton(
+                    label = label, letter = 'A' + i,
+                    background = if (mine?.choice == i) Ink.Accent.copy(alpha = 0.35f) else Ink.Fill,
+                    enabled = mine == null,
+                ) { onAnswer(i) }
+                Spacer(Modifier.height(10.dp))
+            }
+        }
         Spacer(Modifier.height(10.dp))
     }
 }
@@ -346,7 +348,7 @@ private fun DonePhase(game: BlindGame, me: String, isHost: Boolean, vm: AppViewM
         }
         if (ranking.isNotEmpty()) Podium(ranking.take(3), me)
         val prefs = LocalContext.current.getSharedPreferences("blind-records", 0)
-        val key = game.config.toString()
+        val key = game.config.toString().replace(", impostor=false, lyrics=false)", ")")
         val points = ranking.firstOrNull { it.memberId == me }?.points ?: 0
         val best = maxOf(points, prefs.getInt(key, 0))
         LaunchedEffect(key, best) { prefs.edit().putInt(key, best).apply() }
@@ -368,7 +370,7 @@ private fun DonePhase(game: BlindGame, me: String, isHost: Boolean, vm: AppViewM
                 GlassButton("Terminer", { vm.endBlindTest() }, Modifier.weight(1f))
                 PrimaryButton(
                     "Rejouer", { vm.endBlindTest(); vm.startBlindTest(tracks, game.config) },
-                    Modifier.weight(1f), icon = R.drawable.ic_refresh_line, enabled = tracks.size >= 4,
+                    Modifier.weight(1f), icon = R.drawable.ic_refresh_line, enabled = tracks.size >= 4 || (game.config.lyrics && tracks.isNotEmpty()),
                 )
             }
         } else {

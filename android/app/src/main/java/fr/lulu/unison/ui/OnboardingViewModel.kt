@@ -47,6 +47,10 @@ class OnboardingViewModel(app: Application, private val saved: SavedStateHandle)
     private val _step = MutableStateFlow(saved.get<String>(STEP)?.let(OnboardingStep::valueOf) ?: OnboardingStep.WELCOME)
     val step: StateFlow<OnboardingStep> = _step.asStateFlow()
 
+    /** Pochette du lecteur choisie, pas encore enregistrée ; null : le réglage actuel. */
+    val fullCover: StateFlow<Boolean?> = saved.getStateFlow<Boolean?>(COVER, null)
+    fun pickCover(full: Boolean) { saved[COVER] = full }
+
     private val _picks = MutableStateFlow(restorePicks())
     val picks: StateFlow<List<ArtistItem>> = _picks.asStateFlow()
 
@@ -69,9 +73,13 @@ class OnboardingViewModel(app: Application, private val saved: SavedStateHandle)
         if (decided || _gate.value != OnboardingGate.Undecided) return
         decided = true
         viewModelScope.launch {
+            var flow = OnboardingFlow.FULL
             val start = try {
-                val empty = graph.library.entries().isEmpty() && graph.library.allSubscriptions().isEmpty() && graph.library.history.first().isEmpty()
-                Onboarding.start(graph.prefs.onboardingDone.first(), empty, openedByLink)
+                val followed = graph.library.allSubscriptions().size
+                val history = graph.library.history.first().size
+                val empty = followed == 0 && history == 0 && graph.library.entries().isEmpty()
+                flow = Onboarding.flowFor(empty, Onboarding.needsTaste(followed, history, graph.library.favorites.first().size))
+                Onboarding.start(graph.prefs.onboardingDone.first(), openedByLink)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -79,14 +87,14 @@ class OnboardingViewModel(app: Application, private val saved: SavedStateHandle)
                 OnboardingStart.LATER
             }
             when (start) {
-                OnboardingStart.OPEN -> open(OnboardingFlow.FULL)
-                OnboardingStart.LATER -> _gate.value = OnboardingGate.Closed
-                OnboardingStart.NEVER -> { _gate.value = OnboardingGate.Closed; graph.prefs.setOnboardingDone() }
+                OnboardingStart.OPEN -> open(flow)
+                OnboardingStart.LATER, OnboardingStart.NEVER -> _gate.value = OnboardingGate.Closed
             }
         }
     }
 
     fun open(flow: OnboardingFlow) {
+        saved[COVER] = null
         setPicks(emptyList())
         _grid.value = emptyList()
         similar.clear()
@@ -96,14 +104,13 @@ class OnboardingViewModel(app: Application, private val saved: SavedStateHandle)
         go(flow.steps.first())
         saved[FLOW] = flow.name
         _gate.value = OnboardingGate.Open(flow)
-        loadArtists()
+        if (OnboardingStep.ARTISTS in flow.steps) loadArtists()
     }
 
     fun next() {
         val steps = (_gate.value as? OnboardingGate.Open)?.flow?.steps ?: return
-        val following = steps.getOrNull(steps.indexOf(_step.value) + 1) ?: return close()
         if (_step.value == OnboardingStep.ARTISTS) follow()
-        go(following)
+        go(steps.getOrNull(steps.indexOf(_step.value) + 1) ?: return close())
     }
 
     /** « Passer » : aux artistes, ceux qui étaient cochés ne sont pas suivis. */
@@ -120,7 +127,12 @@ class OnboardingViewModel(app: Application, private val saved: SavedStateHandle)
     }
 
     /** Déjà un compte : sa bibliothèque arrive par la synchro, il ne manque que les artistes, gardés sur chaque appareil. */
-    fun signedIn() { if (_step.value == OnboardingStep.WELCOME) go(OnboardingStep.ARTISTS) }
+    fun signedIn() {
+        if (_step.value != OnboardingStep.WELCOME) return
+        saved[FLOW] = OnboardingFlow.SIGNED_IN.name
+        _gate.value = OnboardingGate.Open(OnboardingFlow.SIGNED_IN)
+        next()
+    }
 
     fun close() {
         saved.remove<String>(FLOW)
@@ -250,7 +262,7 @@ class OnboardingViewModel(app: Application, private val saved: SavedStateHandle)
     private fun setRefused(ids: Set<String>) { refused = ids; saved[REFUSED] = ArrayList(ids) }
 
     // Reprise après la mort de l'app : la grille n'est pas gardée, seulement les choix.
-    init { if (_gate.value is OnboardingGate.Open) loadArtists() }
+    init { if ((_gate.value as? OnboardingGate.Open)?.flow?.steps?.contains(OnboardingStep.ARTISTS) == true) loadArtists() }
 
     private fun clearSearch() { searchJob?.cancel(); _results.value = null }
 
@@ -273,6 +285,7 @@ class OnboardingViewModel(app: Application, private val saved: SavedStateHandle)
         const val FLOW = "onboarding_flow"
         const val STEP = "onboarding_step"
         const val PICKS = "onboarding_picks"
+        const val COVER = "onboarding_full_cover"
         const val CHECKED = "onboarding_checked"
         const val REFUSED = "onboarding_refused"
         const val GRID_MAX = 60

@@ -50,9 +50,9 @@ object ArtLayout {
     /** Miniature d'une vidéo YouTube : large et petite, on le sait sans la charger. */
     fun isVideoThumbnail(url: String?) = url != null && YtParser.isVideoThumbnail(url)
 
-    /** Hauteur de la pochette bord à bord, en dp ; null si elle doit rester en carte. */
-    fun fullHeight(width: Float, controlsTop: Float, sharp: Boolean): Float? {
+    /** Hauteur de la pochette bord à bord, en dp ; null si elle doit rester en carte, par manque de place ou de netteté, ou par choix ([wanted]). */
+    fun fullHeight(width: Float, controlsTop: Float, sharp: Boolean, wanted: Boolean = true): Float? {
         val height = minOf(width * 1.25f, controlsTop + 16f)
-        return height.takeIf { sharp && width <= 600f && it >= width * 0.8f }
+        return height.takeIf { wanted && sharp && width <= 600f && it >= width * 0.8f }
     }
 }

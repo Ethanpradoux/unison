@@ -3,12 +3,21 @@ package fr.lulu.unison.onboarding
 import fr.lulu.unison.youtube.ArtistItem
 
 /** Les écrans de la présentation, dans l'ordre. */
-enum class OnboardingStep { WELCOME, PROFILE, IMPORT, ARTISTS, DONE }
+enum class OnboardingStep { WELCOME, PROFILE, PLAYER, IMPORT, ARTISTS, DONE }
 
-/** La présentation entière au premier lancement, ou seulement le choix des artistes depuis l'accueil. */
+/** Les écrans montrés, selon ce que l'app sait déjà. */
 enum class OnboardingFlow(val steps: List<OnboardingStep>) {
+    /** App neuve. */
     FULL(OnboardingStep.entries),
-    SHORT(listOf(OnboardingStep.ARTISTS, OnboardingStep.DONE)),
+    /** App neuve, compte retrouvé dès la bienvenue : son profil et sa bibliothèque arrivent par la synchro. */
+    SIGNED_IN(listOf(OnboardingStep.WELCOME, OnboardingStep.PLAYER, OnboardingStep.ARTISTS, OnboardingStep.DONE)),
+    /** App déjà utilisée avant que la présentation existe : seulement ce qu'elle ne connaît pas. */
+    RETURNING(listOf(OnboardingStep.WELCOME, OnboardingStep.PLAYER)),
+    RETURNING_ARTISTS(listOf(OnboardingStep.WELCOME, OnboardingStep.PLAYER, OnboardingStep.ARTISTS)),
+    /** Le choix des artistes, depuis l'accueil. */
+    SHORT(listOf(OnboardingStep.ARTISTS, OnboardingStep.DONE));
+
+    val returning: Boolean get() = this == RETURNING || this == RETURNING_ARTISTS
 }
 
 /** Ce qu'on fait de la présentation à l'ouverture de l'app. */
@@ -36,11 +45,18 @@ object Onboarding {
     fun needsTaste(followed: Int, history: Int, favorites: Int): Boolean =
         followed < ENOUGH_ARTISTS && history < ENOUGH_HISTORY && favorites < ENOUGH_FAVORITES
 
-    /** Une bibliothèque déjà remplie (mise à jour de l'app) n'a pas besoin de présentation ; un lien reçu passe devant. */
-    fun start(done: Boolean, libraryEmpty: Boolean, openedByLink: Boolean): OnboardingStart = when {
-        done || !libraryEmpty -> OnboardingStart.NEVER
+    /** Montrée une fois à tout le monde ; un lien reçu passe devant. */
+    fun start(done: Boolean, openedByLink: Boolean): OnboardingStart = when {
+        done -> OnboardingStart.NEVER
         openedByLink -> OnboardingStart.LATER
         else -> OnboardingStart.OPEN
+    }
+
+    /** Une app déjà utilisée ne redemande ni le profil ni l'import, et les artistes seulement s'ils manquent. */
+    fun flowFor(libraryEmpty: Boolean, needsTaste: Boolean): OnboardingFlow = when {
+        libraryEmpty -> OnboardingFlow.FULL
+        needsTaste -> OnboardingFlow.RETURNING_ARTISTS
+        else -> OnboardingFlow.RETURNING
     }
 
     /**
@@ -76,11 +92,17 @@ object Onboarding {
         imported.take(PRECHECKED).filter { it.browseId !in picks && it.browseId !in checked && it.browseId !in refused }
             .take((PRECHECKED - checked.size).coerceAtLeast(0))
 
-    /** Titre du dernier écran. Le profil porte le nom du téléphone tant qu'on n'en a pas choisi un : on ne l'appelle pas ainsi. */
-    fun doneTitle(name: String, model: String?): String {
+    /** Titre du dernier écran. */
+    fun doneTitle(name: String, model: String?): String = greet("C'est prêt", name, model)
+
+    /** Titre de la bienvenue pour quelqu'un qui utilise déjà l'app. */
+    fun backTitle(name: String, model: String?): String = greet("Content de te revoir", name, model)
+
+    /** Le profil porte le nom du téléphone tant qu'on n'en a pas choisi un : on n'appelle personne ainsi. */
+    private fun greet(text: String, name: String, model: String?): String {
         val clean = name.trim()
         val phone = clean.isEmpty() || clean == "Mon téléphone" || clean == model?.take(24)?.trim()
-        return if (phone) "C'est prêt\u00A0!" else "C'est prêt, $clean"
+        return if (phone) "$text\u00A0!" else "$text, $clean"
     }
 
     /** [grid] avec deux artistes proches juste après [picked] ; aucun n'y figure deux fois. */

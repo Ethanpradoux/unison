@@ -169,6 +169,7 @@ fun SettingsScreen(vm: AppViewModel) {
             Label("Application")
             GlassPanel(Modifier.fillMaxWidth()) {
                 PageRow(SettingsPage.Appearance, R.drawable.ic_sparkles_line, listOf(
+                    if (settings.fullCover) "Pochette plein écran" else "Pochette centrée",
                     if (settings.animatedBackground) "Fond animé" else "Fond fixe",
                     if (settings.reduceMotion) "animations réduites" else "animations complètes",
                 ).joinToString(" · "))
@@ -416,6 +417,12 @@ private fun FolderRow(folder: AudioFolder, checked: Boolean, partial: Boolean, o
 @Composable
 private fun AppearancePage(vm: AppViewModel) {
     val settings by vm.settings.collectAsStateWithLifecycle()
+    Label("Pochette du lecteur", top = 4.dp)
+    GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
+        PlayerCoverChoice(settings.fullCover, onPick = { vm.setFullCover(it) }, Modifier.align(Alignment.CenterHorizontally))
+        Text("Une pochette trop petite pour remplir l'écran reste centrée.", style = Type.Caption, color = Ink.Tertiary)
+    }
+    Label("Animations")
     GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
         SwitchRow("Fond animé", "Le fond tiré de la pochette ondule doucement. Le couper économise un peu de batterie.", settings.animatedBackground) {
             vm.setAnimatedBackground(!settings.animatedBackground)

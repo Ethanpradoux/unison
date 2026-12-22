@@ -1194,6 +1194,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setCacheMb(mb: Int) = viewModelScope.launch { graph.prefs.setCacheMb(mb) }
     fun setNormalize(on: Boolean) = viewModelScope.launch { graph.prefs.setNormalize(on) }
     fun setAnimatedBackground(on: Boolean) = viewModelScope.launch { graph.prefs.setAnimatedBackground(on) }
+    fun setFullCover(on: Boolean) = viewModelScope.launch { graph.prefs.setFullCover(on) }
     fun setBassBoost(on: Boolean) = viewModelScope.launch { graph.prefs.setBassBoost(on) }
     fun setBassLevel(level: Int) = viewModelScope.launch { graph.prefs.setBassLevel(level) }
     fun setReduceMotion(on: Boolean) = viewModelScope.launch { graph.prefs.setReduceMotion(on) }

@@ -67,6 +67,8 @@ class PlayerRulesTest {
     fun artGoesEdgeToEdgeOnlyWhenSharpAndRoomy() {
         assertEquals(500f, ArtLayout.fullHeight(400f, 600f, sharp = true)!!, 0.01f)
         assertNull(ArtLayout.fullHeight(400f, 600f, sharp = false))
+        // Pochette centrée choisie dans les réglages.
+        assertNull(ArtLayout.fullHeight(400f, 600f, sharp = true, wanted = false))
         assertNotNull(ArtLayout.fullHeight(360f, 300f, sharp = true))
         // Écran couché, tablette, écran trop court.
         assertNull(ArtLayout.fullHeight(900f, 200f, sharp = true))

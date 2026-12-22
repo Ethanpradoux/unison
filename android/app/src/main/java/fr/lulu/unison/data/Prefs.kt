@@ -26,6 +26,8 @@ data class Settings(
     val cacheMb: Int = 512,
     val normalizeVolume: Boolean = true,
     val animatedBackground: Boolean = true,
+    /** Pochette du lecteur bord à bord ; sinon, centrée avec des marges. */
+    val fullCover: Boolean = true,
     /** Les téléchargements attendent le Wi-Fi (ou un réseau non facturé). */
     val downloadWifiOnly: Boolean = true,
     /** La radio automatique glisse des titres des artistes suivis. */
@@ -82,6 +84,7 @@ class Prefs(private val context: Context) {
     private val kCacheMb = intPreferencesKey("cache_mb")
     private val kNormalize = booleanPreferencesKey("normalize")
     private val kAnimated = booleanPreferencesKey("animated_bg")
+    private val kFullCover = booleanPreferencesKey("full_cover")
     private val kWifiOnly = booleanPreferencesKey("download_wifi_only")
     private val kMyArtists = booleanPreferencesKey("prefer_my_artists")
     private val kBassOn = booleanPreferencesKey("bass_boost_on")
@@ -107,6 +110,7 @@ class Prefs(private val context: Context) {
             cacheMb = p[kCacheMb] ?: 512,
             normalizeVolume = p[kNormalize] ?: true,
             animatedBackground = p[kAnimated] ?: true,
+            fullCover = p[kFullCover] ?: true,
             downloadWifiOnly = p[kWifiOnly] ?: true,
             preferMyArtists = p[kMyArtists] ?: true,
             bassBoostOn = p[kBassOn] ?: false,
@@ -166,6 +170,7 @@ class Prefs(private val context: Context) {
     suspend fun setCacheMb(mb: Int) { context.store.edit { it[kCacheMb] = mb } }
     suspend fun setNormalize(on: Boolean) { context.store.edit { it[kNormalize] = on } }
     suspend fun setAnimatedBackground(on: Boolean) { context.store.edit { it[kAnimated] = on } }
+    suspend fun setFullCover(on: Boolean) { context.store.edit { it[kFullCover] = on } }
     suspend fun setDownloadWifiOnly(on: Boolean) { context.store.edit { it[kWifiOnly] = on } }
     suspend fun setPreferMyArtists(on: Boolean) { context.store.edit { it[kMyArtists] = on } }
     suspend fun setBassBoost(on: Boolean) { context.store.edit { it[kBassOn] = on } }

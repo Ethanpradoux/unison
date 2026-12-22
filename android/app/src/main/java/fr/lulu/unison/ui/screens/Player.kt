@@ -144,8 +144,8 @@ fun PlayerScreen(vm: AppViewModel, page: PlayerPage, onPage: (PlayerPage) -> Uni
         val density = LocalDensity.current
         val statusBar = WindowInsets.statusBars.getTop(density)
         val navBar = WindowInsets.navigationBars.getBottom(density)
-        val place = remember(density, constraints, statusBar, navBar, titleHeight, controlsHeight, sharp) {
-            with(density) { artPlace(constraints.maxWidth, constraints.maxHeight - navBar - controlsHeight - titleHeight, statusBar, sharp) }
+        val place = remember(density, constraints, statusBar, navBar, titleHeight, controlsHeight, sharp, settings.fullCover) {
+            with(density) { artPlace(constraints.maxWidth, constraints.maxHeight - navBar - controlsHeight - titleHeight, statusBar, sharp, settings.fullCover) }
         }
         if (controlsHeight > 0 && titleHeight > 0) {
             PlayerArt(
@@ -241,11 +241,11 @@ fun PlayerScreen(vm: AppViewModel, page: PlayerPage, onPage: (PlayerPage) -> Uni
 }
 
 /** Place de la pochette dans une fenêtre large de [width] px ; [controlsTop] : le haut du titre. */
-private fun Density.artPlace(width: Int, controlsTop: Int, statusBar: Int, sharp: Boolean): ArtPlace {
+private fun Density.artPlace(width: Int, controlsTop: Int, statusBar: Int, sharp: Boolean, wanted: Boolean): ArtPlace {
     val top = controlsTop - STRIP.toPx()
     val thumbTop = statusBar + (HANDLE + (HEADER - THUMB) / 2).toPx()
     val thumb = Rect(Offset(SIDE.toPx(), thumbTop), Size(THUMB.toPx(), THUMB.toPx()))
-    val full = ArtLayout.fullHeight(width.toDp().value, top.toDp().value, sharp)
+    val full = ArtLayout.fullHeight(width.toDp().value, top.toDp().value, sharp, wanted)
     if (full != null) return ArtPlace(true, Rect(0f, 0f, width.toFloat(), full.dp.toPx()), thumb)
     // En carte : un carré centré entre l'origine et le titre.
     val from = statusBar + (HANDLE + 40.dp).toPx()

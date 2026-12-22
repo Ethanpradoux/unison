@@ -861,9 +861,7 @@ impl Controller {
                         // Seul, le lecteur fait foi : l'ancre se recale sur sa position réelle.
                         let uid = st.cur.as_ref().map(|c| c.1.clone());
                         if let Some(uid) = uid {
-                            let next = self.logic.reanchor(&st.snap, &uid, p);
-                            if next.version != st.snap.version {
-                                st.snap = next;
+                            if self.logic.reanchor(&mut st.snap, &uid, p) {
                                 st.last_anchor = (st.snap.anchor.position_ms, st.snap.anchor.host_time_ms, st.snap.anchor.playing);
                             }
                         }

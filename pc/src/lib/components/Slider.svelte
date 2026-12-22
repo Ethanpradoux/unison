@@ -1,6 +1,8 @@
 <script lang="ts">
-  let { value = 0, max = 1, onchange, oninput, height = 4, live = false }: {
+  let { value = 0, max = 1, onchange, oninput, height = 4, live = false, step = max / 20, label }: {
     value?: number; max?: number; onchange?: (v: number) => void; oninput?: (v: number) => void; height?: number; live?: boolean;
+    /** Déplacement d'une flèche du clavier. */
+    step?: number; label?: string;
   } = $props();
   let el: HTMLDivElement;
   let dragging = $state(false);
@@ -30,9 +32,18 @@
     dragging = false;
     if (!live) onchange?.(at(e));
   }
+  function key(e: KeyboardEvent) {
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    const by = { ArrowRight: step, ArrowUp: step, ArrowLeft: -step, ArrowDown: -step }[e.key];
+    if (!by) return;
+    e.preventDefault();
+    const v = Math.min(max, Math.max(0, value + by));
+    if (live) oninput?.(v);
+    onchange?.(v);
+  }
 </script>
 
-<div class="slider" class:dragging bind:this={el} style="--h:{height}px;--p:{pct}%" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} role="slider" tabindex="0" aria-valuenow={shown} aria-valuemax={max}>
+<div class="slider" class:dragging bind:this={el} style="--h:{height}px;--p:{pct}%" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onkeydown={key} role="slider" aria-label={label} tabindex="0" aria-valuenow={shown} aria-valuemax={max}>
   <div class="track"><div class="fill"></div></div>
   <div class="thumb"></div>
 </div>

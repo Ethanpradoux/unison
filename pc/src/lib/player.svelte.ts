@@ -101,7 +101,8 @@ class PlayerStore {
   }
 
   private apply(s: Snapshot) {
-    const prev = this.snap.anchor.item?.uid;
+    const before = this.snap.anchor;
+    const prev = before.item?.uid;
     this.snap = s;
     const now = s.anchor.item?.uid;
     if (prev !== now) {
@@ -110,8 +111,9 @@ class PlayerStore {
       this.baseAt = performance.now();
       this.loading = !!now;
       this.onTrackChange();
-    } else if (s.anchor.item) {
-      // Seek ou pause : on repart de l'ancre.
+    } else if (s.anchor.item && (s.anchor.positionMs !== before.positionMs || s.anchor.hostTimeMs !== before.hostTimeMs || s.anchor.playing !== before.playing)) {
+      // Seek ou pause : on repart de l'ancre. Si elle n'a pas bougé (titre ajouté à la file, invité qui arrive), on
+      // garde la position : à plusieurs, l'ancre peut dater du début du titre et la barre reculerait un instant.
       this.baseUid = s.anchor.item.uid;
       this.baseMs = s.anchor.positionMs;
       this.baseAt = performance.now();
@@ -123,6 +125,9 @@ class PlayerStore {
     if (!t) {
       this.lyrics = null;
       this.lyricsState = "idle";
+      // Oubliés aussi, sinon relancer le même titre ne les rechercherait pas.
+      this.lyricsFor = "";
+      this.paletteFor = "";
       this.setPalette(DEFAULT_PALETTE);
       return;
     }

@@ -7,13 +7,14 @@
   import DevicePicker from "./DevicePicker.svelte";
   import SleepButton from "./SleepButton.svelte";
   import { player } from "../player.svelte";
+  const isWindows = navigator.userAgent.includes("Windows NT");
   const t = $derived(player.current);
   const fav = $derived(t ? player.isFav(t.id) : false);
   let lastVol = 1;
   function mute() { if (player.volume > 0) { lastVol = player.volume; player.setVolume(0); } else player.setVolume(lastVol || 1); }
 </script>
 
-<div class="bar glass" class:idle={!t}>
+<div class="bar glass" class:windows={isWindows} class:idle={!t}>
   <button class="now" onclick={() => (player.nowPlayingOpen = true)} disabled={!t}>
     <Cover src={t?.cover} size={60} radius={12} />
     <div class="meta">
@@ -46,6 +47,8 @@
 <style>
   .bar { position: fixed; z-index: 30; left: calc(var(--sidebar) + 4px); right: 16px; bottom: 14px; height: var(--player-h); border-radius: 26px; display: grid; grid-template-columns: minmax(200px, 1fr) auto minmax(260px, 1fr) minmax(0, 0);
     display: flex; align-items: center; gap: 14px; padding: 0 20px 0 14px; box-shadow: 0 20px 60px -20px rgba(0,0,0,0.8), inset 0 1px 0 rgba(255,255,255,0.06); background: linear-gradient(135deg, color-mix(in srgb, var(--c1) 10%, rgba(255,255,255,0.05)), rgba(255,255,255,0.03)); transition: background 1.2s; }
+  /* WebView2 can leave the artwork sharp behind the controls. */
+  .bar.windows { background-color: color-mix(in srgb, var(--bg) 90%, transparent); }
   .now { display: flex; align-items: center; gap: 14px; width: 28%; min-width: 0; text-align: left; border-radius: 16px; padding: 4px; }
   .now:disabled { cursor: default; }
   .now :global(.cover) { box-shadow: 0 8px 24px -8px rgba(0,0,0,0.7); }

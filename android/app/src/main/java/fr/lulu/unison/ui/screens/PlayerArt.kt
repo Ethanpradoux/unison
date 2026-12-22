@@ -2,7 +2,7 @@ package fr.lulu.unison.ui.screens
 
 import android.util.LruCache
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -26,7 +26,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -46,6 +47,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
@@ -64,6 +66,8 @@ import coil3.request.ImageRequest
 import fr.lulu.unison.R
 import fr.lulu.unison.offline.OfflineArt
 import fr.lulu.unison.ui.ArtLayout
+import fr.lulu.unison.ui.ArtSlides
+import fr.lulu.unison.ui.Swipe
 import fr.lulu.unison.ui.LocalReduceMotion
 import fr.lulu.unison.ui.PLAYER_ART_PX
 import fr.lulu.unison.ui.components.Glyph
@@ -75,6 +79,7 @@ import fr.lulu.unison.ui.theme.Type
 import fr.lulu.unison.youtube.YtParser
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -91,14 +96,13 @@ internal class ArtPlace(val full: Boolean, val art: Rect, val thumb: Rect)
  */
 @Composable
 internal fun PlayerArt(
-    itemId: String?,
-    cover: String?,
+    slides: ArtSlides,
+    /** La rangée d'après la file réelle, que l'affichage peut suivre avec un peu de retard pendant des gestes rapides. */
+    latest: () -> ArtSlides?,
     playing: Boolean,
-    nextCover: String?,
-    hasNext: Boolean,
-    previousCover: () -> String?,
     previousRestarts: () -> Boolean,
-    place: ArtPlace,
+    full: ArtPlace,
+    card: ArtPlace,
     shrink: State<Float>,
     compact: Boolean,
     onNext: () -> Unit,
@@ -116,99 +120,88 @@ internal fun PlayerArt(
         if (reduce) snap() else spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessLow),
         label = "art",
     )
-    val offset = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
-    var previous by remember { mutableStateOf<String?>(null) }
-    // Titre qui sortait quand le geste a abouti : tant que la session n'en a pas changé, on garde sa pochette hors champ.
-    // C'est bien le titre qu'on suit : deux titres d'un même album ont la même pochette.
-    var leaving by remember { mutableStateOf<String?>(null) }
-    var leavingSince by remember { mutableLongStateOf(0L) }
-    val currentItem by rememberUpdatedState(itemId)
+    // Écart en px entre le centre et la pochette visée : [target], ou celle du titre en cours.
+    var offset by remember { mutableFloatStateOf(0f) }
+    var glide by remember { mutableStateOf<Job?>(null) }
+    // Titre vers lequel un geste vient de partir, tant que la session n'y est pas : la pochette n'attend pas son accord.
+    var target by remember { mutableStateOf<String?>(null) }
+    // À gauche, la pochette du titre en cours plutôt que celle d'avant : « précédent » va le relancer.
+    var restart by remember { mutableStateOf(false) }
+    var restarting by remember { mutableStateOf(false) }
+    val shown by rememberUpdatedState(slides)
+    val read by rememberUpdatedState(latest)
+    fun now() = read() ?: shown
     val restarts by rememberUpdatedState(previousRestarts)
-    val canNext by rememberUpdatedState(hasNext)
-    val previousNow by rememberUpdatedState(previousCover)
     val next by rememberUpdatedState(onNext)
     val back by rememberUpdatedState(onPrevious)
     val seekBy by rememberUpdatedState(onSeekBy)
     val menu by rememberUpdatedState(onMenu)
 
-    // Le nouveau titre est arrivé : la pochette voisine, déjà au centre, devient la pochette courante sans saut.
-    LaunchedEffect(itemId) {
-        if (leaving != null && leaving != itemId) { offset.snapTo(0f); leaving = null }
+    fun glideTo(to: Float, velocity: Float = 0f, then: () -> Unit = {}) {
+        glide?.cancel()
+        glide = scope.launch {
+            val from = offset
+            // Un geste vif ne dépasse pas l'arrivée : la voisine montrerait son bord.
+            animate(from, to, velocity, spring(dampingRatio = 1f, stiffness = 420f)) { v, _ -> offset = if ((v - to) * (from - to) < 0f) to else v }
+            then()
+        }
     }
-    // Garde-fou : si la session ne suit pas (titre identique, commande perdue), la pochette revient.
-    LaunchedEffect(leavingSince) {
-        if (leaving == null) return@LaunchedEffect
-        delay(1_500)
-        if (leaving != null) { leaving = null; offset.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 300f)) }
-    }
+
     // Secondes sautées, affichées un instant du côté touché.
     var jump by remember { mutableIntStateOf(0) }
     var jumps by remember { mutableIntStateOf(0) }
     LaunchedEffect(jumps) { if (jump != 0) { delay(700); jump = 0 } }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Distance entre deux pochettes : la voisine entre par le bord de l'écran.
         val width = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val density = LocalDensity.current
-        // Distance entre deux pochettes : la voisine entre par le bord de l'écran.
-        val step = if (place.full) width else width + with(density) { 56.dp.toPx() }
-        val stepNow by rememberUpdatedState(step)
 
-        fun settle(velocity: Float) {
-            val x = offset.value
-            val threshold = width * 0.28f
-            val fling = abs(velocity) > 1_100f
-            val direction = when {
-                (x < -threshold || (fling && velocity < 0 && x < 0)) && canNext -> -1
-                x > threshold || (fling && velocity > 0 && x > 0) -> 1
-                else -> 0
-            }
-            scope.launch {
-                if (direction == 0) {
-                    offset.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 380f), initialVelocity = velocity)
-                    return@launch
+        LaunchedEffect(slides.current.id, target) {
+            val wanted = target ?: return@LaunchedEffect
+            if (wanted == slides.current.id) { target = null; return@LaunchedEffect }
+            // Garde-fou : si la session ne suit pas (commande perdue), la pochette du titre en cours revient.
+            delay(1_500)
+            offset -= shown.shift(wanted) * width
+            target = null
+            glideTo(0f)
+        }
+
+        fun settle(dragged: Float, velocity: Float) {
+            val row = now()
+            val at = row.shift(target)
+            val to = Swipe.direction(dragged, velocity, width)
+            val slide = row.at(at + to)
+            when {
+                to == 0 || (to > 0 && slide == null) -> glideTo(0f, velocity)
+                // « Précédent » qui relance le titre : même pochette, on la remet simplement en place.
+                to < 0 && (at == 0 && restarts() || slide == null) -> {
+                    restart = true
+                    restarting = true
+                    back()
+                    glideTo(width, velocity) { offset = 0f; restart = false; restarting = false }
                 }
-                val outgoing = currentItem
-                if (direction > 0) previous = previousNow()
-                if (abs(x) <= threshold) haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
-                offset.animateTo(direction * stepNow, tween(Motion.Page, easing = Motion.Ease), initialVelocity = velocity)
-                val restart = direction > 0 && restarts()
-                if (direction < 0) next() else back()
-                // « Précédent » qui recommence le titre : même pochette, on la remet simplement en place.
-                if (restart) offset.snapTo(0f)
-                else { leaving = outgoing; leavingSince = System.nanoTime() }
+                // Le titre change dès que le doigt se lève : un autre glissement peut partir sans attendre la fin de celui-ci.
+                else -> {
+                    restart = false
+                    target = slide?.id
+                    offset += to * width
+                    if (to > 0) next() else back()
+                    glideTo(0f, velocity)
+                }
             }
         }
 
-        val shown = leaving == null || leaving == itemId
-        // Voisines : la suivante à droite, la précédente à gauche.
-        if (!compact) {
-            if (nextCover != null) NeighbourCover(nextCover, place, { if (shown) offset.value + step else step }, step)
-            NeighbourCover(previous ?: cover, place, { if (shown) offset.value - step else -step }, step)
+        val shift = slides.shift(target)
+        slides.placed(restart || slides.at(-1) == null).forEach { (at, slide) ->
+            if (at != 0 && compact) return@forEach
+            key(slide.id) {
+                Slide(slide.cover, full, card, shrink, { lively }, { offset + (at - shift) * width }, width, if (at == 0) onSharp else NoSharp)
+            }
         }
-        ArtImage(
-            cover,
-            Modifier.artPlace(place, shrink).graphicsLayer {
-                val s = shrink.value.coerceIn(0f, 1f)
-                val x = if (shown) offset.value else 0f
-                translationX = x
-                if (!place.full) {
-                    val f = (x / width).coerceIn(-1.5f, 1.5f)
-                    rotationZ = f * 7f
-                    alpha = (1f - abs(f) * 0.55f).coerceIn(0f, 1f)
-                }
-                if (!place.full) {
-                    val resting = 0.86f + 0.14f * lively
-                    scaleX = resting + (1f - resting) * s
-                    scaleY = scaleX
-                }
-                val corner = (if (place.full) 0f else 16.dp.toPx()) * (1f - s) + 10.dp.toPx() * s
-                shape = RoundedCornerShape(corner)
-                clip = true
-            }.fadeBottom(place.full) { shrink.value }.zoom(place.full) { 1f + 0.04f * lively * (1f - shrink.value.coerceIn(0f, 1f)) },
-            onSharp,
-        )
+        val place = if (knownSharp(slides.current.cover)) full else card
 
         if (compact) {
             Box(
@@ -245,25 +238,34 @@ internal fun PlayerArt(
                     .pointerInput(width) {
                         val tracker = VelocityTracker()
                         var crossed = false
+                        var dragged = 0f
+                        var startAt = 0L
+                        var lastAt = 0L
                         detectHorizontalDragGestures(
                             onDragStart = {
                                 tracker.resetTracking()
                                 crossed = false
-                                previous = previousNow()
-                                scope.launch { offset.stop() }
+                                dragged = 0f
+                                startAt = 0L
+                                glide?.cancel()
+                                if (restarting) { offset -= width; restarting = false }
+                                restart = target == null && restarts()
                             },
-                            onDragEnd = { settle(tracker.calculateVelocity().x) },
-                            onDragCancel = { settle(0f) },
+                            onDragEnd = { settle(dragged, Swipe.velocity(tracker.calculateVelocity().x, dragged, lastAt - startAt)) },
+                            onDragCancel = { settle(0f, 0f) },
                         ) { change, dx ->
                             change.consume()
-                            tracker.addPosition(change.uptimeMillis, change.position)
-                            val x = offset.value
+                            tracker.addPointerInputChange(change)
+                            lastAt = change.uptimeMillis
+                            if (startAt == 0L) startAt = change.previousUptimeMillis
                             // Sans titre suivant, la pochette résiste et revient.
-                            val nx = x + dx * if (x + dx < 0 && !canNext) 0.3f else 1f
-                            val over = abs(nx) > width * 0.28f && (nx > 0 || canNext)
+                            val canNext = now().let { it.at(it.shift(target) + 1) } != null
+                            val step = dx * if (dragged + dx < 0 && !canNext) 0.3f else 1f
+                            dragged += step
+                            offset += step
+                            val over = Swipe.direction(dragged, 0f, width).let { it < 0 || it > 0 && canNext }
                             if (over && !crossed) haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
                             crossed = over
-                            scope.launch { offset.snapTo(nx) }
                         }
                     },
             ) {
@@ -285,26 +287,44 @@ internal fun PlayerArt(
 
 private const val JUMP_MS = 10_000L
 
-/** Pochette voisine : placée à [x] du centre ; en carte, elle grandit en approchant et reste invisible tant qu'elle est loin. */
+private val NoSharp: (Boolean) -> Unit = {}
+
+/**
+ * Une pochette de la rangée, à [x] px du centre. Chaque titre garde la sienne d'un bout à l'autre du geste :
+ * rien n'est rechargé quand elle passe de voisine à titre en cours.
+ */
 @Composable
-private fun NeighbourCover(url: String?, place: ArtPlace, x: () -> Float, step: Float) {
+private fun Slide(url: String?, full: ArtPlace, card: ArtPlace, shrink: State<Float>, lively: () -> Float, x: () -> Float, width: Float, onSharp: (Boolean) -> Unit) {
+    var sharp by remember(url) { mutableStateOf(knownSharp(url)) }
+    val place = if (sharp) full else card
+    val report by rememberUpdatedState(onSharp)
+    LaunchedEffect(sharp, onSharp) { report(sharp) }
     ArtImage(
         url,
-        Modifier.artPlace(place, null).graphicsLayer {
+        Modifier.artPlace(place, shrink).graphicsLayer {
+            val s = shrink.value.coerceIn(0f, 1f)
             val pos = x()
             translationX = pos
-            val near = (1f - abs(pos) / step).coerceIn(0f, 1f)
-            alpha = if (place.full) (if (near > 0f) 1f else 0f) else near
-            if (!place.full) { scaleX = 0.86f + 0.14f * near; scaleY = scaleX }
-            shape = RoundedCornerShape(if (place.full) 0f else 16.dp.toPx())
+            val f = (pos / width).coerceIn(-1f, 1f)
+            // Hors de l'écran, rien à dessiner.
+            alpha = if (abs(f) >= 1f) 0f else if (place.full) 1f else 1f - abs(f) * 0.55f
+            if (!place.full) {
+                rotationZ = f * 7f
+                val resting = 0.86f + 0.14f * lively()
+                scaleX = resting + (1f - resting) * s
+                scaleY = scaleX
+            }
+            val corner = (if (place.full) 0f else 16.dp.toPx()) * (1f - s) + 10.dp.toPx() * s
+            shape = RoundedCornerShape(corner)
             clip = true
-        }.fadeBottom(place.full) { 0f }.zoom(place.full) { 1.04f },
+        }.fadeBottom(place.full) { shrink.value }.zoom(place.full) { 1f + 0.04f * lively() * (1f - shrink.value.coerceIn(0f, 1f)) },
+        onSharp = { sharp = it },
     )
 }
 
 /** Place et taille entre la pochette et la vignette, d'après [shrink]. */
-private fun Modifier.artPlace(place: ArtPlace, shrink: State<Float>?): Modifier = layout { measurable, constraints ->
-    val r = lerp(place.art, place.thumb, shrink?.value?.coerceIn(0f, 1f) ?: 0f)
+private fun Modifier.artPlace(place: ArtPlace, shrink: State<Float>): Modifier = layout { measurable, constraints ->
+    val r = lerp(place.art, place.thumb, shrink.value.coerceIn(0f, 1f))
     val w = r.width.roundToInt().coerceAtLeast(0)
     val h = r.height.roundToInt().coerceAtLeast(0)
     val placeable = measurable.measure(Constraints.fixed(w, h))

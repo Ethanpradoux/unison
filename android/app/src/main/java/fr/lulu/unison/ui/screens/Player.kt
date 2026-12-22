@@ -69,8 +69,8 @@ import fr.lulu.unison.R
 import fr.lulu.unison.library.LocalTrackId
 import fr.lulu.unison.lyrics.Lyrics
 import fr.lulu.unison.model.Track
-import fr.lulu.unison.playback.Gapless
 import fr.lulu.unison.session.Cmd
+import fr.lulu.unison.ui.ArtSlides
 import fr.lulu.unison.ui.AppViewModel
 import fr.lulu.unison.ui.ArtLayout
 import fr.lulu.unison.ui.LocalDownloads
@@ -132,7 +132,6 @@ fun PlayerScreen(vm: AppViewModel, page: PlayerPage, onPage: (PlayerPage) -> Uni
     val albumCovers by vm.albumCovers.collectAsStateWithLifecycle()
     val cover = albumCovers.coverOf(track)
     var sharp by remember(cover) { mutableStateOf(knownSharp(cover)) }
-    var brightness by remember { mutableFloatStateOf(0f) }
     var titleHeight by remember { mutableIntStateOf(0) }
     var controlsHeight by remember { mutableIntStateOf(0) }
 
@@ -142,25 +141,23 @@ fun PlayerScreen(vm: AppViewModel, page: PlayerPage, onPage: (PlayerPage) -> Uni
         KawarpBackground(
             cover, Modifier.fillMaxSize(), dim = if (art) 0.22f else 0.42f,
             maxBrightness = if (art) 0.34f else 0.26f, animated = settings.animatedBackground && !gesturing,
-            onBrightness = { brightness = it },
         )
         val density = LocalDensity.current
         val statusBar = WindowInsets.statusBars.getTop(density)
         val navBar = WindowInsets.navigationBars.getBottom(density)
-        val place = remember(density, constraints, statusBar, navBar, titleHeight, controlsHeight, sharp, settings.fullCover) {
-            with(density) { artPlace(constraints.maxWidth, constraints.maxHeight - navBar - controlsHeight - titleHeight, statusBar, sharp, settings.fullCover) }
+        val (full, card) = remember(density, constraints, statusBar, navBar, titleHeight, controlsHeight, settings.fullCover) {
+            fun place(sharp: Boolean) = with(density) { artPlace(constraints.maxWidth, constraints.maxHeight - navBar - controlsHeight - titleHeight, statusBar, sharp, settings.fullCover) }
+            place(true) to place(false)
         }
-        if (controlsHeight > 0 && titleHeight > 0) {
+        val slides = remember(snap, albumCovers) { ArtSlides.of(snap, albumCovers::coverOf) }
+        if (controlsHeight > 0 && titleHeight > 0 && slides != null) {
             PlayerArt(
-                itemId = snap.anchor.item?.uid,
-                cover = cover,
+                slides = slides,
+                latest = { ArtSlides.of(vm.snapshot.value, vm.albumCovers.value::coverOf) },
                 playing = snap.anchor.playing,
-                nextCover = albumCovers.coverOf(Gapless.afterSkip(snap)?.track),
-                hasNext = Gapless.canSkip(snap),
-                // « Précédent » recommence le titre après 5 s : la pochette voisine est alors la même.
-                previousCover = { if (vm.previousRestarts()) cover else albumCovers.coverOf(snap.history.lastOrNull()?.track) ?: cover },
                 previousRestarts = vm::previousRestarts,
-                place = place,
+                full = full,
+                card = card,
                 shrink = shrink,
                 compact = !art,
                 onNext = { vm.send(Cmd.Skip) },
@@ -172,15 +169,13 @@ fun PlayerScreen(vm: AppViewModel, page: PlayerPage, onPage: (PlayerPage) -> Uni
                 onSharp = { sharp = it },
             )
         }
-        // Voile sous l'heure et l'origine, plus dense sur une pochette claire.
-        if (place.full) {
-            val veil = 0.3f + 0.3f * brightness
-            Box(
-                Modifier.fillMaxWidth().height(with(density) { statusBar.toDp() } + 120.dp)
-                    .graphicsLayer { alpha = 1f - shrink.value.coerceIn(0f, 1f) }
-                    .background(Brush.verticalGradient(0f to Color.Black.copy(alpha = veil), 0.6f to Color.Black.copy(alpha = veil * 0.95f), 1f to Color.Transparent)),
-            )
-        }
+        // Voile sous l'heure et l'origine : le même pour toutes les pochettes, en dégradé doux jusqu'en bas.
+        val veil by animateFloatAsState(if (full.full && sharp) 1f else 0f, if (reduce) snap() else tween(Motion.Page), label = "voile")
+        Box(
+            Modifier.fillMaxWidth().height(with(density) { statusBar.toDp() } + 170.dp)
+                .graphicsLayer { alpha = veil * (1f - shrink.value.coerceIn(0f, 1f)) }
+                .background(Veil),
+        )
 
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Handle(onClose)
@@ -244,6 +239,11 @@ fun PlayerScreen(vm: AppViewModel, page: PlayerPage, onPage: (PlayerPage) -> Uni
         }
     }
 }
+
+private val Veil = Brush.verticalGradient(
+    0f to Color.Black.copy(alpha = 0.55f), 0.35f to Color.Black.copy(alpha = 0.47f), 0.6f to Color.Black.copy(alpha = 0.27f),
+    0.8f to Color.Black.copy(alpha = 0.1f), 1f to Color.Transparent,
+)
 
 /** Place de la pochette dans une fenêtre large de [width] px ; [controlsTop] : le haut du titre. */
 private fun Density.artPlace(width: Int, controlsTop: Int, statusBar: Int, sharp: Boolean, wanted: Boolean): ArtPlace {

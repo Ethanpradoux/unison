@@ -681,7 +681,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val popular = runCatching { subscriptions.feed().popular }.getOrDefault(emptyList())
             starts = Recommend.seeds(tastes, favorites.take(60).filter(::allowed) + popular.filter(::allowed))
         }
-        if (starts.isEmpty()) return
+        if (starts.isEmpty()) { Log.i("Unison", "recommandations : pas encore de goûts connus"); return }
         if (!force && !Recommend.isStale(cached, starts.map { it.id }, now, RECOMMEND_TTL_MS)) return
 
         val gate = Semaphore(3)
@@ -690,13 +690,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 async {
                     val found = gate.withPermit {
                         withTimeoutOrNull(12_000) {
-                            try { catalog.explore(t.id) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+                            try { catalog.explore(t.id) } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                                Log.w("Unison", "titres proches indisponibles (${e::class.simpleName}: ${e.message})"); null
+                            }
                         }
                     }
                     found?.takeIf { !it.isEmpty }?.let { Recommend.Seed(t, Recommend.displayArtist(t, tastes.map { x -> x.track.artist } + it.radio.map { x -> x.artist } + followed.map { x -> x.name }), it) }
                 }
             }.awaitAll().filterNotNull()
         }
+        Log.i("Unison", "recommandations : ${seeds.size} titres de départ sur ${starts.size}")
         if (seeds.isEmpty()) return
         val entries = library.entries()
         val shown = graph.shownLog.read()

@@ -15,6 +15,7 @@ import fr.lulu.unison.data.Prefs
 import fr.lulu.unison.data.Settings
 import androidx.media3.database.StandaloneDatabaseProvider
 import fr.lulu.unison.artists.Subscriptions
+import fr.lulu.unison.importer.DeezerLists
 import fr.lulu.unison.importer.Importer
 import fr.lulu.unison.library.Library
 import fr.lulu.unison.library.LocalMusic
@@ -95,7 +96,7 @@ class AppGraph(private val app: Application) {
     /** Compte Unison, pour retrouver sa bibliothèque d'un appareil à l'autre. */
     val account = Account(File(app.noBackupFilesDir, "account.json"), http)
     val settings: StateFlow<Settings> = prefs.settings.stateIn(scope, SharingStarted.Eagerly, Settings())
-    /** Compte YouTube connecté par microG, pour les titres réservés aux adultes. Hors des sauvegardes. */
+    /** Compte YouTube connecté par microG, pour les titres réservés aux adultes et l'import de ses playlists. Hors des sauvegardes. */
     val youtubeAccount = YouTubeAccountStore(File(app.noBackupFilesDir, "youtube-account.json"))
     val youtube = YouTubeEngine(
         okHttp = http,
@@ -222,7 +223,7 @@ class AppGraph(private val app: Application) {
     val playback = PlaybackController(app, sessions, resolver, prefs, mediaHttp, mediaDb, downloads, connectivity, localMusic)
     val updates = UpdateManager(app, http)
     val subscriptions = Subscriptions(library, catalog, scope)
-    val importer = Importer(app, library, catalog, scope, followArtists = subscriptions::importArtists)
+    val importer = Importer(app, library, catalog, scope, YouTubeCatalog(youtube, signedIn = true), DeezerLists(http), followArtists = subscriptions::importArtists)
     private val feedback = app.getSharedPreferences("recommendations", 0)
     private val hidden = kotlinx.coroutines.flow.MutableStateFlow(feedback.getStringSet("hidden", null).orEmpty().toSet())
     val hiddenRecommendations: kotlinx.coroutines.flow.StateFlow<Set<String>> = hidden

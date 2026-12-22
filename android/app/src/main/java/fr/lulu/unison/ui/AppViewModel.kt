@@ -15,6 +15,7 @@ import fr.lulu.unison.UnisonApp
 import fr.lulu.unison.data.Profile
 import fr.lulu.unison.importer.ImportEntry
 import fr.lulu.unison.importer.ImportUi
+import fr.lulu.unison.importer.RemoteList
 import fr.lulu.unison.artists.ArtistFeed
 import fr.lulu.unison.library.DownloadRow
 import fr.lulu.unison.library.ArtistRank
@@ -51,7 +52,9 @@ import fr.lulu.unison.source.SourceHealth
 import fr.lulu.unison.source.SourceIds
 import fr.lulu.unison.youtube.ArtistPage
 import fr.lulu.unison.youtube.CollectionPage
+import fr.lulu.unison.youtube.MAX_PAGES
 import fr.lulu.unison.youtube.Quality
+import fr.lulu.unison.youtube.plus
 import fr.lulu.unison.youtube.ArtistItem
 import fr.lulu.unison.youtube.SearchFilter
 import fr.lulu.unison.youtube.SongItem
@@ -64,6 +67,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -676,6 +680,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun startImport() = importer.start()
     fun cancelImport() = importer.cancel()
     fun dismissImport() = importer.dismiss()
+    fun openYouTubeImport() { _offerYouTubeImport.value = false; importer.openYouTubeAccount() }
+    fun openImportLink(text: String) { if (!importer.openLink(text)) toast("Colle le lien d'une playlist YouTube Music ou Deezer") }
+    fun importLists(choice: ImportUi.Choose, lists: List<RemoteList>, toFavorites: Boolean) = importer.importLists(choice.source, choice.name, lists, toFavorites)
+
+    /** Le compte YouTube vient d'être connecté : proposer d'importer ses playlists. */
+    private val _offerYouTubeImport = MutableStateFlow(false)
+    val offerYouTubeImport: StateFlow<Boolean> = _offerYouTubeImport.asStateFlow()
+    fun declineYouTubeImport() { _offerYouTubeImport.value = false }
+
+    /** Un lien de playlist partagé vers Unison : la page d'import doit s'ouvrir. */
+    private val _showImport = MutableStateFlow(false)
+    val showImport: StateFlow<Boolean> = _showImport.asStateFlow()
+    fun importShown() { _showImport.value = false }
+
     suspend fun importCandidates(entry: ImportEntry.Song, query: String? = null): List<Track>? = importer.candidates(entry, query)
     fun resolveImport(entry: ImportEntry.Song, track: Track) { importer.resolveManually(entry, track); toast("Ajouté") }
 
@@ -743,6 +761,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val browses = ConcurrentHashMap<String, List<Section>>()
 
     suspend fun collection(browseId: String): Load<CollectionPage> = cached(collections, browseId) { catalog.collection(browseId) }
+
+    /** La page, puis la même complétée au fil des morceaux d'une longue playlist. */
+    fun collectionPages(browseId: String): Flow<Load<CollectionPage>> = flow {
+        val first = collection(browseId)
+        emit(first)
+        var page = (first as? Load.Ready)?.value ?: return@flow
+        repeat(MAX_PAGES) {
+            val token = page.continuation ?: return@flow
+            // Sans réseau, on garde ce qui est déjà là ; la suite reviendra à la prochaine ouverture.
+            val next = try { catalog.more(token) } catch (e: CancellationException) { throw e } catch (_: Exception) { return@flow }
+            page = page.plus(next)
+            collections[browseId] = page
+            emit(Load.Ready(page))
+        }
+    }
     suspend fun artist(browseId: String): Load<ArtistPage> = cached(artists, browseId) { catalog.artist(browseId) }
     suspend fun browse(browseId: String, params: String?): Load<List<Section>> =
         cached(browses, "$browseId|$params") { catalog.browse(browseId, params) }
@@ -925,7 +958,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             JoinInfo.Companion.Parsed.Outdated -> { _busy.value = Busy.Failed("Cette session vient d'une ancienne version d'Unison. Mettez les deux téléphones à jour."); return true }
             JoinInfo.Companion.Parsed.Invalid -> Unit
         }
-        val id = fr.lulu.unison.youtube.YtLinks.videoId(text) ?: return false
+        val id = fr.lulu.unison.youtube.YtLinks.videoId(text) ?: run {
+            if (importState.value is ImportUi.Running || importState.value is ImportUi.Fetching) {
+                if (fr.lulu.unison.importer.ImportLink.parse(text) == null) return false
+                toast("Un import est déjà en cours")
+            } else if (!importer.openLink(text)) return false
+            _showImport.value = true
+            return true
+        }
         viewModelScope.launch {
             val track = runCatching { catalog.track(id) }.getOrNull()
             if (track == null) toast("Lien non reconnu")
@@ -940,7 +980,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun saveProfile(name: String, color: Int) = viewModelScope.launch { graph.prefs.saveProfile(name, color) }
     fun setQuality(q: Quality) = viewModelScope.launch { graph.prefs.setQuality(q) }
 
-    // --- Compte YouTube (par microG), pour les titres réservés aux adultes ---
+    // --- Compte YouTube (par microG), pour les titres réservés aux adultes et l'import de ses playlists ---
 
     val youtubeLogin: StateFlow<YouTubeLogin?> = graph.youtubeAccount.login
 
@@ -972,7 +1012,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return@launch
         }
         graph.youtubeAccount.save(YouTubeLogin(account, cookie!!, System.currentTimeMillis()))
-        toast("Compte YouTube connecté")
+        _offerYouTubeImport.value = true
     }
 
     fun signOutYouTube() = viewModelScope.launch {

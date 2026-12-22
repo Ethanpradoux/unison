@@ -17,7 +17,8 @@ import java.io.File
 import java.net.URLEncoder
 
 /**
- * Le compte YouTube de l'utilisateur, utilisé seulement pour les titres réservés aux adultes.
+ * Le compte YouTube de l'utilisateur, utilisé seulement pour les titres réservés aux adultes et pour importer
+ * ses playlists quand il le demande.
  * [cookie] ouvre une session sur YouTube : il reste sur ce téléphone (dossier exclu des sauvegardes) et
  * n'est jamais journalisé.
  */

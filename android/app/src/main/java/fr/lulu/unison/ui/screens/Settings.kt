@@ -137,7 +137,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 PageRow(SettingsPage.Sources, R.drawable.ic_music_line,
                     if (sources.isEmpty()) "YouTube Music" else "$activeName · ${sources.size + 1} sources")
                 RowDivider()
-                PageRow(SettingsPage.Account, R.drawable.ic_user_line, login?.account ?: "Non connecté · titres réservés aux adultes")
+                PageRow(SettingsPage.Account, R.drawable.ic_user_line, login?.account ?: "Non connecté · playlists et titres réservés aux adultes")
             }
 
             Label("Bibliothèque")
@@ -153,7 +153,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     LocalMusic.included(settings.localFolders).takeIf { it.isNotEmpty() }?.joinToString(" · ") { it.trimEnd('/').substringAfterLast('/') }
                         ?: "Ta musique, depuis les dossiers du téléphone")
                 RowDivider()
-                LinkRow(R.drawable.ic_import_line, "Importer", "Favoris et playlists d'un export CSV (Deezer, Spotify…)", nav.import)
+                LinkRow(R.drawable.ic_import_line, "Importer", "Depuis YouTube Music, Deezer ou un fichier CSV", nav.import)
             }
 
             Label("Application")

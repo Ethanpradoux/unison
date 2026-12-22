@@ -138,8 +138,8 @@ fun HomeScreen(vm: AppViewModel) {
     }
     // « Ton mix » mélange la bibliothèque : sans elle, il n'aurait rien à jouer.
     val library = favorites.isNotEmpty() || playlists.any { it.count > 0 } || saved.isNotEmpty()
-    val mixCovers = remember(favorites, playlists, saved) {
-        val art = favorites.take(12).map { it.cover } + playlists.mapNotNull { it.cover } + saved.map { it.thumbnail }
+    val mixCovers = remember(favorites, playlists, saved, seed) {
+        val art = favorites.shuffled(Random(seed)).take(12).map { it.cover } + playlists.mapNotNull { it.cover } + saved.map { it.thumbnail }
         art.filter { it.isNotBlank() }.distinct().let { if (it.size >= 4) it.take(4) else it.take(1) }
     }
     val known = history.size >= 5 || favorites.size >= 3 || playlists.isNotEmpty()

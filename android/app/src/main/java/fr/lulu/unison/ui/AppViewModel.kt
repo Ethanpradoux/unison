@@ -745,6 +745,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun recommend(renew: Boolean) {
         val now = System.currentTimeMillis()
         val cached = _recommendations.value.takeIf { !it.isEmpty } ?: graph.recommendCache.read()
+        // Au lancement, un téléphone lent met du temps à composer : la dernière sélection comble l'attente.
+        if (cached != null && _recommendations.value.isEmpty) viewModelScope.launch {
+            delay(FIRST_PAINT_MS)
+            if (_recommendations.value.isEmpty) _recommendations.value = cached
+        }
         val hidden = hiddenRecommendations.value
         val hiddenArtists = graph.hiddenArtists.value
         val favorites = library.favorites.first()
@@ -1272,6 +1277,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val RECOMMEND_TTL_MS = 12 * 3_600_000L
         /** Délai avant de vérifier de nouveau l'accueil au retour dans l'app. */
         const val HOME_CHECK_MS = 3_600_000L
+        /** Le temps laissé à la nouvelle sélection pour s'afficher directement, sans passer par l'ancienne. */
+        const val FIRST_PAINT_MS = 400L
         /** Au-delà, l'indicateur de rafraîchissement s'efface et la suite arrive quand elle arrive. */
         const val REFRESH_MAX_MS = 6_000L
     }

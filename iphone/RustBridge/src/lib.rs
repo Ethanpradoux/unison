@@ -311,6 +311,9 @@ async fn request(v: Value) -> ResultValue {
         "searchLocal" => json!(db.search_tracks(arg, 250)?),
         "clearHistory" => {
             db.clear_history()?;
+            // Effacé du compte aussi : tout de suite si la synchro est automatique, sinon à la prochaine.
+            sync.mark_plays_forgotten().await?;
+            remote.changed.notify_one();
             json!(true)
         }
         "rename" => {

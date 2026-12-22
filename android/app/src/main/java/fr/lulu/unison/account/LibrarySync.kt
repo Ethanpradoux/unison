@@ -134,13 +134,16 @@ class LibrarySync(
         run()
     }
 
-    /** L'historique vient d'être effacé ici : il l'est aussi du compte, tout de suite ou à la prochaine synchro. */
+    /**
+     * L'historique vient d'être effacé ici : il l'est aussi du compte, tout de suite ou à la prochaine synchro. Si ce
+     * téléphone garde la bibliothèque d'un autre compte, rien ne part : effacer ne répond pas à [SyncUi.otherAccount].
+     */
     suspend fun forgetPlays() {
         lock.withLock {
             val user = account.session.value?.userId ?: return
             withContext(Dispatchers.IO) {
-                val state = readState()?.takeIf { it.userId == user } ?: State(userId = user)
-                writeState(state.copy(clearPlays = true))
+                val state = readState() ?: State()
+                if (state.userId.isEmpty() || state.userId == user) writeState(state.copy(userId = user, clearPlays = true))
             }
         }
         run()

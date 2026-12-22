@@ -50,19 +50,39 @@
     timer = setTimeout(async () => { try { sugg = (await api.suggestions(q)).slice(0, 7); } catch {} }, 180);
   }
 
+  /** Numéro de la dernière recherche : la réponse d'une recherche dépassée est ignorée. */
+  let last = 0;
+
   async function run(text = q, f = filter) {
     text = text.trim();
     if (!text) return;
+    const id = ++last;
     q = text; focused = false; sugg = []; busy = true; searched = text;
     recent = [text, ...recent.filter((r) => r !== text)].slice(0, 8);
     localStorage.setItem("recent-searches", JSON.stringify(recent));
-    api.searchLibrary(text).then((t) => (mine = t.slice(0, 6))).catch(() => {});
-    if (srcId) {
-      try { srcTracks = await api.searchSource(srcId, text); } catch (e) { player.toast("Source : " + e); srcTracks = []; }
-      busy = false; return;
+    api.searchLibrary(text).then((t) => { if (id === last) mine = t.slice(0, 6); }).catch(() => {});
+    try {
+      if (srcId) {
+        const found = await api.searchSource(srcId, text);
+        if (id === last) srcTracks = found;
+      } else {
+        const found = await api.search(text, f);
+        if (id === last) results = found;
+      }
+    } catch (e) {
+      if (id !== last) return;
+      player.toast((srcId ? "Source : " : "Recherche impossible : ") + e);
+      if (srcId) srcTracks = []; else results = [];
     }
-    try { results = await api.search(text, f); } catch (e) { player.toast("Recherche impossible : " + e); results = []; }
-    busy = false;
+    if (id === last) busy = false;
+  }
+
+  function clear() {
+    last++;
+    clearTimeout(timer);
+    q = ""; searched = ""; busy = false;
+    sugg = []; results = []; mine = []; srcTracks = [];
+    input.focus();
   }
 
   function setFilter(f: SearchFilter) { srcId = null; filter = f; if (searched) run(searched, f); }
@@ -75,7 +95,7 @@
     <Search size={20} />
     <input bind:this={input} bind:value={q} placeholder="Titres, albums, artistes, playlists…" oninput={typing} onfocus={() => (focused = true)} onblur={() => setTimeout(() => (focused = false), 150)}
       onkeydown={(e) => e.key === "Enter" && run()} />
-    {#if q}<button class="icon-btn" onclick={() => { q = ""; sugg = []; results = []; searched = ""; input.focus(); }} aria-label="Effacer"><X size={18} /></button>{/if}
+    {#if q}<button class="icon-btn" onclick={clear} aria-label="Effacer"><X size={18} /></button>{/if}
     {#if focused && (sugg.length || (!q && recent.length))}
       <div class="drop glass">
         {#each q ? sugg : recent as s}

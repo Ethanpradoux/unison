@@ -226,3 +226,17 @@ fn large_playlists_are_never_truncated() {
     assert_eq!(added.queue.len(), 1499);
     assert_eq!(added.queue.last().unwrap().track.id, "1499");
 }
+
+#[test]
+fn reanchoring_follows_the_player_only_when_alone() {
+    let l = logic();
+    let mut s = l.apply(&SessionSnapshot::default(), &Cmd::Add { track: track("a"), play_next: false }, "me");
+    let (uid, version) = (s.anchor.item.as_ref().unwrap().uid.clone(), s.version);
+    assert!(!l.reanchor(&mut s, "other", 5_000));
+    assert!(l.reanchor(&mut s, &uid, 5_000));
+    assert_eq!((s.anchor.position_ms, s.anchor.host_time_ms, s.version), (5_000, 1_000, version + 1));
+    let member = |id: &str| Member { id: id.into(), name: id.into(), color: 0, is_host: id == "me" };
+    s.members = vec![member("me"), member("guest")];
+    assert!(!l.reanchor(&mut s, &uid, 9_000));
+    assert_eq!(s.anchor.position_ms, 5_000);
+}

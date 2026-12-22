@@ -361,14 +361,16 @@ impl SessionLogic {
         s.anchor.playing && d > 0 && s.anchor.position_at(self.now()) >= d + margin_ms
     }
 
-    pub fn reanchor(&self, s: &SessionSnapshot, uid: &str, position_ms: i64) -> SessionSnapshot {
+    /// Recale l'ancre sur la position réelle du lecteur ; vrai si elle a changé. Sur place, sans copier la file : c'est
+    /// appelé 40 fois par seconde pendant la lecture.
+    pub fn reanchor(&self, s: &mut SessionSnapshot, uid: &str, position_ms: i64) -> bool {
         if s.anchor.item.as_ref().map(|i| i.uid.as_str()) != Some(uid) || s.shared() {
-            return s.clone();
+            return false;
         }
-        let mut n = s.clone();
-        n.anchor.position_ms = position_ms.max(0);
-        n.anchor.host_time_ms = self.now();
-        bump(n)
+        s.anchor.position_ms = position_ms.max(0);
+        s.anchor.host_time_ms = self.now();
+        s.version += 1;
+        true
     }
 
     fn start_delay(&self, s: &SessionSnapshot) -> i64 {

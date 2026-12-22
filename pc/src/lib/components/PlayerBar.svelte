@@ -38,7 +38,7 @@
     <button class="icon-btn" onclick={mute} aria-label="Volume">
       {#if player.volume === 0}<VolumeX size={18} />{:else if player.volume < 0.5}<Volume1 size={18} />{:else}<Volume2 size={18} />{/if}
     </button>
-    <div class="vol"><Slider value={player.volume} max={1} live oninput={(v) => player.setVolume(v)} /></div>
+    <div class="vol"><Slider value={player.volume} max={1} step={0.05} label="Volume" live oninput={(v) => player.setVolume(v)} /></div>
     <button class="icon-btn" onclick={() => (player.nowPlayingOpen = true)} aria-label="Agrandir" disabled={!t}><ChevronUp size={20} /></button>
   </div>
 </div>

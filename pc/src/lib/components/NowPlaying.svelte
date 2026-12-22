@@ -18,7 +18,7 @@
   });
 </script>
 
-<div class="np" class:open={player.nowPlayingOpen} aria-hidden={!player.nowPlayingOpen}>
+<div class="np" class:open={player.nowPlayingOpen} inert={!player.nowPlayingOpen}>
   <div class="aurora"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div>
   <div class="veil"></div>
 

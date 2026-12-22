@@ -6,6 +6,7 @@ import androidx.compose.ui.unit.dp
 import fr.lulu.unison.library.ContextKind
 import fr.lulu.unison.library.PlayContext
 import fr.lulu.unison.model.Track
+import fr.lulu.unison.onboarding.OnboardingFlow
 import fr.lulu.unison.youtube.AlbumItem
 import fr.lulu.unison.youtube.ArtistItem
 import fr.lulu.unison.youtube.BrowseRef
@@ -38,6 +39,8 @@ class Nav(
     val wrappedStory: (key: String) -> Unit,
     /** Le quiz d'un Wrapped, d'après les données d'un lien de partage (voir WrappedShare). */
     val quiz: (data: String) -> Unit,
+    /** Rouvre la présentation de l'app, entière ou réduite au choix des artistes. */
+    val onboarding: (OnboardingFlow) -> Unit,
     /** Ouvre le menu d'un titre (lire ensuite, favoris, playlist…). */
     val trackMenu: (Track) -> Unit,
 ) {

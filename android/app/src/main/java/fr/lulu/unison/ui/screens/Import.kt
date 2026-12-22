@@ -254,7 +254,7 @@ private fun Option(title: String, detail: String, checked: Boolean, role: Role, 
 
 /** Champ d'une ligne, avec son icône et un bouton pour l'effacer. */
 @Composable
-private fun InputField(value: String, onChange: (String) -> Unit, hint: String, icon: Int, action: ImeAction, onSubmit: () -> Unit, modifier: Modifier = Modifier) {
+internal fun InputField(value: String, onChange: (String) -> Unit, hint: String, icon: Int, action: ImeAction, onSubmit: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier.fillMaxWidth().height(50.dp).clip(Radius.Item).background(Ink.FillHover).padding(start = 14.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

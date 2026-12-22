@@ -6,6 +6,10 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import android.view.ViewTreeObserver
+import android.view.View
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -64,6 +68,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -106,6 +111,9 @@ import fr.lulu.unison.ui.LocalBottomInset
 import fr.lulu.unison.ui.LocalDownloads
 import fr.lulu.unison.ui.LocalNav
 import fr.lulu.unison.ui.LocalReduceMotion
+import fr.lulu.unison.ui.OnboardingGate
+import fr.lulu.unison.ui.OnboardingViewModel
+import fr.lulu.unison.ui.screens.OnboardingScreen
 import fr.lulu.unison.ui.Nav
 import fr.lulu.unison.ui.PredictiveSheet
 import fr.lulu.unison.ui.PlayerSheet
@@ -162,6 +170,7 @@ import fr.lulu.unison.youtube.BrowseRef
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
+    private val onboarding: OnboardingViewModel by viewModels()
 
     /** Lien reçu de l'extérieur (QR, `unison://`, partage), en attente de traitement. */
     private var incoming by mutableStateOf<String?>(null)
@@ -173,7 +182,29 @@ class MainActivity : ComponentActivity() {
         window.isNavigationBarContrastEnforced = true
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) read(intent)
-        setContent { UnisonTheme { App(vm, incoming) { incoming = null } } }
+        onboarding.decide(openedByLink = incoming != null)
+        holdSplash()
+        setContent { UnisonTheme { App(vm, onboarding, incoming, onReady = { ready = true }) { incoming = null } } }
+    }
+
+    /** L'écran d'ouverture, accueil ou présentation, est prêt à être dessiné. */
+    private var ready = false
+
+    /** Garde le logo du lancement tant qu'on ne sait pas s'il faut montrer la présentation, plutôt qu'un écran noir. */
+    private fun holdSplash() {
+        if (onboarding.gate.value != OnboardingGate.Undecided) return
+        val content = findViewById<View>(android.R.id.content)
+        val deadline = SystemClock.uptimeMillis() + SPLASH_MAX_MS
+        content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (!ready && SystemClock.uptimeMillis() < deadline) {
+                    content.postInvalidateOnAnimation()
+                    return false
+                }
+                content.viewTreeObserver.removeOnPreDrawListener(this)
+                return true
+            }
+        })
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -194,6 +225,8 @@ class MainActivity : ComponentActivity() {
         } ?: return
     }
 }
+
+private const val SPLASH_MAX_MS = 2_000L
 
 private val nearbyPermissions = arrayOf(
     Manifest.permission.BLUETOOTH_SCAN,
@@ -226,7 +259,7 @@ private fun NavGraphBuilder.page(
 ) = composable(route, arguments) { entry -> PageFrame(entry) { content(entry) } }
 
 @Composable
-private fun App(vm: AppViewModel, incoming: String?, consumeIncoming: () -> Unit) {
+private fun App(vm: AppViewModel, onboarding: OnboardingViewModel, incoming: String?, onReady: () -> Unit, consumeIncoming: () -> Unit) {
     val navController = rememberNavController()
     val current by vm.currentItem.collectAsStateWithLifecycle()
     val blind by vm.blind.collectAsStateWithLifecycle()
@@ -242,6 +275,8 @@ private fun App(vm: AppViewModel, incoming: String?, consumeIncoming: () -> Unit
     val sheet = rememberPlayerSheetState(playerOpen)
     val pageBack = remember { PageBack() }
     // Le fond de l'app ne bouge plus quand le lecteur le couvre entièrement.
+    val gate by onboarding.gate.collectAsStateWithLifecycle()
+    SideEffect { if (gate != OnboardingGate.Undecided) onReady() }
     val playerCovers by remember { derivedStateOf { sheet.progress >= 1f } }
     var togetherOpen by rememberSaveable { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
@@ -280,10 +315,12 @@ private fun App(vm: AppViewModel, incoming: String?, consumeIncoming: () -> Unit
         consumeIncoming()
         // Unison account email confirmation: sign in and show the account page.
         if (fr.lulu.unison.account.EmailLink.matches(text)) {
-            navController.navigate("settings/unison") { launchSingleTop = true }
+            // Pendant la présentation, on y reste : elle passe seule à la suite une fois le compte connecté.
+            if (onboarding.gate.value !is OnboardingGate.Open) navController.navigate("settings/unison") { launchSingleTop = true }
             vm.completeEmailLink(text)
             return@LaunchedEffect
         }
+        onboarding.postpone()
         // Le quiz Wrapped d'un ami (lien unison://wrapped?d=…), reçu par un partage ou ouvert depuis un message.
         WrappedShare.extract(text)?.let { data ->
             if (WrappedShare.decode(data) != null) navController.navigate("quiz/${Uri.encode(data)}") else vm.toast("Quiz illisible")
@@ -328,6 +365,7 @@ private fun App(vm: AppViewModel, incoming: String?, consumeIncoming: () -> Unit
             wrapped = { navController.navigate("wrapped") },
             wrappedStory = { key -> navController.navigate("wrapped/${Uri.encode(key)}") },
             quiz = { data -> navController.navigate("quiz/${Uri.encode(data)}") },
+            onboarding = onboarding::open,
             trackMenu = { menuTrack = it },
         )
     }
@@ -338,8 +376,10 @@ private fun App(vm: AppViewModel, incoming: String?, consumeIncoming: () -> Unit
 
     CompositionLocalProvider(LocalDownloads provides downloads, LocalReduceMotion provides settings.reduceMotion, LocalPageBack provides pageBack) {
         Box(Modifier.fillMaxSize().background(Ink.Canvas)) {
-            Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-                KawarpBackground(current?.track?.cover, Modifier.fillMaxSize(), dim = 0.6f, maxBrightness = 0.22f, animated = settings.animatedBackground && !playerCovers)
+            // Sous la présentation, l'app ne doit pas être lue par un lecteur d'écran.
+            val hidden = if (gate == OnboardingGate.Closed) Modifier else Modifier.clearAndSetSemantics {}
+            Box(Modifier.fillMaxSize().then(hidden).layerBackdrop(backdrop)) {
+                KawarpBackground(current?.track?.cover, Modifier.fillMaxSize(), dim = 0.6f, maxBrightness = 0.22f, animated = settings.animatedBackground && !playerCovers && gate == OnboardingGate.Closed)
                 CompositionLocalProvider(LocalNav provides nav, LocalBottomInset provides bottomInset) {
                     NavHost(
                         navController, startDestination = Tab.Home.route, modifier = Modifier.fillMaxSize(),
@@ -392,8 +432,8 @@ private fun App(vm: AppViewModel, incoming: String?, consumeIncoming: () -> Unit
                 }
             }
 
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(horizontal = 10.dp).padding(bottom = 8.dp)) {
-                Toast(message, settings.reduceMotion, onDismiss = vm::dismissMessage)
+            Column(Modifier.align(Alignment.BottomCenter).then(hidden).fillMaxWidth().navigationBarsPadding().padding(horizontal = 10.dp).padding(bottom = 8.dp)) {
+                if (gate == OnboardingGate.Closed) Toast(message, settings.reduceMotion, onDismiss = vm::dismissMessage)
                 if (current != null) {
                     // Place du mini-lecteur : c'est le lecteur lui-même, réduit, qui s'y dessine (plus bas).
                     Spacer(Modifier.fillMaxWidth().height(64.dp).onGloballyPositioned { sheet.collapsed = it.boundsInRoot() })
@@ -429,10 +469,20 @@ private fun App(vm: AppViewModel, incoming: String?, consumeIncoming: () -> Unit
             }
             if (scanning) ScannerScreen(onResult = { raw -> join(raw) }, onClose = { scanning = false })
             menuTrack?.let { TrackMenu(it, vm, onDismiss = { menuTrack = null }) }
+            when (val g = gate) {
+                OnboardingGate.Undecided -> Box(Modifier.fillMaxSize().background(Ink.Canvas).pointerInput(Unit) {})
+                OnboardingGate.Closed -> Unit
+                is OnboardingGate.Open -> {
+                    CompositionLocalProvider(LocalNav provides nav) { OnboardingScreen(g.flow, onboarding, vm) }
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(horizontal = 10.dp).padding(bottom = 72.dp)) {
+                        Toast(message, settings.reduceMotion, onDismiss = vm::dismissMessage)
+                    }
+                }
+            }
             // Une partie de blind test prend tout l'écran, pour tout le monde dans la session.
             blind?.let { BlindTestScreen(it, vm) }
 
-            if (update.isActionable()) {
+            if (update.isActionable() && gate == OnboardingGate.Closed) {
                 UpdateCard(
                     update,
                     onDownload = vm.updates::download,

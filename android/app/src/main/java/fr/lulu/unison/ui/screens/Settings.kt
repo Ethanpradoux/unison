@@ -47,6 +47,7 @@ import fr.lulu.unison.wrapped.WrappedPeriod
 import fr.lulu.unison.wrapped.WrappedStats
 import fr.lulu.unison.apkshare.ApkSharer
 import fr.lulu.unison.data.AvatarColors
+import fr.lulu.unison.onboarding.OnboardingFlow
 import fr.lulu.unison.ui.AppViewModel
 import fr.lulu.unison.ui.LocalBottomInset
 import fr.lulu.unison.ui.LocalNav
@@ -419,6 +420,7 @@ private fun AppearancePage(vm: AppViewModel) {
 
 @Composable
 private fun AboutPage(vm: AppViewModel) {
+    val nav = LocalNav.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val update by vm.updateState.collectAsStateWithLifecycle()
@@ -455,6 +457,8 @@ private fun AboutPage(vm: AppViewModel) {
         }
         Divider()
         GlassButton("Envoyer Unison à un ami", { scope.launch { ApkSharer.share(context) } }, Modifier.fillMaxWidth(), icon = R.drawable.ic_share_line)
+        Spacer(Modifier.height(10.dp))
+        GlassButton("Revoir la présentation", { nav.onboarding(OnboardingFlow.FULL) }, Modifier.fillMaxWidth(), icon = R.drawable.ic_sparkles_line)
     }
     Text(
         "Unison n'est affilié ni à YouTube ni à Google. Fond animé : Kawarp, de Better Lyrics. Icônes : Mingcute.",

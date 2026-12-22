@@ -93,6 +93,7 @@ class Prefs(private val context: Context) {
     private val kEnrichLocal = booleanPreferencesKey("enrich_local")
     private val kWrappedSeen = stringSetPreferencesKey("wrapped_seen")
     private val kRecentSearches = stringPreferencesKey("recent_searches")
+    private val kOnboarding = booleanPreferencesKey("onboarding_done")
     private val kDevMode = booleanPreferencesKey("dev_mode")
     private val kDevNoMin = booleanPreferencesKey("dev_wrapped_no_min")
 
@@ -120,6 +121,10 @@ class Prefs(private val context: Context) {
 
     /** Wrapped déjà ouverts (clés de période) : ceux qui n'y sont pas sont annoncés sur l'accueil. */
     val wrappedSeen: Flow<Set<String>> = context.store.data.map { it[kWrappedSeen] ?: emptySet() }
+
+    /** La présentation de l'app a été vue, passée, ou jugée inutile (bibliothèque déjà remplie). */
+    val onboardingDone: Flow<Boolean> = context.store.data.map { it[kOnboarding] ?: false }
+    suspend fun setOnboardingDone() { context.store.edit { it[kOnboarding] = true } }
 
     /** Dernières recherches, la plus récente d'abord : une par ligne, sur ce téléphone seulement. */
     val recentSearches: Flow<List<String>> = context.store.data.map { p -> p[kRecentSearches].orEmpty().lines().filter { it.isNotBlank() } }.distinctUntilChanged()

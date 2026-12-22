@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Heart, EllipsisVertical, Play, Check } from "@lucide/svelte";
+  import { Heart, EllipsisVertical, Play, Check, ListStart } from "@lucide/svelte";
   import Cover from "./Cover.svelte";
   import { player } from "../player.svelte";
   import { menu } from "../ui.svelte";
@@ -7,8 +7,8 @@
   import { duration } from "../format";
   import type { Track } from "../types";
 
-  let { track, index, onplay, showAlbum = true, showCover = true, extra = [], removal }: {
-    track: Track; index?: number; onplay: () => void; showAlbum?: boolean; showCover?: boolean;
+  let { track, index, onplay, showAlbum = true, showCover = true, showPlayNext = false, extra = [], removal }: {
+    track: Track; index?: number; onplay: () => void; showAlbum?: boolean; showCover?: boolean; showPlayNext?: boolean;
     extra?: { label: string; run: () => void; danger?: boolean }[];
     /** Retrait en lot quand plusieurs titres sont sélectionnés. */
     removal?: Removal;
@@ -59,6 +59,12 @@
     <div class="a ellipsis muted">{track.artist}</div>
   </div>
   {#if showAlbum}<div class="alb ellipsis muted">{track.album}</div>{/if}
+  {#if showPlayNext && !selection.count}
+    <button class="icon-btn" title="Écouter juste après" aria-label="Écouter juste après : {track.title}"
+      onclick={() => player.addNext(track)} ondblclick={(e) => e.stopPropagation()}>
+      <ListStart size={18} />
+    </button>
+  {/if}
   <button class="icon-btn fav" class:on={fav} onclick={() => player.toggleFav(track)} aria-label="Favori"><Heart size={17} fill={fav ? "currentColor" : "none"} /></button>
   <div class="dur muted">{duration(track.durationMs)}</div>
   <button class="icon-btn more" onclick={showMenu} aria-label="Plus"><EllipsisVertical size={18} /></button>

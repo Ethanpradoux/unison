@@ -1,7 +1,9 @@
 package fr.lulu.unison
 
 import fr.lulu.unison.onboarding.Onboarding
+import fr.lulu.unison.onboarding.OnboardingFlow
 import fr.lulu.unison.onboarding.OnboardingStart
+import fr.lulu.unison.onboarding.OnboardingStep
 import fr.lulu.unison.youtube.ArtistItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,16 +21,31 @@ class OnboardingTest {
         assertEquals("C'est prêt\u00A0!", Onboarding.doneTitle(" ", null))
     }
 
-    @Test fun opensOnlyOnAFreshApp() {
-        assertEquals(OnboardingStart.OPEN, Onboarding.start(done = false, libraryEmpty = true, openedByLink = false))
-        assertEquals(OnboardingStart.NEVER, Onboarding.start(done = true, libraryEmpty = true, openedByLink = false))
-        // Mise à jour d'une app déjà utilisée.
-        assertEquals(OnboardingStart.NEVER, Onboarding.start(done = false, libraryEmpty = false, openedByLink = false))
+    @Test fun someoneWhoAlreadyListensIsWelcomedBack() {
+        assertEquals("Content de te revoir, Lucas", Onboarding.backTitle("Lucas", "Pixel 8"))
+        assertEquals("Content de te revoir\u00A0!", Onboarding.backTitle("Pixel 8", "Pixel 8"))
     }
 
-    @Test fun aLinkGoesFirst() {
-        assertEquals(OnboardingStart.LATER, Onboarding.start(done = false, libraryEmpty = true, openedByLink = true))
-        assertEquals(OnboardingStart.NEVER, Onboarding.start(done = false, libraryEmpty = false, openedByLink = true))
+    @Test fun opensOnceForEveryoneAndALinkGoesFirst() {
+        assertEquals(OnboardingStart.OPEN, Onboarding.start(done = false, openedByLink = false))
+        assertEquals(OnboardingStart.LATER, Onboarding.start(done = false, openedByLink = true))
+        assertEquals(OnboardingStart.NEVER, Onboarding.start(done = true, openedByLink = false))
+        assertEquals(OnboardingStart.NEVER, Onboarding.start(done = true, openedByLink = true))
+    }
+
+    @Test fun aUsedAppOnlyAsksWhatItDoesNotKnow() {
+        assertEquals(OnboardingFlow.FULL, Onboarding.flowFor(libraryEmpty = true, needsTaste = true))
+        assertEquals(OnboardingFlow.RETURNING, Onboarding.flowFor(libraryEmpty = false, needsTaste = false))
+        assertEquals(OnboardingFlow.RETURNING_ARTISTS, Onboarding.flowFor(libraryEmpty = false, needsTaste = true))
+        for (flow in listOf(OnboardingFlow.RETURNING, OnboardingFlow.RETURNING_ARTISTS)) {
+            assertTrue(flow.returning)
+            assertFalse(OnboardingStep.PROFILE in flow.steps || OnboardingStep.IMPORT in flow.steps)
+        }
+        // Le lecteur se choisit partout, sauf depuis la carte de l'accueil.
+        for (flow in OnboardingFlow.entries) {
+            assertEquals(flow != OnboardingFlow.SHORT, OnboardingStep.PLAYER in flow.steps)
+            assertEquals(flow.steps.sorted(), flow.steps)
+        }
     }
 
     @Test fun oneSourceOfTasteIsEnough() {

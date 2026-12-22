@@ -148,8 +148,9 @@ fun OnboardingScreen(flow: OnboardingFlow, onb: OnboardingViewModel, vm: AppView
             ) { (shown, signingIn) ->
                 when (shown) {
                     OnboardingStep.WELCOME -> if (signingIn) AccountStep(vm, onBack = { account = false }, onSignedIn = { account = false; onb.signedIn() })
-                    else WelcomeStep(vm, onStart = onb::next, onAccount = { account = true })
+                    else WelcomeStep(vm, flow.returning, onStart = onb::next, onAccount = { account = true })
                     OnboardingStep.PROFILE -> ProfileStep(vm, onb::next)
+                    OnboardingStep.PLAYER -> PlayerStep(vm, last = flow.steps.last() == OnboardingStep.PLAYER, onb::next)
                     OnboardingStep.IMPORT -> ImportStep(vm, from, onFrom = { from = it }, onb::next)
                     OnboardingStep.ARTISTS -> ArtistsStep(vm, onb)
                     OnboardingStep.DONE -> DoneStep(vm, onb)
@@ -226,8 +227,9 @@ private fun Modifier.rise(clock: () -> Float, from: Float, to: Float) = graphics
 // --- Bienvenue ---
 
 @Composable
-private fun WelcomeStep(vm: AppViewModel, onStart: () -> Unit, onAccount: () -> Unit) {
+private fun WelcomeStep(vm: AppViewModel, returning: Boolean, onStart: () -> Unit, onAccount: () -> Unit) {
     val session by vm.account.session.collectAsStateWithLifecycle()
+    val profile by vm.profile.collectAsStateWithLifecycle()
     val clock = rememberEntrance(RINGS_MS)
     val scope = rememberCoroutineScope()
     // Un toucher termine l'animation.
@@ -237,11 +239,14 @@ private fun WelcomeStep(vm: AppViewModel, onStart: () -> Unit, onAccount: () -> 
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.Center, Alignment.CenterHorizontally) {
                 UnisonRings(Modifier.width(230.dp).aspectRatio(RINGS_RATIO)) { clock.value }
                 Spacer(Modifier.height(36.dp))
-                Column(Modifier.rise({ clock.value }, 0.45f, 0.75f)) { Heading("Bienvenue sur Unison", "Ta musique, seul ou à plusieurs.", centered = true) }
+                Column(Modifier.rise({ clock.value }, 0.45f, 0.75f)) {
+                    if (returning) Heading(Onboarding.backTitle(profile?.name.orEmpty(), Build.MODEL), "Du nouveau : choisis l'allure de ton lecteur.", centered = true)
+                    else Heading("Bienvenue sur Unison", "Ta musique, seul ou à plusieurs.", centered = true)
+                }
             }
             Column(Modifier.rise({ clock.value }, 0.62f, 0.95f).padding(bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 PrimaryButton("Commencer", onStart, Modifier.fillMaxWidth())
-                if (session == null) TextButton("J'ai déjà un compte Unison", onAccount, Modifier.padding(top = 4.dp)) else Spacer(Modifier.height(12.dp))
+                if (session == null && !returning) TextButton("J'ai déjà un compte Unison", onAccount, Modifier.padding(top = 4.dp)) else Spacer(Modifier.height(12.dp))
             }
         }
     }
@@ -293,6 +298,28 @@ private fun ProfileStep(vm: AppViewModel, onNext: () -> Unit) {
             Spacer(Modifier.height(16.dp))
         }
         PrimaryButton("Continuer", done, Modifier.fillMaxWidth().padding(vertical = 12.dp))
+    }
+}
+
+// --- Lecteur ---
+
+/** Pochette plein écran ou centrée. « Passer » garde le réglage actuel. */
+@Composable
+private fun PlayerStep(vm: AppViewModel, last: Boolean, onNext: () -> Unit) {
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val history by vm.history.collectAsStateWithLifecycle()
+    var picked by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val full = picked ?: settings.fullCover
+    Column(Modifier.fillMaxSize().padding(horizontal = Space.Gutter)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+            Heading("Ton lecteur", "Comment veux-tu voir les pochettes ?")
+            PlayerCoverChoice(full, history.firstOrNull()?.cover, onPick = { picked = it }, Modifier.padding(top = 24.dp))
+            Text(
+                "Tu pourras changer d'avis dans les réglages, page Apparence.", style = Type.Body, color = Ink.Tertiary,
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            )
+        }
+        PrimaryButton(if (last) "C'est parti" else "Continuer", { vm.setFullCover(full); onNext() }, Modifier.fillMaxWidth().padding(vertical = 12.dp))
     }
 }
 

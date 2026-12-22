@@ -119,7 +119,7 @@ class Prefs(private val context: Context) {
         )
     }
 
-    /** Wrapped déjà ouverts (clés de période) : ceux qui n'y sont pas sont annoncés sur l'accueil. */
+    /** Wrapped déjà ouverts (clés de période) : ceux qui n'y sont pas sont signalés comme nouveaux. */
     val wrappedSeen: Flow<Set<String>> = context.store.data.map { it[kWrappedSeen] ?: emptySet() }
 
     /** La présentation de l'app a été vue, passée, ou jugée inutile (bibliothèque déjà remplie). */

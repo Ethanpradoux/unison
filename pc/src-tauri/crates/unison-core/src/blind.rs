@@ -107,6 +107,11 @@ fn matches(input: &str, title: &str) -> bool {
         return true;
     }
     let parentheses = regex::Regex::new(r"[(][^()]*[)]").unwrap();
+    let mut with_brackets = title.to_owned();
+    while parentheses.is_match(&with_brackets) {
+        with_brackets = parentheses.replace_all(&with_brackets, " ").into_owned();
+    }
+    if answer == normalize(&with_brackets) { return true; }
     let mut bare = bare.into_owned();
     while parentheses.is_match(&bare) {
         bare = parentheses.replace_all(&bare, " ").into_owned();

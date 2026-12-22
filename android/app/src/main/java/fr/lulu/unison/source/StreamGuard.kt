@@ -1,5 +1,6 @@
 package fr.lulu.unison.source
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.Response
 import java.io.IOException
@@ -21,6 +22,19 @@ class StreamGuard {
     /** Les flux de l'hôte [host] suivront [rule]. */
     fun allow(host: String, rule: SourcePolicy.HostRule) {
         rules[host.lowercase()] = rule
+    }
+
+    /**
+     * Le flux ouvert à l'adresse [parent] (un manifeste) mène à [target] : vrai si la règle de sa source le permet.
+     * L'hôte de [target] suit alors la même règle, redirections et adresse IP comprises.
+     */
+    fun follow(parent: String, target: String): Boolean {
+        val rule = parent.toHttpUrlOrNull()?.let { rules[it.host.lowercase()] } ?: return false
+        val url = target.toHttpUrlOrNull() ?: return false
+        val own = rule.forStream(url)
+        if (!own.allows(url)) return false
+        rules.putIfAbsent(url.host.lowercase(), own)
+        return true
     }
 
     /** Intercepteur réseau : il voit chaque redirection et la connexion établie. */

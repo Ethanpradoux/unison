@@ -12,6 +12,13 @@ class OnboardingTest {
     private fun a(id: String) = ArtistItem(id, "Artiste $id", "", "")
     private fun ids(list: List<ArtistItem>) = list.map { it.browseId }
 
+    @Test fun thePhoneIsNotCalledByItsModel() {
+        assertEquals("C'est prêt, Lucas", Onboarding.doneTitle("Lucas", "Pixel 8"))
+        assertEquals("C'est prêt\u00A0!", Onboarding.doneTitle("Pixel 8", "Pixel 8"))
+        assertEquals("C'est prêt\u00A0!", Onboarding.doneTitle("sdk_gphone64_x86_64_with", "sdk_gphone64_x86_64_with_more"))
+        assertEquals("C'est prêt\u00A0!", Onboarding.doneTitle(" ", null))
+    }
+
     @Test fun opensOnlyOnAFreshApp() {
         assertEquals(OnboardingStart.OPEN, Onboarding.start(done = false, libraryEmpty = true, openedByLink = false))
         assertEquals(OnboardingStart.NEVER, Onboarding.start(done = true, libraryEmpty = true, openedByLink = false))

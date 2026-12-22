@@ -76,6 +76,13 @@ object Onboarding {
         imported.take(PRECHECKED).filter { it.browseId !in picks && it.browseId !in checked && it.browseId !in refused }
             .take((PRECHECKED - checked.size).coerceAtLeast(0))
 
+    /** Titre du dernier écran. Le profil porte le nom du téléphone tant qu'on n'en a pas choisi un : on ne l'appelle pas ainsi. */
+    fun doneTitle(name: String, model: String?): String {
+        val clean = name.trim()
+        val phone = clean.isEmpty() || clean == "Mon téléphone" || clean == model?.take(24)?.trim()
+        return if (phone) "C'est prêt\u00A0!" else "C'est prêt, $clean"
+    }
+
     /** [grid] avec deux artistes proches juste après [picked] ; aucun n'y figure deux fois. */
     fun insertSimilar(grid: List<ArtistItem>, picked: String, similar: List<ArtistItem>, exclude: Set<String> = emptySet()): List<ArtistItem> {
         val at = grid.indexOfFirst { it.browseId == picked }

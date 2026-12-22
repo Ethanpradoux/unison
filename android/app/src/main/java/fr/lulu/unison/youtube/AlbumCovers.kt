@@ -7,33 +7,50 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Pochette de l'album à la place de la miniature d'un clip, qui est large, petite et souvent floue en grand.
  * Seul l'affichage change : le titre lu, gardé ou partagé reste le clip. Sans version album sûre, la miniature reste.
  *
  * [search] cherche des titres (pas des vidéos) ; [preload] charge l'image avant qu'elle ne remplace la miniature, et dit si elle a pu.
+ * Tant que la recherche dure, rien n'est montré : une image qui en remplace une autre se remarque plus qu'une courte attente.
  */
 class AlbumCovers(private val search: suspend (String) -> List<Track>, private val preload: suspend (String) -> Boolean = { true }) {
-    private val _found = MutableStateFlow<Map<String, String>>(emptyMap())
+    private val _shown = MutableStateFlow(PlayerCovers())
     private val none = mutableSetOf<String>()
 
-    /** Pochettes trouvées, par identifiant de titre. */
-    val found: StateFlow<Map<String, String>> = _found.asStateFlow()
+    val shown: StateFlow<PlayerCovers> = _shown.asStateFlow()
+
+    /** Montre [tracks] avec leur miniature, sans attendre de recherche : hors ligne, il n'y en aura pas. */
+    fun settle(tracks: List<Track>) = _shown.update { it.copy(settled = it.settled + tracks.map(Track::id)) }
 
     /** Cherche la pochette de [track] si c'est un clip. Une panne de réseau n'est pas retenue : on réessaiera. */
-    suspend fun find(track: Track) {
-        if (!YtParser.isVideoThumbnail(track.cover) || track.id in _found.value || track.id in none) return
+    suspend fun find(track: Track) = coroutineScope {
+        if (!YtParser.isVideoThumbnail(track.cover) || track.id in _shown.value.albums || track.id in none) return@coroutineScope
+        // Réseau lent : la miniature finit par s'afficher, la recherche continue.
+        val patience = launch { delay(PATIENCE_MS); settle(listOf(track)) }
+        val cover = album(track)
+        patience.cancel()
+        if (cover == null) settle(listOf(track)) else _shown.update { it.copy(albums = it.albums + (track.id to cover)) }
+    }
+
+    /** Pochette trouvée et chargée ; null s'il n'y en a pas ou si le réseau a lâché. */
+    private suspend fun album(track: Track): String? {
         val title = songTitle(track)
         val songs = try {
             search("${TrackMatcher.baseTitle(title)} ${TrackMatcher.mainArtist(track.artist)}")
-        } catch (e: CancellationException) { throw e } catch (_: Exception) { return }
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { return null }
         val cover = pick(track, songs)
-        if (cover == null) { none += track.id; return }
-        if (preload(cover)) _found.update { it + (track.id to cover) }
+        if (cover == null) none += track.id
+        return cover?.takeIf { preload(it) }
     }
 
     companion object {
+        const val PATIENCE_MS = 4_000L
+
         /** Pochette du même titre par le même artiste. Un clip a souvent une intro ou une fin en plus : sa durée ne compte pas. */
         fun pick(clip: Track, songs: List<Track>): String? {
             if (clip.artist.isBlank()) return null
@@ -52,5 +69,12 @@ class AlbumCovers(private val search: suspend (String) -> List<Track>, private v
     }
 }
 
-/** Image à montrer dans le lecteur pour [track]. */
-fun Map<String, String>.coverOf(track: Track?): String? = track?.let { this[it.id] ?: it.cover }
+/** Images du lecteur : pochettes d'album trouvées ([albums]), et clips qui gardent leur miniature ([settled]), par identifiant de titre. */
+data class PlayerCovers(val albums: Map<String, String> = emptyMap(), val settled: Set<String> = emptySet()) {
+    /** La pochette de [track] est encore cherchée : ne pas montrer la miniature du clip en attendant. */
+    fun waiting(track: Track?): Boolean =
+        track != null && YtParser.isVideoThumbnail(track.cover) && track.id !in albums && track.id !in settled
+
+    /** Image à montrer pour [track] ; null s'il n'y en a pas, ou pas encore. */
+    fun of(track: Track?): String? = track?.let { albums[it.id] ?: it.cover.takeUnless { _ -> waiting(it) } }
+}

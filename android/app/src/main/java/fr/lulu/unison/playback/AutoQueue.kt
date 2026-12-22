@@ -4,27 +4,41 @@ import android.util.Log
 import fr.lulu.unison.artists.RadioMix
 import fr.lulu.unison.artists.Subscriptions
 import fr.lulu.unison.library.LocalTrackId
+import fr.lulu.unison.library.LibraryMix
 import fr.lulu.unison.library.Recommend
 import fr.lulu.unison.model.RepeatMode
 import fr.lulu.unison.session.Cmd
 import fr.lulu.unison.model.Track
-import fr.lulu.unison.session.SessionManager
+import fr.lulu.unison.model.SessionSnapshot
+import fr.lulu.unison.session.HostSession
 import fr.lulu.unison.source.SourceTrackId
 import fr.lulu.unison.source.TrackMatcher
+import fr.lulu.unison.youtube.Explored
 import fr.lulu.unison.youtube.SearchFilter
 import fr.lulu.unison.youtube.SongItem
 import fr.lulu.unison.youtube.MusicCatalog
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeout
 
 /**
  * Radio automatique : quand la file locale arrive au bout, on la prolonge avec des titres proches
- * de celui qui joue, et (si on le souhaite) environ un sur quatre d'un artiste suivi.
+ * de ce qu'on a choisi d'écouter, et (si on le souhaite) environ un sur quatre d'un artiste suivi.
  * C'est l'hôte qui s'en charge, les invités reçoivent la file comme d'habitude.
+ *
+ * Les titres se cherchent un peu avant la fin et n'entrent dans la file qu'au dernier titre : un ajout fait
+ * entre-temps passe devant. « Suivant » demandé avant leur arrivée les attend, au lieu d'arrêter la musique.
  */
 class AutoQueue(
-    private val sessions: SessionManager,
+    private val session: HostSession,
     private val catalog: MusicCatalog,
     private val scope: CoroutineScope,
     private val subscriptions: Subscriptions? = null,
@@ -33,26 +47,105 @@ class AutoQueue(
     /** « Privilégier mes artistes » (réglages). */
     private val preferMyArtists: () -> Boolean = { false },
 ) {
-    private var lastSeedUid: String? = null
+    /** Suite du titre [uid], cherchée une seule fois ; [found] reste nul tant qu'elle n'est pas là. */
+    private class Batch(val uid: String) {
+        var job: Job? = null
+        @Volatile var found: Found? = null
+        @Volatile var used = false
+    }
+    private class Found(val radio: List<Track>, val mine: List<Track>)
+
+    @Volatile private var batch: Batch? = null
+    /** Titre dont la suite n'a pas pu être cherchée : « suivant » ne l'attend plus. */
+    @Volatile private var failedUid: String? = null
+    /** Titre qu'on veut quitter dès que la suite est là. */
+    @Volatile private var leaving: String? = null
 
     fun start() {
-        scope.launch {
-            sessions.local.snapshot.collectLatest { s ->
-                val current = s.anchor.item ?: return@collectLatest
-                if (s.blind != null || !s.autoplay || s.queue.isNotEmpty() || s.repeat != RepeatMode.OFF) return@collectLatest
-                if (current.uid == lastSeedUid) return@collectLatest
-                lastSeedUid = current.uid
-                val known = (s.history.map { it.track.id } + current.track.id).toSet()
-                val radio = runCatching { catalog.radio(seedFor(current.track)) }
-                    .onFailure { Log.w("UnisonRadio", "radio indisponible (${it::class.simpleName})"); lastSeedUid = null }
-                    .getOrNull().orEmpty().filterNot { Recommend.isHiddenArtist(it, hiddenArtists()) }
-                val mine = if (subscriptions != null && preferMyArtists() && radio.isNotEmpty()) {
-                    runCatching { subscriptions.radioPicks(current.track, radio, known, BATCH / MINE_EVERY) }.getOrDefault(emptyList())
-                } else emptyList()
-                val tracks = RadioMix.mix(radio, mine, known + hidden(), BATCH, MINE_EVERY)
-                if (tracks.isNotEmpty()) sessions.local.send(Cmd.AddTracks(tracks, auto = true))
+        session.holdSkip = ::holdSkip
+        scope.launch { session.snapshot.collect { prepare(it); deliver() } }
+    }
+
+    private fun extends(s: SessionSnapshot) = s.anchor.item != null && s.blind == null && s.autoplay && s.repeat == RepeatMode.OFF
+
+    /** Lance la recherche si la fin approche. Changer de titre ne l'arrête pas, tant que le dernier de la file reste le même. */
+    private fun prepare(s: SessionSnapshot) {
+        if (!extends(s) || s.queue.size > AHEAD) return
+        val last = s.queue.lastOrNull() ?: s.anchor.item ?: return
+        if (batch?.uid == last.uid) return
+        batch?.job?.cancel()
+        val next = Batch(last.uid)
+        batch = next
+        next.job = scope.launch {
+            val found = try {
+                withTimeout(TIMEOUT_MS) { find(s) }
+            } catch (e: Exception) {
+                // Remplacée par une autre recherche : ce n'est pas une panne.
+                ensureActive()
+                Log.w("UnisonRadio", "radio indisponible (${e::class.simpleName})")
+                failedUid = last.uid
+                if (batch === next) batch = null
+                null
             }
+            next.found = found
+            deliver()
         }
+    }
+
+    /** Titres proches de ce qu'on a choisi d'écouter (voir [RadioTheme]). Une radio qui manque n'empêche pas les autres. */
+    private suspend fun find(s: SessionSnapshot): Found {
+        val start = RadioTheme.start(s)
+        val all = start.chosen + start.heard
+        val gate = Semaphore(3)
+        val radios = coroutineScope {
+            all.map { t ->
+                async {
+                    gate.withPermit {
+                        try { Result.success(catalog.radio(seedFor(t))) } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
+                    }
+                }
+            }.awaitAll()
+        }
+        if (radios.all { it.isFailure }) throw radios.first().exceptionOrNull()!!
+        val seeds = all.zip(radios).mapNotNull { (t, r) ->
+            r.getOrNull()?.takeIf { it.isNotEmpty() }?.let { Recommend.Seed(t, t.artist, Explored(radio = it)) }
+        }
+        val (chosen, heard) = seeds.partition { it.track in start.chosen }
+        val radio = RadioTheme.merge(RadioTheme.coherent(chosen, heard)).filterNot { Recommend.isHiddenArtist(it, hiddenArtists()) }
+        val mine = if (subscriptions != null && preferMyArtists() && radio.isNotEmpty()) {
+            try { subscriptions.radioPicks(all.first(), radio, known(s), BATCH / MINE_EVERY) } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
+        } else emptyList()
+        return Found(radio, mine)
+    }
+
+    private fun known(s: SessionSnapshot) = (s.history + listOfNotNull(s.anchor.item) + s.queue).map { it.track.id }.toSet()
+
+    /** Au dernier titre, ajoute la suite si elle est prête, puis fait le saut resté en attente. */
+    private fun deliver() {
+        val s = session.snapshot.value
+        val current = s.anchor.item
+        if (leaving != null && leaving != current?.uid) leaving = null
+        if (current == null || !extends(s) || s.queue.isNotEmpty()) return
+        val ready = batch?.takeIf { it.uid == current.uid && !it.used }
+        val found = ready?.found
+        if (found != null) {
+            ready.used = true
+            // Déjà entendu sous un autre identifiant (clip, réédition) : c'est le même morceau.
+            val songs = (s.history + current).mapTo(HashSet()) { Recommend.songKey(it.track) }
+            val tracks = LibraryMix.spreadArtists(RadioMix.mix(found.radio.filter { Recommend.songKey(it) !in songs }, found.mine, known(s) + hidden(), BATCH, MINE_EVERY))
+            if (tracks.isNotEmpty()) session.send(Cmd.AddTracks(tracks, auto = true))
+        } else if (failedUid != current.uid) return
+        if (leaving == current.uid) { leaving = null; session.send(Cmd.Skip) }
+    }
+
+    /** Vrai si « suivant » doit attendre la suite du dernier titre. Sans suite possible, la file se termine comme avant. */
+    private fun holdSkip(s: SessionSnapshot): Boolean {
+        val current = s.anchor.item ?: return false
+        if (!extends(s) || s.queue.isNotEmpty() || failedUid == current.uid) return false
+        if (batch?.let { it.uid == current.uid && it.used } == true) return false
+        leaving = current.uid
+        scope.launch { deliver() }
+        return true
     }
 
     /**
@@ -70,6 +163,9 @@ class AutoQueue(
 
     private companion object {
         const val BATCH = 20
+        /** Titres restants à partir desquels la suite se prépare : assez pour ne pas la rattraper en sautant vite. */
+        const val AHEAD = 3
+        const val TIMEOUT_MS = 10_000L
         /** Un titre sur quatre vient d'un artiste suivi. */
         const val MINE_EVERY = 4
     }

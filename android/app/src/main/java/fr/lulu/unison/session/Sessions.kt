@@ -81,6 +81,10 @@ class HostSession(
     @Volatile
     var localPlayback: Boolean = true
 
+    /** « Suivant » au bout de la file : vrai si la suite est en route et que le saut se fera à son arrivée. */
+    @Volatile
+    var holdSkip: (SessionSnapshot) -> Boolean = { false }
+
     init {
         scope.launch {
             state.distinctUntilChangedBy { it.version }.collect { s ->
@@ -120,7 +124,9 @@ class HostSession(
         }
     }
 
-    override fun send(cmd: Cmd) = mutate { logic.apply(it, cmd, me.id) }
+    override fun send(cmd: Cmd) = command(cmd, me.id)
+
+    private fun command(cmd: Cmd, by: String) = mutate { if (cmd == Cmd.Skip && holdSkip(it)) it else logic.apply(it, cmd, by) }
 
     /**
      * Lance [track] directement à [positionMs], pour reprendre l'écoute d'un autre appareil. Seulement en écoute
@@ -211,7 +217,7 @@ class HostSession(
         conn.send(Msg.State(state.value.forGuests(member.id))) // rattrape un éventuel changement entre-temps
         try {
             for (msg in conn.incoming) when (msg) {
-                is Msg.Command -> mutate { logic.apply(it, msg.cmd, member.id) }
+                is Msg.Command -> command(msg.cmd, member.id)
                 is Msg.Ping -> conn.send(Msg.Pong(msg.clientTime, System.currentTimeMillis()))
                 Msg.Bye -> break
                 else -> Unit

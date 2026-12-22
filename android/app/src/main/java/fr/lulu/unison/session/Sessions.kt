@@ -105,6 +105,18 @@ class HostSession(
 
     override fun hostNow() = System.currentTimeMillis()
 
+    fun removePending(cmd: Cmd): (() -> Boolean)? {
+        require(cmd is Cmd.Remove || cmd == Cmd.Clear)
+        val before = state.value
+        val after = logic.apply(before, cmd, me.id)
+        if (after == before || !state.compareAndSet(before, after)) return null
+        return {
+            state.compareAndSet(after, after.copy(
+                queue = before.queue, queueOrder = before.queueOrder, version = after.version + 1,
+            ))
+        }
+    }
+
     override fun send(cmd: Cmd) = mutate { logic.apply(it, cmd, me.id) }
 
     /**

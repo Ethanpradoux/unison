@@ -5,6 +5,7 @@
   import * as api from "../api";
 
   let status = $state<api.RemoteStatus>({ target: null, devices: [] });
+  let auto = $state(false);
   let open = $state(false);
   const target = $derived(status.devices.find((d) => d.id === status.target));
 
@@ -14,6 +15,7 @@
   }
 
   onMount(() => {
+    auto = localStorage.getItem("autoResume") === "1";
     api.remoteStatus().then((s) => (status = s), () => {});
     const unlisten = listen<api.RemoteStatus>("remote-status", (e) => (status = e.payload));
     return () => { unlisten.then((f) => f()); };
@@ -35,6 +37,12 @@
           {#if status.target === d.id}<Check size={16} />{/if}
         </button>
       {/each}
+      <button role="menuitemcheckbox" aria-checked={auto} onclick={() => {
+        auto = !auto;
+        localStorage.setItem("autoResume", auto ? "1" : "0");
+      }}>
+        <span>Reprendre automatiquement sur ce PC au démarrage</span>{#if auto}<Check size={16} />{/if}
+      </button>
       {#if !status.devices.length}
         <div class="empty muted">Ouvre Unison sur ton téléphone, avec le même compte.</div>
       {/if}

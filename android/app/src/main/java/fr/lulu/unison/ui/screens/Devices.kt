@@ -29,7 +29,11 @@ import fr.lulu.unison.ui.theme.Type
 fun DeviceSheet(vm: AppViewModel, onDismiss: () -> Unit) {
     val devices by vm.remoteDevices.collectAsStateWithLifecycle()
     val target by vm.remoteTarget.collectAsStateWithLifecycle()
+    val auto by vm.autoResume.collectAsStateWithLifecycle()
     Sheet(onDismiss) {
+        SheetAction(R.drawable.ic_phone_line, "Reprendre ici au démarrage", detail = if (auto) "Activé" else "Désactivé") {
+            vm.setAutomaticResume(!auto)
+        }
         Text("Écouter sur", style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
         SheetAction(R.drawable.ic_phone_line, "Ce téléphone", tint = if (target == null) Ink.Accent else Ink.Primary) {
             vm.playOn(null); onDismiss()

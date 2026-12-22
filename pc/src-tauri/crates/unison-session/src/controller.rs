@@ -113,6 +113,7 @@ pub struct State {
     bass: usize,
     /// Pendant un blind test : ce qui jouait avant, en pause, à retrouver à la fin.
     blind: Option<SessionSnapshot>,
+    undo: Option<(String, i64, Vec<QueueItem>, Vec<String>)>,
     /// Volume choisi par l'utilisateur, avant la baisse du minuteur de sommeil.
     volume: f32,
     sleep: Option<SleepTimer>,
@@ -299,6 +300,7 @@ impl Controller {
             ctx: None,
             bass: 0,
             blind: None,
+            undo: None,
             volume: 1.0,
             sleep: None,
             sleep_gain: 1.0,
@@ -586,6 +588,45 @@ impl Controller {
     }
 
     // ---- commandes ----
+
+    /// Local/host only. Keep the original UIDs, contributors and shuffle order.
+    pub fn remove_pending(&self, uid: Option<String>) -> Option<i64> {
+        if matches!(self.st.lock().unwrap().role, Role::Guest) {
+            self.dispatch(uid.map_or(Cmd::Clear, |uid| Cmd::Remove { uid }));
+            return None;
+        }
+        let snap = {
+            let mut st = self.st.lock().unwrap();
+            if matches!(st.role, Role::Guest) || st.blind.is_some() || st.snap.blind.is_some() {
+                return None;
+            }
+            let cmd = uid.map_or(Cmd::Clear, |uid| Cmd::Remove { uid });
+            let next = self.logic.apply(&st.snap, &cmd, &st.me.id);
+            if next.version == st.snap.version { return None; }
+            let previous = std::mem::replace(&mut st.snap, next);
+            st.undo = Some((previous.session_id, st.snap.version, previous.queue, previous.queue_order));
+            st.snap.clone()
+        };
+        let version = snap.version;
+        self.publish(snap);
+        Some(version)
+    }
+
+    pub fn undo_removal(&self, version: i64) -> bool {
+        let snap = {
+            let mut st = self.st.lock().unwrap();
+            if matches!(st.role, Role::Guest) || st.blind.is_some() || st.snap.blind.is_some()
+                || st.snap.version != version { return false; }
+            let Some((id, saved, queue, order)) = st.undo.take() else { return false };
+            if saved != version || id != st.snap.session_id { return false; }
+            st.snap.queue = queue;
+            st.snap.queue_order = order;
+            st.snap.version += 1;
+            st.snap.clone()
+        };
+        self.publish(snap);
+        true
+    }
 
     /// Commande d'un membre local : l'hôte (ou le solo) l'applique, l'invité la relaie à l'hôte.
     pub fn dispatch(&self, cmd: Cmd) {

@@ -743,3 +743,34 @@ pub async fn search_source(s: State<'_, AppState>, id: String, query: String) ->
     let cfg = s.settings.get().sources.into_iter().find(|c| c.id == id).ok_or("Source inconnue")?;
     unison_net::addon::AddonClient::new(s.ctl.yt.http().clone()).search(&cfg.base, &cfg.id, &query).await
 }
+
+#[tauri::command]
+pub fn remove_pending(s: State<'_, AppState>, uid: Option<String>) -> Option<i64> {
+    if s.remote.target().is_some() {
+        dispatch(s, uid.map_or(Cmd::Clear, |uid| Cmd::Remove { uid }));
+        return None;
+    }
+    s.ctl.remove_pending(uid)
+}
+
+#[tauri::command]
+pub fn undo_removal(s: State<'_, AppState>, version: i64) -> bool {
+    s.remote.target().is_none() && s.ctl.undo_removal(version)
+}
+
+/// Only a single live, transferable source can trigger an automatic handoff.
+#[tauri::command]
+pub fn auto_resume(s: State<'_, AppState>) -> Option<String> {
+    let mut active = s.remote.devices().into_iter().filter(|d| d.playing);
+    let source = active.next()?;
+    if active.next().is_some() || !source.pickable || s.remote.target().is_some()
+        || !s.remote_player.mine() || s.ctl.snapshot().anchor.playing {
+        return None;
+    }
+    let track = source.track?;
+    if unison_library::local::is_local(&track.id) || track.id.starts_with("blind:") {
+        return None;
+    }
+    resume_play(s, source.id, track, source.position_ms);
+    Some(source.name)
+}

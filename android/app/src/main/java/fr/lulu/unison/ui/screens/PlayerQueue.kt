@@ -1,5 +1,6 @@
 package fr.lulu.unison.ui.screens
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.snap
@@ -72,11 +73,11 @@ internal fun QueuePage(vm: AppViewModel, snap: SessionSnapshot) {
     var clearing by remember { mutableStateOf(false) }
     if (clearing) Confirm(
         "Vider la file ?", if (local.size > 1) "Les ${local.size} titres à suivre seront retirés." else "Le titre à suivre sera retiré.", "Vider",
-        onDismiss = { clearing = false }, onConfirm = { clearing = false; vm.send(Cmd.Clear) },
+        onDismiss = { clearing = false }, onConfirm = { clearing = false; vm.removePending(Cmd.Clear) },
     )
     var menu by remember { mutableStateOf<QueueItem?>(null) }
     menu?.let { item ->
-        TrackMenu(item.track, vm, onDismiss = { menu = null }, inPlayer = true, removeLabel = "Retirer de la file", onRemove = { vm.send(Cmd.Remove(item.uid)) })
+        TrackMenu(item.track, vm, onDismiss = { menu = null }, inPlayer = true, removeLabel = "Retirer de la file", onRemove = { vm.removePending(Cmd.Remove(item.uid)) })
     }
     Column(Modifier.fillMaxSize()) {
         // L'en-tête reste en place : « Radio » et « Vider » sont toujours à portée.
@@ -96,6 +97,10 @@ internal fun QueuePage(vm: AppViewModel, snap: SessionSnapshot) {
                 QueuePill(R.drawable.ic_delete_line, "Vider", "Vider la file") { clearing = true }
             }
         }
+        val undo by vm.undoQueue.collectAsStateWithLifecycle()
+        if (undo != null) androidx.compose.material3.TextButton(onClick = vm::undoRemoval) {
+            Text("Annuler la suppression", color = Ink.Accent)
+        }
         LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth().fadeEdges(top = 0.02f), contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp)) {
             items(local, key = { it.uid }) { item ->
                 ReorderableItem(reorder, key = item.uid) { dragging ->
@@ -103,7 +108,7 @@ internal fun QueuePage(vm: AppViewModel, snap: SessionSnapshot) {
                         item, snap, dragging,
                         onPlay = { vm.send(Cmd.PlayNow(item.uid)) },
                         onMenu = { menu = item },
-                        onRemove = { vm.send(Cmd.Remove(item.uid)) },
+                        onRemove = { vm.removePending(Cmd.Remove(item.uid)) },
                         handle = Modifier.draggableHandle(
                             onDragStarted = { haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) },
                             onDragStopped = {

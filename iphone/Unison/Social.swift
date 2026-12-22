@@ -90,6 +90,7 @@ struct BlendView: View {
 }
 
 struct Devices: View {
+    @AppStorage("autoResume") private var autoResume = false
     struct Device: Decodable, Identifiable {
         let id, name: String
         let track: Track?
@@ -112,6 +113,7 @@ struct Devices: View {
             } else if music.playback.shared || music.playback.blind != nil || !music.invite.isEmpty {
                 Text("Quitte la session ou la partie pour changer d’appareil.")
             } else {
+                Toggle("Reprendre sur cet iPhone au démarrage", isOn: $autoResume)
                 Section("Choisir où lire la musique") {
                     Button { choose("") } label: {
                         Label("Cet iPhone", systemImage: status.target == nil ? "checkmark.circle.fill" : "iphone")

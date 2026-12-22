@@ -148,11 +148,14 @@ struct QueueView: View {
         let rows = music.playback.queue
 
         List {
-            Button("Vider la file", role: .destructive) { music.command("clear") }
+            if music.undoVersion != nil {
+                Button("Annuler la suppression") { music.undoRemoval() }
+            }
+            Button("Vider la file", role: .destructive) { music.removePending() }
             ForEach(rows, id: \.uid) { row in
                 Button(row.track.title) { music.command("playNow", ["uid": row.uid ?? ""]) }
             }.onDelete { offsets in
-                for i in offsets { music.command("remove", ["uid": rows[i].uid ?? ""]) }
+                for i in offsets { music.removePending(rows[i].uid ?? "") }
             }.onMove { from, to in
                 guard let i = from.first, rows.indices.contains(i) else { return }
                 music.command("move", ["uid": rows[i].uid ?? "", "toIndex": to > i ? to-1 : to])

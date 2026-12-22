@@ -359,6 +359,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun positionMs(): Long = graph.playback.positionMs()
     fun durationMs(): Long = graph.playback.durationMs()
     fun send(cmd: Cmd) = sessions.send(cmd)
+    /** « Précédent » relancerait le titre en cours au lieu de revenir au titre d'avant. */
+    fun previousRestarts(): Boolean = fr.lulu.unison.session.previousRestarts(snapshot.value, hostNow())
     fun togglePlay() = send(if (snapshot.value.anchor.playing) Cmd.Pause else Cmd.Resume)
 
     /**

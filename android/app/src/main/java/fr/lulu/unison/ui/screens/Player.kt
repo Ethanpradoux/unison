@@ -152,12 +152,14 @@ fun PlayerScreen(vm: AppViewModel, page: PlayerPage, onPage: (PlayerPage) -> Uni
         }
         if (controlsHeight > 0 && titleHeight > 0) {
             PlayerArt(
+                itemId = snap.anchor.item?.uid,
                 cover = cover,
                 playing = snap.anchor.playing,
                 nextCover = albumCovers.coverOf(Gapless.afterSkip(snap)?.track),
                 hasNext = Gapless.canSkip(snap),
                 // « Précédent » recommence le titre après 5 s : la pochette voisine est alors la même.
-                previousCover = { if (vm.positionMs() > 5_000) cover else albumCovers.coverOf(snap.history.lastOrNull()?.track) ?: cover },
+                previousCover = { if (vm.previousRestarts()) cover else albumCovers.coverOf(snap.history.lastOrNull()?.track) ?: cover },
+                previousRestarts = vm::previousRestarts,
                 place = place,
                 shrink = shrink,
                 compact = !art,

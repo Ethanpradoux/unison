@@ -392,6 +392,19 @@ class SourceResolverTest {
         assertEquals("s1", r.upgrade(ref, StreamRequest.Best)?.sourceId)
     }
 
+    @Test fun aDashStreamPlaysButIsNotDownloaded() = kotlinx.coroutines.runBlocking<Unit> {
+        val dash = object : fr.lulu.unison.source.MusicSource by addon {
+            override val id = "s3"
+            override suspend fun stream(trackId: String, request: StreamRequest) = StreamInfo(
+                url = "https://cdn.example.test/a.mpd", expiresAtMs = Long.MAX_VALUE, sourceId = "s3", cacheKey = "s3:$trackId",
+                transport = fr.lulu.unison.source.Transport.DASH,
+            )
+        }
+        val r = SourceResolver(youtube, { id -> if (id == "s3") fr.lulu.unison.source.ImportedSource(dash, true) else null }, { ResolverSettings("s3") })
+        assertEquals("s3", r.upgrade(TrackRef.of(ytTrack), StreamRequest.Best)?.sourceId)
+        assertEquals(SourceIds.YOUTUBE, r.resolve(TrackRef.of(ytTrack), purpose = fr.lulu.unison.source.StreamResolver.Purpose.DOWNLOAD).sourceId)
+    }
+
     @Test fun sourceTracksPlayFromTheirSourceOrFromYoutube() = kotlinx.coroutines.runBlocking<Unit> {
         val srcTrack = Track("src:s1::hr/1", "Sweet Dreams (Are Made of This)", "Eurythmics", durationMs = 216_500)
         assertEquals("s1", resolver(fr.lulu.unison.source.ResolverSettings()).resolve(TrackRef.of(srcTrack)).sourceId)

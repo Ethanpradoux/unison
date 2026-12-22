@@ -221,7 +221,7 @@ class AppGraph(private val app: Application) {
     private val mediaDb = StandaloneDatabaseProvider(app)
     val connectivity = Connectivity(app)
     val downloads = Downloads(app, mediaHttp, resolver, library, lyrics, prefs, mediaDb, scope)
-    val playback = PlaybackController(app, sessions, resolver, prefs, mediaHttp, mediaDb, downloads, connectivity, localMusic)
+    val playback = PlaybackController(app, sessions, resolver, prefs, mediaHttp, mediaDb, downloads, connectivity, localMusic, streamGuard)
     val updates = UpdateManager(app, http)
     val subscriptions = Subscriptions(library, catalog, scope)
     val importer = Importer(app, library, catalog, scope, YouTubeCatalog(youtube, signedIn = true), DeezerLists(http), followArtists = subscriptions::importArtists)

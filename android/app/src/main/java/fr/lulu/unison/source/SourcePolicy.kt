@@ -10,11 +10,13 @@ import java.net.InetAddress
  * Règles de sécurité des sources importées : une source n'est que des données HTTP, et ce qu'elle renvoie
  * (adresses de flux, en-têtes) est traité comme non fiable.
  *
- * - Adresse de la source et des flux en HTTPS. Seule exception : dans une version de développement
- *   ([debugLocal]), une source sur ce téléphone ou sur la machine hôte de l'émulateur (10.0.2.2) peut être en HTTP.
+ * - Adresse de la source et des flux en HTTPS. Seule exception : une source servie par une autre app de ce
+ *   téléphone (127.0.0.1 ou localhost), que rien ne fait sortir de l'appareil, peut être en HTTP. Une version de
+ *   développement ([debugLocal]) accepte aussi la machine hôte de l'émulateur (10.0.2.2).
  * - Une source « distante » (nom de domaine ou adresse publique) ne peut pas faire ouvrir au lecteur une adresse
  *   privée, de bouclage ou locale au lien (protection contre la falsification de requêtes vers le réseau local).
- *   Une source « locale » (adresse IP privée écrite telle quelle) ne sert que des flux de ce même hôte.
+ *   Une source « locale » (adresse IP privée écrite telle quelle) ne sert que des flux de ce même hôte. Une source
+ *   de ce téléphone peut en plus donner des flux HTTPS publics, qui suivent alors les règles d'une source distante.
  */
 class SourcePolicy(private val debugLocal: Boolean) {
 
@@ -24,8 +26,10 @@ class SourcePolicy(private val debugLocal: Boolean) {
         val host: String,
         /** La source est sur le réseau local (adresse IP privée écrite telle quelle, ou hôte de développement). */
         val local: Boolean,
-        /** HTTP accepté (développement uniquement, et seulement vers [host]). */
+        /** HTTP accepté (source de ce téléphone ou de développement, et seulement vers [host]). */
         val allowHttp: Boolean,
+        /** Source de ce téléphone : ses flux peuvent aussi venir d'un hôte public, en HTTPS. */
+        val onDevice: Boolean = false,
     ) {
         /** L'adresse [url] peut être ouverte pour cette source (schéma et hôte ; l'adresse IP réelle est vérifiée à la connexion). */
         fun allows(url: HttpUrl): Boolean {
@@ -39,6 +43,13 @@ class SourcePolicy(private val debugLocal: Boolean) {
             if (local) return sameHost
             return !isPrivateHost(url.host)
         }
+
+        /**
+         * La règle que suit le flux [url] : hors du téléphone, il perd les droits de la source locale. Une redirection
+         * ne peut donc pas ramener le lecteur vers le téléphone ou le réseau local.
+         */
+        fun forStream(url: HttpUrl): HostRule =
+            if (onDevice && !url.host.equals(host, ignoreCase = true)) HostRule(url.host, local = false, allowHttp = false) else this
 
         /** L'adresse IP à laquelle on vient de se connecter est acceptable pour cette source. */
         fun allowsAddress(address: InetAddress, connectedHost: String): Boolean =
@@ -55,15 +66,16 @@ class SourcePolicy(private val debugLocal: Boolean) {
         var text = input.trim()
         if (text.isEmpty()) return BaseCheck.Refused("Adresse vide")
         if (text.length > MAX_URL) return BaseCheck.Refused("Adresse trop longue")
-        if (!text.contains("://")) text = "https://$text"
+        if (!text.contains("://")) text = if (thisDeviceRegex.containsMatchIn(text)) "http://$text" else "https://$text"
         val url = text.toHttpUrlOrNull() ?: return BaseCheck.Refused("Adresse invalide")
         if (url.username.isNotEmpty() || url.password.isNotEmpty()) return BaseCheck.Refused("Adresse invalide : identifiants interdits dans l'adresse")
-        val devHost = debugLocal && isDevHost(url.host)
-        if (url.scheme != "https" && !devHost) return BaseCheck.Refused("La source doit être en HTTPS")
+        val onDevice = isThisDevice(url.host)
+        val devHost = onDevice || (debugLocal && isDevHost(url.host))
+        if (url.scheme != "https" && !devHost) return BaseCheck.Refused("La source doit être en HTTPS, sauf si elle tourne sur ce téléphone (127.0.0.1)")
         if (isLoopbackOrLinkLocal(url.host) && !devHost) return BaseCheck.Refused("Adresse locale refusée")
         val base = normalize(url)
         val local = devHost || (isIpLiteral(url.host) && isPrivateHost(url.host))
-        return BaseCheck.Ok(base, HostRule(base.host, local = local, allowHttp = devHost))
+        return BaseCheck.Ok(base, HostRule(base.host, local = local, allowHttp = devHost, onDevice = onDevice))
     }
 
     /** Règle d'une source déjà enregistrée. */
@@ -73,7 +85,7 @@ class SourcePolicy(private val debugLocal: Boolean) {
     fun checkStream(raw: String, rule: HostRule): HttpUrl? {
         if (raw.length > MAX_STREAM_URL) return null
         val url = raw.trim().toHttpUrlOrNull() ?: return null
-        return url.takeIf { rule.allows(it) }
+        return url.takeIf { rule.forStream(it).allows(it) }
     }
 
     companion object {
@@ -92,6 +104,11 @@ class SourcePolicy(private val debugLocal: Boolean) {
 
         /** Adresse de base sous forme de texte, sans « / » final. */
         fun baseString(url: HttpUrl): String = url.toString().trimEnd('/')
+
+        private val thisDeviceRegex = Regex("^(127\\.0\\.0\\.1|localhost)([:/]|$)", RegexOption.IGNORE_CASE)
+
+        /** Un serveur de ce téléphone. */
+        fun isThisDevice(host: String) = host.equals("localhost", true) || host == "127.0.0.1"
 
         /** Hôtes de développement : ce téléphone, ou la machine qui fait tourner l'émulateur. */
         fun isDevHost(host: String) = host.equals("localhost", true) || host == "127.0.0.1" || host == "::1" || host == "10.0.2.2"

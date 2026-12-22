@@ -40,6 +40,9 @@ object ArtistMatch {
     private fun key(s: String) = Normalizer.normalize(s.trim().lowercase(), Normalizer.Form.NFD).replace(accents, "")
 }
 
+/** Taille demandée pour la grande pochette du lecteur. */
+const val PLAYER_ART_PX = 1080
+
 /** Pochette bord à bord, ou en carte quand l'agrandir la rendrait floue ou qu'il n'y a pas la place. */
 object ArtLayout {
     /** Plus petit côté d'une image assez nette pour remplir la largeur d'un téléphone. */

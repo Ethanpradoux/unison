@@ -65,6 +65,7 @@ import fr.lulu.unison.R
 import fr.lulu.unison.offline.OfflineArt
 import fr.lulu.unison.ui.ArtLayout
 import fr.lulu.unison.ui.LocalReduceMotion
+import fr.lulu.unison.ui.PLAYER_ART_PX
 import fr.lulu.unison.ui.components.Glyph
 import fr.lulu.unison.ui.components.pressable
 import fr.lulu.unison.ui.theme.Ink
@@ -330,7 +331,7 @@ private fun ArtImage(url: String?, modifier: Modifier, onSharp: (Boolean) -> Uni
         val local = OfflineArt[url]
         if (local == null) AsyncImage(YtParser.resize(url, 120), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         AsyncImage(
-            model = remember(url, local) { ImageRequest.Builder(context).data(local ?: YtParser.resize(url, ART_PX)).size(ART_PX).build() },
+            model = remember(url, local) { ImageRequest.Builder(context).data(local ?: YtParser.resize(url, PLAYER_ART_PX)).size(PLAYER_ART_PX).build() },
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
@@ -343,4 +344,3 @@ private fun ArtImage(url: String?, modifier: Modifier, onSharp: (Boolean) -> Uni
     }
 }
 
-private const val ART_PX = 1080

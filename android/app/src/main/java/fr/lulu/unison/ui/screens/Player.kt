@@ -87,6 +87,7 @@ import fr.lulu.unison.ui.components.Spinner
 import fr.lulu.unison.ui.components.pressable
 import fr.lulu.unison.ui.kawarp.KawarpBackground
 import fr.lulu.unison.ui.theme.Ink
+import fr.lulu.unison.youtube.coverOf
 import fr.lulu.unison.ui.theme.Motion
 import fr.lulu.unison.ui.theme.Radius
 import fr.lulu.unison.ui.theme.Type
@@ -128,7 +129,9 @@ fun PlayerScreen(vm: AppViewModel, page: PlayerPage, onPage: (PlayerPage) -> Uni
     val art = page == PlayerPage.Art
     // De 0 (pochette) à 1 (vignette de l'en-tête) ; lu au placement et au dessin seulement.
     val shrink = animateFloatAsState(if (art) 0f else 1f, if (reduce) snap() else spring(dampingRatio = 0.9f, stiffness = 380f), label = "vignette")
-    var sharp by remember(track?.cover) { mutableStateOf(knownSharp(track?.cover)) }
+    val albumCovers by vm.albumCovers.collectAsStateWithLifecycle()
+    val cover = albumCovers.coverOf(track)
+    var sharp by remember(cover) { mutableStateOf(knownSharp(cover)) }
     var brightness by remember { mutableFloatStateOf(0f) }
     var titleHeight by remember { mutableIntStateOf(0) }
     var controlsHeight by remember { mutableIntStateOf(0) }
@@ -137,7 +140,7 @@ fun PlayerScreen(vm: AppViewModel, page: PlayerPage, onPage: (PlayerPage) -> Uni
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         // Tant que le lecteur bouge (glisser, retour), le fond se fige : chaque image du geste reste fluide.
         KawarpBackground(
-            track?.cover, Modifier.fillMaxSize(), dim = if (art) 0.22f else 0.42f,
+            cover, Modifier.fillMaxSize(), dim = if (art) 0.22f else 0.42f,
             maxBrightness = if (art) 0.34f else 0.26f, animated = settings.animatedBackground && !gesturing,
             onBrightness = { brightness = it },
         )
@@ -149,12 +152,12 @@ fun PlayerScreen(vm: AppViewModel, page: PlayerPage, onPage: (PlayerPage) -> Uni
         }
         if (controlsHeight > 0 && titleHeight > 0) {
             PlayerArt(
-                cover = track?.cover,
+                cover = cover,
                 playing = snap.anchor.playing,
-                nextCover = Gapless.afterSkip(snap)?.track?.cover,
+                nextCover = albumCovers.coverOf(Gapless.afterSkip(snap)?.track),
                 hasNext = Gapless.canSkip(snap),
                 // « Précédent » recommence le titre après 5 s : la pochette voisine est alors la même.
-                previousCover = { if (vm.positionMs() > 5_000) track?.cover else snap.history.lastOrNull()?.track?.cover ?: track?.cover },
+                previousCover = { if (vm.positionMs() > 5_000) cover else albumCovers.coverOf(snap.history.lastOrNull()?.track) ?: cover },
                 place = place,
                 shrink = shrink,
                 compact = !art,

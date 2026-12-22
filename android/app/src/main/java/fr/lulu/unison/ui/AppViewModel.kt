@@ -1,5 +1,9 @@
 package fr.lulu.unison.ui
 
+import fr.lulu.unison.playback.Gapless
+import coil3.request.SuccessResult
+import coil3.request.ImageRequest
+import coil3.SingletonImageLoader
 import kotlinx.coroutines.CancellationException
 import fr.lulu.unison.youtube.YouTubeLogin
 import fr.lulu.unison.youtube.MicroG
@@ -33,6 +37,7 @@ import fr.lulu.unison.library.ExploreCache
 import fr.lulu.unison.library.PlayContext
 import fr.lulu.unison.library.RewindItem
 import fr.lulu.unison.youtube.Explored
+import fr.lulu.unison.youtube.AlbumCovers
 import fr.lulu.unison.youtube.YtParser
 import fr.lulu.unison.library.LibraryEntry
 import fr.lulu.unison.library.LibraryHit
@@ -196,6 +201,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Titre en cours, ou null quand rien ne joue. */
     val currentItem: StateFlow<QueueItem?> = snapshot.map { visibleItem(it) }.distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, visibleItem(snapshot.value))
+    private val covers = AlbumCovers(
+        search = { q -> withTimeoutOrNull(8_000) { catalog.search(q, SearchFilter.SONGS) }.let { it ?: error("trop long") }.filterIsInstance<SongItem>().map { it.track } },
+        preload = { url ->
+            val request = ImageRequest.Builder(app).data(YtParser.resize(url, PLAYER_ART_PX)).size(PLAYER_ART_PX).build()
+            SingletonImageLoader.get(app).execute(request) is SuccessResult
+        },
+    )
+    /** Pochettes d'album à montrer dans le lecteur à la place des miniatures de clips, par identifiant de titre. */
+    val albumCovers: StateFlow<Map<String, String>> = covers.found
+
+    init {
+        // Le titre en cours d'abord, puis le suivant : sa pochette est prête quand il arrive. Rien pendant un blind test.
+        viewModelScope.launch {
+            combine(snapshot, graph.connectivity.online) { s, online ->
+                if (!online || s.blind != null) emptyList() else listOfNotNull(s.anchor.item?.track, Gapless.afterSkip(s)?.track)
+            }.distinctUntilChanged().collectLatest { tracks -> tracks.forEach { covers.find(it) } }
+        }
+    }
+
     val playing: StateFlow<Boolean> = snapshot.map { it.anchor.playing }.distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, snapshot.value.anchor.playing)
     val sessionSummary: StateFlow<SessionSummary> = snapshot.map { SessionSummary(it.shared, it.members.size, it.hostName) }

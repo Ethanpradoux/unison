@@ -770,7 +770,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         var starts = Recommend.seeds(tastes, favorites.take(60).filter(::allowed))
         if (starts.size < 3 && followed.isNotEmpty()) {
             val popular = _artistFeed.value?.popular?.ifEmpty { null } ?: runCatching { subscriptions.feed().popular }.getOrDefault(emptyList())
-            starts = Recommend.seeds(tastes, favorites.take(60).filter(::allowed) + popular.filter(::allowed))
+            val names = followed.mapTo(HashSet()) { Recommend.artistKey(it.name) }
+            starts = Recommend.seeds(tastes, favorites.take(60).filter(::allowed) + popular.filter(::allowed)
+                // Un duo peut commencer par quelqu'un d'autre : le mix porte de préférence le nom d'un artiste suivi.
+                .sortedByDescending { Recommend.mainArtist(it) in names })
         }
         if (starts.isEmpty()) { Log.i("Unison", "recommandations : pas encore de goûts connus"); return }
 
@@ -1272,7 +1275,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             subscriptions.ids.drop(1).collectLatest {
                 delay(800)
-                loadArtistFeed()
+                // Les recommandations partent des titres populaires des artistes suivis : attendre ceux des nouveaux.
+                loadArtistFeed().join()
                 // Un calcul déjà lancé ignore les artistes qu'on vient d'ajouter : on le laisse finir, puis on revérifie.
                 recommendJob?.join()
                 loadRecommendations()

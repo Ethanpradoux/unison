@@ -58,7 +58,7 @@
     catch (e) { pending = null; player.toast(String(e)); }
   }
   function key(e: KeyboardEvent) {
-    if (!game.config.expert && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && /^[1-4]$/.test(e.key)) answer(Number(e.key)-1);
+    if (!game.config.expert && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && /^[1-9]$/.test(e.key) && Number(e.key) <= (round?.choices.length ?? 0)) answer(Number(e.key)-1);
   }
   async function leave() {
     if (game.phase !== "DONE" && !confirm(hosting ? "Arrêter la partie pour tout le monde ?" : "Quitter la session ?")) return;
@@ -97,7 +97,7 @@
         {:else}
           <strong class="number">{Math.ceil(remaining/1000)}</strong>
           <progress value={remaining} max={clip}></progress>
-          <h1>{game.config.artistOnly ? "Qui chante ?" : "Quel est ce titre ?"}</h1>
+          <h1>{round.prompt || (game.config.artistOnly ? "Qui chante ?" : "Quel est ce titre ?")}</h1>
           {#if game.config.expert}
             <form onsubmit={e => { e.preventDefault(); answer(-1); }}>
               <input bind:this={field} bind:value={input} maxlength="256" placeholder="Titre" aria-label="Titre" autocomplete="off" disabled={!ready || !!mine} />
@@ -116,6 +116,7 @@
       {:else}
         <Cover src={round.track.cover} size={160} radius={18} />
         <h1>{round.track.title}</h1><p>{round.track.artist}</p>
+        {#if round.prompt}<h2>{round.choices[round.correct]}</h2>{/if}
         <h2>{mine?.points ? `+${mine.points} pts` : mine ? "Raté" : "Temps écoulé"}</h2>
         <p class="muted">Suite dans {Math.ceil(remaining/1000)} s</p>
       {/if}

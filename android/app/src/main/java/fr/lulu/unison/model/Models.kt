@@ -93,7 +93,16 @@ data class SessionSnapshot(
     val version: Long = 0,
 ) {
     /** L'état tel que les invités le voient : le blind test ne leur livre pas encore ses réponses. */
-    fun forGuests(): SessionSnapshot = if (blind == null) this else copy(blind = blind.forGuests())
+    fun forGuests(id: String = ""): SessionSnapshot {
+        val game = blind ?: return this
+        val visible = game.forGuests()
+        if (!game.config.impostor || anchor.item == null) return copy(blind = visible)
+        val track = game.trackFor(id)
+        val rounds = if (game.phase != BlindPhase.GUESS) visible.rounds else visible.rounds.mapIndexed { i, r ->
+            if (i == game.round) r.copy(track = track) else r
+        }
+        return copy(anchor = anchor.copy(item = anchor.item.copy(track = track)), blind = visible.copy(rounds = rounds))
+    }
 
     fun member(id: String): Member? = members.firstOrNull { it.id == id }
 

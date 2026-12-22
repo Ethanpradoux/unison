@@ -4,6 +4,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { X, Heart, ListMusic, Trophy } from "@lucide/svelte";
   import * as api from "$lib/api";
+  import { lyricRound } from "$lib/lyricRound";
   import * as blind from "$lib/blind";
   import { player } from "$lib/player.svelte";
   import Cover from "$lib/components/Cover.svelte";
@@ -87,8 +88,37 @@
     clearInterval(ticker);
   }
 
+  let preparing = $state(false);
+  let request = 0;
+  onDestroy(() => { request++; });
+
   async function start() {
+    if (preparing) return;
+    if (mode === "Imposteur" && (!hosting || player.snap.members.length < 3)) {
+      player.toast("Invite au moins deux autres joueurs");
+      return;
+    }
     const next = (mode === "Artistes" ? blind.artistRounds : blind.rounds)(source!.tracks, count, seconds * 1000);
+    if (mode === "Paroles") {
+      phase = "setup";
+      const session = player.snap.sessionId;
+      const token = ++request;
+      preparing = true;
+      const questions: blind.Round[] = [];
+      for (let i = 0; i < next.length; i += 3) {
+        const batch = await Promise.all(next.slice(i, i + 3).map(async r =>
+          lyricRound(r, await api.lyrics(r.track).catch(() => null), seconds * 1000)));
+        if (token !== request) return;
+        for (const q of batch) if (q) questions.push(q);
+      }
+      preparing = false;
+      if (session !== player.snap.sessionId || guest) return;
+      if (!questions.length) {
+        player.toast("Aucune parole exploitable dans cette sélection");
+        return;
+      }
+      next.splice(0, next.length, ...questions);
+    }
     if (!next.length) {
       player.toast(mode === "Artistes" ? "Choisis au moins quatre artistes avec des extraits assez longs" : "Pas assez de titres");
       return;
@@ -97,7 +127,7 @@
       try {
         await invoke("shared_blind_start", { rounds: next, config: {
           rounds: next.length, clipSeconds: seconds, expert: mode === "Expert",
-          artistOnly: mode === "Artistes", faster, teams: teams && player.snap.members.length >= 4
+          impostor: mode === "Imposteur", artistOnly: mode === "Artistes", faster, teams: teams && player.snap.members.length >= 4
         } });
       } catch (e) { player.toast(String(e)); }
       return;
@@ -196,6 +226,9 @@
 
   {#if guest}
     <p>La partie s’ouvrira automatiquement dès que l’hôte la lancera.</p>
+  {:else if preparing}
+    <p>Préparation des paroles…</p>
+    <button class="btn" onclick={() => { request++; preparing = false; }}>Annuler</button>
   {:else if sources}
     {#if hosting}
       <p>Ensemble · {player.snap.members.length} joueurs · {player.shared ? "Les invités répondront sur leur appareil." : "Invite au moins un autre joueur."}</p>
@@ -206,7 +239,7 @@
     <p class="muted">Devine le titre à partir d'un extrait. Plus tu réponds vite, plus tu marques.</p>
     <h3>Mode</h3>
     <div class="chips">
-      {#each ["Titres", "Artistes", "Expert"] as name}
+      {#each ["Titres", "Artistes", "Expert", "Paroles", ...(hosting ? ["Imposteur"] : [])] as name}
         <button class="chip" class:active={mode === name} onclick={() => (mode = name)}>{name}</button>
       {/each}
       <button class="chip" class:active={faster} aria-pressed={faster} onclick={() => (faster = !faster)}>−2 s par manche</button>
@@ -216,6 +249,8 @@
         <button class="chip" class:active={teams} aria-pressed={teams} onclick={() => (teams = !teams)}>Deux équipes</button>
       {/if}
     </div>
+    {#if mode === "Paroles"}<p>Complète le dernier mot. Les morceaux sans paroles utilisables seront ignorés.</p>{/if}
+    {#if mode === "Imposteur"}<p>Au moins trois joueurs, chacun au casque. Discutez puis votez pour la personne qui entend un autre morceau.</p>{/if}
     {#if mode === "Artistes"}<p>Un extrait par artiste · {playable} disponibles. Il faut quatre artistes différents.</p>{/if}
     {#if mode === "Expert"}<p>Écris le titre. Tu peux ignorer les accents, la ponctuation et les mentions entre parenthèses.</p>{/if}
     <h3>Sur quoi ?</h3>
@@ -255,7 +290,7 @@
         {:else if phase === "guess"}
           <div class="count">{Math.ceil(left / 1000)}</div>
           <div class="time"><i style="width:{(left / duration) * 100}%"></i></div>
-          <h2>{mode === "Artistes" ? "Qui chante ?" : "Quel est ce titre ?"}</h2>
+          <h2>{round.prompt || (mode === "Artistes" ? "Qui chante ?" : "Quel est ce titre ?")}</h2>
           {#if mode === "Expert"}
             <form onsubmit={(e) => {
               e.preventDefault();
@@ -274,6 +309,7 @@
           <Cover src={round.track.cover} size={200} radius={20} />
           <h2>{round.track.title}</h2>
           <p class="muted">{round.track.artist}</p>
+          {#if round.prompt}<h3>{round.choices[round.correct]}</h3>{/if}
           <p class="verdict" class:ok={r.ok}>{r.ok ? `Bien joué ! +${r.points} points` : chosen === null ? "Temps écoulé" : `Raté : ${chosen === -1 ? input : round.choices[chosen]}`}</p>
           <button class="btn primary" onclick={advance}>{!eliminated && at + 1 < rounds.length ? "Manche suivante" : "Voir le score"}</button>
         {:else}

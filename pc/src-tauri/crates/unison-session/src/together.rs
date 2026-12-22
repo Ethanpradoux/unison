@@ -67,17 +67,28 @@ pub fn status(c: &Controller) -> Status {
     c.net.lock().unwrap().as_ref().map(|l| l.status.clone()).unwrap_or(Status::Idle)
 }
 
-fn for_guest(mut snap: SessionSnapshot) -> SessionSnapshot {
-    if let Some(game) = &mut snap.blind { game.redact(false); }
+fn for_guest(mut snap: SessionSnapshot, id: &str) -> SessionSnapshot {
+    if let Some(game) = &mut snap.blind {
+        if game.config.impostor && let Some(item) = &mut snap.anchor.item {
+            item.track = game.track_for(id).clone();
+            if game.phase == unison_core::blind::Phase::Guess {
+                game.rounds[game.round].track = item.track.clone();
+            }
+        }
+        game.redact(false);
+    }
     snap
 }
 
 pub(crate) fn broadcast(c: &Controller, snap: &SessionSnapshot) {
     let net = c.net.lock().unwrap();
     if let Some(Link { kind: Kind::Host { peers }, .. }) = net.as_ref() {
-        let text = Msg::State { snapshot: for_guest(snap.clone()) }.encode();
-        for tx in peers.lock().unwrap().values() {
-            let _ = tx.send(text.clone());
+        let individual = snap.blind.as_ref().is_some_and(|g| g.config.impostor);
+        let mut common = None;
+        for (id, tx) in peers.lock().unwrap().iter() {
+            let encode = || Msg::State { snapshot: for_guest(snap.clone(), id) }.encode();
+            let text = if individual { encode() } else { common.get_or_insert_with(encode).clone() };
+            let _ = tx.send(text);
         }
     }
 }
@@ -164,7 +175,7 @@ async fn host_peer(c: Controller, stream: TcpStream, peers: Arc<Mutex<HashMap<St
         s.members.retain(|m| m.id != m2.id);
         s.members.push(m2);
     });
-    let welcome = Msg::Welcome { member_id: device_id.clone(), snapshot: for_guest(c.snapshot()) }.encode();
+    let welcome = Msg::Welcome { member_id: device_id.clone(), snapshot: for_guest(c.snapshot(), &device_id) }.encode();
     if sink.send(Message::Text(welcome.into())).await.is_err() {
         peers.lock().unwrap().remove(&device_id);
         return;

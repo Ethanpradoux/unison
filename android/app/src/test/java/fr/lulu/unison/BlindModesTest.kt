@@ -28,6 +28,41 @@ class BlindModesTest {
         return logic.apply(SessionSnapshot(members = members), Cmd.BlindStart(tracks, config), "1")
     }
 
+    @Test fun impostorGetsADifferentClipWithoutDisclosingTheAssignment() {
+        assertNull(start(BlindConfig(impostor = true), 2).blind)
+        val s = start(BlindConfig(impostor = true), 3)
+        val g = s.blind!!
+        assertEquals("1", g.impostorId)
+        val main = g.current!!.track.id
+        assertNotEquals(main, s.anchor.item!!.track.id)
+        assertEquals(main, s.forGuests("2").anchor.item!!.track.id)
+        val guest = s.copy(blind = g.copy(impostorId = "2")).forGuests("2")
+        assertNotEquals(main, guest.anchor.item!!.track.id)
+        assertEquals(guest.anchor.item!!.track, guest.blind!!.current!!.track)
+        assertNull(guest.blind!!.impostorId)
+        assertEquals(-1, guest.blind!!.current!!.correct)
+        assertEquals(3, guest.blind!!.current!!.choices.size)
+    }
+
+    @Test fun lyricQuestionsArePreparedLocallyAndOnlyRevealTheAnswerAfterVoting() {
+        val lines = listOf("été", "hiver", "printemps", "automne").map {
+            fr.lulu.unison.lyrics.LyricLine(5000, "Voici la saison $it")
+        }
+        val lyrics = fr.lulu.unison.lyrics.Lyrics(lines, true, "test")
+        val question = lyricQuestion(tracks.first(), lyrics, 10000)!!
+        assertEquals(3500L, question.offsetMs)
+        assertEquals("Voici la saison ____", question.prompt)
+        assertEquals(4, question.choices.distinct().size)
+        assertNull(lyricQuestion(tracks.first(), lyrics.copy(lines = lines.take(3)), 10000))
+        val s = SessionSnapshot(members = listOf(Member("1", "Moi", 1, isHost = true)))
+        val started = logic.apply(s, Cmd.BlindStart(tracks, BlindConfig(lyrics = true), listOf(question)), "1")
+        assertEquals(question.prompt, started.forGuests().blind!!.current!!.prompt)
+        assertEquals(-1, started.forGuests().blind!!.current!!.correct)
+        now = started.blind!!.roundStartMs
+        val revealed = logic.apply(started, Cmd.BlindAnswer(0, question.correct), "1")
+        assertEquals(question.correct, revealed.forGuests().blind!!.current!!.correct)
+    }
+
     @Test fun expertAnswersAreJudgedByHostAndHiddenUntilReveal() {
         var s = start(BlindConfig(expert = true), 2)
         now = s.blind!!.roundStartMs

@@ -27,11 +27,14 @@ class BlindLogic(
     private val random: (Int) -> Int,
 ) {
     /** Lance une partie avec des titres tirés de [tracks]. Sans effet s'il y en a trop peu pour jouer. */
-    fun start(s: SessionSnapshot, tracks: List<Track>, config: BlindConfig): SessionSnapshot {
+    fun start(s: SessionSnapshot, tracks: List<Track>, config: BlindConfig, prepared: List<BlindRound> = emptyList()): SessionSnapshot {
         val pool = shuffle(playable(tracks, config.clipMs)).take(MAX_POOL)
-        if (pool.size < MIN_TRACKS) return s
+        if (config.lyrics && prepared.isEmpty()) return s
+        if (!config.lyrics && pool.size < MIN_TRACKS) return s
+        if (config.impostor && (s.members.size < 3 || config.rounds < 2 || config.expert || config.lyrics)) return s
         val picked = pool.take(config.rounds.coerceIn(1, pool.size))
-        val rounds = picked.map { round(it, pool, config) }
+        val rounds = if (config.lyrics) prepared else picked.map { round(it, pool, config) }
+        if (config.impostor && rounds.distinctBy { it.track.id }.size < 2) return s
         if (config.artistOnly && (pool.any { it.artist.isBlank() } ||
                 pool.distinctBy { it.artist.trim().lowercase() }.size < CHOICES)) return s
         val startAt = now() + FIRST_DELAY_MS
@@ -43,7 +46,7 @@ class BlindLogic(
             scores = withMembers(emptyList(), s.members),
             resume = s.anchor.item?.let { s.anchor.copy(positionMs = s.anchor.positionAt(now()), hostTimeMs = now(), playing = false) },
         )
-        return s.copy(blind = game, anchor = anchorFor(rounds.first(), startAt), version = s.version + 1)
+        return prepare(s, game)
     }
 
     /** Réponse de [by] à la manche [round]. La première réponse compte ; elle est ignorée hors de la phase de jeu. */
@@ -109,7 +112,7 @@ class BlindLogic(
     private fun next(s: SessionSnapshot): SessionSnapshot {
         val g = s.blind ?: return s
         val scores = withMembers(g.scores, s.members)
-        if (g.isLast || g.eliminated) {
+        if (g.isLast || g.eliminated || (g.config.impostor && s.members.size < 3)) {
             return s.copy(
                 blind = g.copy(phase = BlindPhase.DONE, deadlineMs = 0, scores = scores),
                 anchor = PlayAnchor(),
@@ -126,7 +129,21 @@ class BlindLogic(
             guesses = emptyList(),
             scores = scores,
         )
-        return s.copy(blind = game, anchor = anchorFor(g.rounds[i], startAt), version = s.version + 1)
+        return prepare(s, game)
+    }
+
+    private fun prepare(s: SessionSnapshot, game: BlindGame): SessionSnapshot {
+        val current = game.rounds[game.round]
+        val active = if (!game.config.impostor) game else {
+            val selected = random(s.members.size)
+            val choices = s.members.mapIndexed { i, m -> "${i + 1} · ${m.name}" }
+            val question = current.copy(choices = choices, correct = selected, offsetMs = 0,
+                prompt = "Qui entend un autre morceau ? Discutez puis votez.")
+            game.copy(impostorId = s.members[selected].id, rounds = game.rounds.toMutableList().apply { set(game.round, question) })
+        }
+        val host = s.members.firstOrNull { it.isHost }?.id.orEmpty()
+        val clip = active.rounds[active.round].copy(track = active.trackFor(host))
+        return s.copy(blind = active, anchor = anchorFor(clip, game.roundStartMs), version = s.version + 1)
     }
 
     private fun anchorFor(r: BlindRound, startAt: Long) =

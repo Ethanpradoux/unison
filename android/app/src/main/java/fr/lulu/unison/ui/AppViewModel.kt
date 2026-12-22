@@ -233,7 +233,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** L'heure de l'hôte, pour caler les comptes à rebours du jeu sur les mêmes instants chez tout le monde. */
     fun hostNow(): Long = sessions.hostNow()
 
-    fun startBlindTest(tracks: List<Track>, config: BlindConfig) = send(Cmd.BlindStart(tracks, config))
+    private var preparingLyrics: kotlinx.coroutines.Job? = null
+    fun startBlindTest(tracks: List<Track>, config: BlindConfig) {
+        preparingLyrics?.cancel()
+        if (config.impostor && (sessions.snapshot.value.members.size < 3 || config.rounds < 2)) {
+            toast("Il faut trois joueurs et au moins deux manches")
+            return
+        }
+        if (!config.lyrics) return send(Cmd.BlindStart(tracks, config))
+        val session = sessions.snapshot.value.sessionId
+        toast("Préparation des paroles…")
+        preparingLyrics = viewModelScope.launch {
+            val questions = tracks.shuffled().take(config.rounds.coerceIn(1, 50)).chunked(3).flatMap { batch ->
+                batch.map { track -> async {
+                    val lyrics = runCatching { graph.lyrics.lyricsFor(track) }.getOrNull()
+                    lyrics?.let { fr.lulu.unison.session.lyricQuestion(track, it, config.clipMs) }
+                } }.awaitAll().filterNotNull()
+            }
+            if (sessions.snapshot.value.sessionId != session) return@launch
+            if (questions.isEmpty()) toast("Aucune parole exploitable dans cette sélection")
+            else send(Cmd.BlindStart(tracks, config, questions))
+        }
+    }
     fun answerBlindText(round: Int, text: String) = send(Cmd.BlindAnswer(round, -1, text))
     fun answerBlind(round: Int, choice: Int) = send(Cmd.BlindAnswer(round, choice))
     fun endBlindTest() = send(Cmd.BlindEnd)

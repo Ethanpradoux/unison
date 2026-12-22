@@ -23,6 +23,7 @@ pub struct Config {
     pub faster: bool,
     pub teams: bool,
     pub sudden_death: bool,
+    pub impostor: bool,
 }
 impl Default for Config {
     fn default() -> Self {
@@ -34,6 +35,7 @@ impl Default for Config {
             faster: false,
             teams: false,
             sudden_death: false,
+            impostor: false,
         }
     }
 }
@@ -46,6 +48,8 @@ pub struct Round {
     pub correct: i32,
     #[serde(default)]
     pub offset_ms: i64,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub prompt: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -81,6 +85,8 @@ pub struct Game {
     pub guesses: Vec<Guess>,
     pub scores: Vec<Score>,
     pub resume: Option<PlayAnchor>,
+    #[serde(skip)]
+    pub impostor_id: Option<String>,
 }
 
 fn matches(input: &str, title: &str) -> bool {
@@ -140,7 +146,29 @@ impl Game {
             }
         }
     }
-    fn prepare(&mut self, start: i64) -> PlayAnchor {
+    /// Only the host knows the assignment. Select the clip before redacting the game.
+    pub fn track_for(&self, id: &str) -> &Track {
+        if self.impostor_id.as_deref() == Some(id) {
+            let main = &self.rounds[self.round].track;
+            if let Some(other) = self.rounds.iter().cycle().skip(self.round + 1)
+                .take(self.rounds.len()).find(|r| r.track.id != main.id) {
+                return &other.track;
+            }
+        }
+        &self.rounds[self.round].track
+    }
+
+    fn prepare(&mut self, start: i64, members: &[Member]) -> PlayAnchor {
+        if self.config.impostor {
+            let selected = rand::random_range(0..members.len());
+            self.impostor_id = Some(members[selected].id.clone());
+            let r = &mut self.rounds[self.round];
+            r.choices = members.iter().enumerate().map(|(i, m)| format!("{} · {}", i+1, m.name)).collect();
+            r.correct = selected as i32;
+            r.offset_ms = 0;
+            r.prompt = "Qui entend un autre morceau ? Discutez puis votez.".into();
+        }
+        let host = members.iter().find(|m| m.is_host).map_or("", |m| m.id.as_str());
         self.phase = Phase::Guess;
         self.round_start_ms = start;
         self.deadline_ms = start + self.duration();
@@ -149,7 +177,7 @@ impl Game {
         PlayAnchor {
             item: Some(QueueItem {
                 uid: format!("blind-{start}-{}", self.round),
-                track: r.track.clone(),
+                track: self.track_for(host).clone(),
                 added_by: "blind".into(),
             }),
             position_ms: r.offset_ms,
@@ -159,6 +187,7 @@ impl Game {
     }
     pub fn redact(&mut self, ui: bool) {
         self.resume = None;
+        self.impostor_id = None;
         if self.phase == Phase::Done {
             return;
         }
@@ -178,7 +207,7 @@ impl Game {
                 }
             }
         }
-        if self.phase == Phase::Guess && self.config.expert {
+        if self.phase == Phase::Guess && (self.config.expert || self.config.impostor) {
             for g in &mut self.guesses {
                 g.choice = -1;
             }
@@ -196,6 +225,8 @@ pub fn start(
         || !s.shared()
         || rounds.is_empty()
         || rounds.len() > 50
+        || (config.impostor && (s.members.len() < 3 || config.expert || config.artist_only
+            || rounds.iter().all(|r| r.track.id == rounds[0].track.id)))
         || config.sudden_death
         || rounds.iter().any(|r| {
             r.choices.len() != 4
@@ -217,7 +248,7 @@ pub fn start(
         ..Default::default()
     };
     g.sync_members(&s.members);
-    s.anchor = g.prepare(now + 4000);
+    s.anchor = g.prepare(now + 4000, &s.members);
     s.blind = Some(g);
     s.version += 1;
     Ok(())
@@ -262,7 +293,7 @@ pub fn answer(
     } else {
         choice
     };
-    if !(0..4).contains(&choice) {
+    if !(0..r.choices.len() as i32).contains(&choice) {
         return;
     }
     g.guesses.push(Guess {
@@ -320,13 +351,13 @@ pub fn tick(s: &mut SessionSnapshot, now: i64, failed: bool) {
         }
         Phase::Reveal if now < g.deadline_ms => return,
         _ => {
-            if g.round + 1 >= g.rounds.len() {
+            if g.round + 1 >= g.rounds.len() || (g.config.impostor && s.members.len() < 3) {
                 g.phase = Phase::Done;
                 g.deadline_ms = 0;
                 s.anchor = PlayAnchor::default();
             } else {
                 g.round += 1;
-                s.anchor = g.prepare(now + 3000);
+                s.anchor = g.prepare(now + 3000, &s.members);
             }
         }
     }

@@ -85,8 +85,11 @@ class HostSession(
         scope.launch {
             state.distinctUntilChangedBy { it.version }.collect { s ->
                 if (peers.isEmpty()) return@collect
-                val msg = Msg.State(s.forGuests())
-                peers.values.forEach { launch { runCatching { it.send(msg) } } }
+                val common = if (s.blind?.config?.impostor == true) null else Msg.State(s.forGuests())
+                peers.entries.forEach { (id, peer) ->
+                    val msg = common ?: Msg.State(s.forGuests(id))
+                    launch { runCatching { peer.send(msg) } }
+                }
             }
         }
         // Filet de sécurité : si le lecteur local ne signale pas la fin du titre, on enchaîne quand même. Seulement
@@ -203,9 +206,9 @@ class HostSession(
             s.copy(members = others + member, version = s.version + 1)
         }
         // Le Welcome part avant toute diffusion d'état vers ce lien.
-        conn.send(Msg.Welcome(member.id, state.value.forGuests()))
+        conn.send(Msg.Welcome(member.id, state.value.forGuests(member.id)))
         peers.put(member.id, conn)?.let { old -> scope.launch { old.close() } }
-        conn.send(Msg.State(state.value.forGuests())) // rattrape un éventuel changement entre-temps
+        conn.send(Msg.State(state.value.forGuests(member.id))) // rattrape un éventuel changement entre-temps
         try {
             for (msg in conn.incoming) when (msg) {
                 is Msg.Command -> mutate { logic.apply(it, msg.cmd, member.id) }

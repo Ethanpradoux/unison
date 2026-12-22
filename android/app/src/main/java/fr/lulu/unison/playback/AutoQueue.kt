@@ -58,6 +58,7 @@ class AutoQueue(
     @Volatile private var batch: Batch? = null
     /** Titre dont la suite n'a pas pu être cherchée : « suivant » ne l'attend plus. */
     @Volatile private var failedUid: String? = null
+    private var failedAt = 0L
     /** Titre qu'on veut quitter dès que la suite est là. */
     @Volatile private var leaving: String? = null
 
@@ -73,6 +74,7 @@ class AutoQueue(
         if (!extends(s) || s.queue.size > AHEAD) return
         val last = s.queue.lastOrNull() ?: s.anchor.item ?: return
         if (batch?.uid == last.uid) return
+        if (failedUid == last.uid && System.nanoTime() / 1_000_000 - failedAt < RETRY_MS) return
         batch?.job?.cancel()
         val next = Batch(last.uid)
         batch = next
@@ -83,6 +85,7 @@ class AutoQueue(
                 // Remplacée par une autre recherche : ce n'est pas une panne.
                 ensureActive()
                 Log.w("UnisonRadio", "radio indisponible (${e::class.simpleName})")
+                failedAt = System.nanoTime() / 1_000_000
                 failedUid = last.uid
                 if (batch === next) batch = null
                 null
@@ -166,6 +169,8 @@ class AutoQueue(
         /** Titres restants à partir desquels la suite se prépare : assez pour ne pas la rattraper en sautant vite. */
         const val AHEAD = 3
         const val TIMEOUT_MS = 10_000L
+        /** Après une panne, on n'insiste pas à chaque mouvement de la file. */
+        const val RETRY_MS = 10_000L
         /** Un titre sur quatre vient d'un artiste suivi. */
         const val MINE_EVERY = 4
     }

@@ -169,11 +169,11 @@ fun PlayerScreen(vm: AppViewModel, page: PlayerPage, onPage: (PlayerPage) -> Uni
         }
         // Voile sous l'heure et l'origine, plus dense sur une pochette claire.
         if (place.full) {
-            val veil = 0.35f + 0.35f * brightness
+            val veil = 0.3f + 0.3f * brightness
             Box(
                 Modifier.fillMaxWidth().height(with(density) { statusBar.toDp() } + 120.dp)
                     .graphicsLayer { alpha = 1f - shrink.value.coerceIn(0f, 1f) }
-                    .background(Brush.verticalGradient(0f to Color.Black.copy(alpha = veil), 0.6f to Color.Black.copy(alpha = veil * 0.85f), 1f to Color.Transparent)),
+                    .background(Brush.verticalGradient(0f to Color.Black.copy(alpha = veil), 0.6f to Color.Black.copy(alpha = veil * 0.95f), 1f to Color.Transparent)),
             )
         }
 
@@ -217,8 +217,10 @@ fun PlayerScreen(vm: AppViewModel, page: PlayerPage, onPage: (PlayerPage) -> Uni
                 strip?.let { LyricStrip(it, vm, onOpen = { onPage(PlayerPage.Lyrics) }, modifier = Modifier.padding(horizontal = SIDE).padding(top = 10.dp)) }
             }
             Column(Modifier.onSizeChanged { controlsHeight = it.height }) {
-                SeekBar(vm, Modifier.padding(horizontal = SIDE).padding(top = 10.dp))
-                Transport(vm, snap, Modifier.padding(top = 6.dp, bottom = 10.dp))
+                // Sur un grand écran, les commandes prennent un peu d'air plutôt que de laisser un vide sous la pochette.
+                val air = ((this@BoxWithConstraints.maxHeight - 780.dp) / 8).coerceIn(0.dp, 14.dp)
+                SeekBar(vm, Modifier.padding(horizontal = SIDE).padding(top = 10.dp + air / 2))
+                Transport(vm, snap, Modifier.padding(top = 6.dp + air, bottom = 10.dp + air))
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     val tab = Modifier.weight(1f)
                     fun toggle(p: PlayerPage) = onPage(if (page == p) PlayerPage.Art else p)
@@ -284,9 +286,9 @@ private fun Origin(vm: AppViewModel, sleepLabel: String?, onTimer: () -> Unit, o
         }
         if (sleepLabel != null) Text(
             "Arrêt dans $sleepLabel", style = Type.Caption, color = Ink.Accent, maxLines = 1,
-            modifier = Modifier.clip(Radius.Pill).semantics { role = Role.Button }.pressable(onClick = onTimer).padding(horizontal = 12.dp, vertical = 4.dp),
+            modifier = Modifier.clip(Radius.Pill).semantics { role = Role.Button }.pressable(onClick = onTimer).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 12.dp, vertical = 4.dp),
         )
-        devices.firstOrNull { it.id == target }?.let { Text("Sur ${it.name}", style = Type.Caption, color = Ink.Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        devices.firstOrNull { it.id == target }?.let { Text("Sur ${it.name}", style = Type.Caption, color = Ink.Accent, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp).clip(Radius.Pill).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 12.dp, vertical = 4.dp)) }
     }
 }
 
@@ -345,13 +347,13 @@ private fun LyricsPage(vm: AppViewModel) {
     }
 }
 
-/** Fondu en haut et en bas de la liste, pour que les lignes entrent et sortent en douceur. */
-internal fun Modifier.fadeEdges(): Modifier = this
+/** Fondu en haut (sur [top] de la hauteur) et en bas de la liste, pour que les lignes entrent et sortent en douceur. */
+internal fun Modifier.fadeEdges(top: Float = 0.12f): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
         drawRect(
-            Brush.verticalGradient(0f to Color.Transparent, 0.12f to Color.Black, 0.86f to Color.Black, 1f to Color.Transparent),
+            Brush.verticalGradient(0f to Color.Transparent, top to Color.Black, 0.86f to Color.Black, 1f to Color.Transparent),
             blendMode = BlendMode.DstIn,
         )
     }

@@ -65,7 +65,7 @@ class PlayerRulesTest {
 
     @Test
     fun artGoesEdgeToEdgeOnlyWhenSharpAndRoomy() {
-        assertEquals(480f, ArtLayout.fullHeight(400f, 600f, sharp = true)!!, 0.01f)
+        assertEquals(500f, ArtLayout.fullHeight(400f, 600f, sharp = true)!!, 0.01f)
         assertNull(ArtLayout.fullHeight(400f, 600f, sharp = false))
         assertNotNull(ArtLayout.fullHeight(360f, 300f, sharp = true))
         // Écran couché, tablette, écran trop court.

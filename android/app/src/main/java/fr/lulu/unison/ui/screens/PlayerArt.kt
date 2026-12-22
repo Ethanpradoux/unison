@@ -310,7 +310,7 @@ private fun Modifier.fadeBottom(on: Boolean, solid: () -> Float): Modifier = if 
     .drawWithContent {
         drawContent()
         val end = Color.Black.copy(alpha = solid().coerceIn(0f, 1f))
-        if (end.alpha < 1f) drawRect(Brush.verticalGradient(0.58f to Color.Black, 0.8f to Color.Black.copy(alpha = 0.45f + 0.55f * end.alpha), 0.98f to end), blendMode = BlendMode.DstIn)
+        if (end.alpha < 1f) drawRect(Brush.verticalGradient(0.66f to Color.Black, 0.85f to Color.Black.copy(alpha = 0.45f + 0.55f * end.alpha), 1f to end), blendMode = BlendMode.DstIn)
     }
 
 /** Netteté déjà connue des dernières pochettes : on ne passe pas deux fois de bord à bord à la carte. */

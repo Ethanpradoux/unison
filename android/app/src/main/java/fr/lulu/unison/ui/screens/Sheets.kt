@@ -106,7 +106,7 @@ fun TrackMenu(
     /** Menu du lecteur : ouvre le minuteur de sommeil ; [sleepLabel] : le temps restant s'il tourne. */
     onSleepTimer: (() -> Unit)? = null,
     sleepLabel: String? = null,
-    /** Ouvert depuis le lecteur : la playlist passe en premier. */
+    /** Ouvert depuis le lecteur : ce qui sert le plus là passe en premier (retirer de la file, playlist, minuteur). */
     inPlayer: Boolean = false,
 ) {
     val context = LocalContext.current
@@ -131,6 +131,9 @@ fun TrackMenu(
         Spacer(Modifier.height(6.dp))
         // Les actions défilent sur un petit écran.
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            if (inPlayer && removeLabel != null && onRemove != null) {
+                SheetAction(R.drawable.ic_delete_line, removeLabel, tint = Ink.Danger) { onRemove(); onDismiss() }
+            }
             if (inPlayer) SheetAction(R.drawable.ic_add_line, "Ajouter à une playlist") { picking = true }
             if (onSleepTimer != null) SheetAction(R.drawable.ic_time_line, "Minuteur de sommeil", detail = sleepLabel) { onDismiss(); onSleepTimer() }
             SheetAction(R.drawable.ic_next_fill, "Lire ensuite") { vm.playNext(track); onDismiss() }
@@ -163,7 +166,7 @@ fun TrackMenu(
                 context.startActivity(Intent.createChooser(send, "Partager le titre"))
                 onDismiss()
             }
-            if (removeLabel != null && onRemove != null) {
+            if (!inPlayer && removeLabel != null && onRemove != null) {
                 SheetAction(R.drawable.ic_delete_line, removeLabel, tint = Ink.Danger) { onRemove(); onDismiss() }
             }
         }

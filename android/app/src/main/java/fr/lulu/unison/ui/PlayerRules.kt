@@ -51,7 +51,7 @@ object ArtLayout {
 
     /** Hauteur de la pochette bord à bord, en dp ; null si elle doit rester en carte. */
     fun fullHeight(width: Float, controlsTop: Float, sharp: Boolean): Float? {
-        val height = minOf(width * 1.2f, controlsTop + 32f)
-        return height.takeIf { sharp && width <= 600f && it >= width * 0.85f }
+        val height = minOf(width * 1.25f, controlsTop + 16f)
+        return height.takeIf { sharp && width <= 600f && it >= width * 0.8f }
     }
 }

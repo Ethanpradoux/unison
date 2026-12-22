@@ -76,43 +76,44 @@ internal fun QueuePage(vm: AppViewModel, snap: SessionSnapshot) {
     )
     var menu by remember { mutableStateOf<QueueItem?>(null) }
     menu?.let { item ->
-        TrackMenu(item.track, vm, onDismiss = { menu = null }, removeLabel = "Retirer de la file", onRemove = { vm.send(Cmd.Remove(item.uid)) })
+        TrackMenu(item.track, vm, onDismiss = { menu = null }, inPlayer = true, removeLabel = "Retirer de la file", onRemove = { vm.send(Cmd.Remove(item.uid)) })
     }
-    LazyColumn(state = listState, modifier = Modifier.fillMaxSize().fadeEdges(), contentPadding = PaddingValues(top = 12.dp, bottom = 32.dp)) {
-        item(key = "head") {
-            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("À suivre", style = Type.Heading, color = Ink.Primary)
-                    Text(if (local.isEmpty()) "La file est vide" else "${local.size} titre${if (local.size > 1) "s" else ""}", style = Type.Body, color = Ink.Secondary)
-                }
-                QueuePill(
-                    if (snap.autoplay) R.drawable.ic_sparkles_fill else R.drawable.ic_sparkles_line, "Radio", "Radio automatique", on = snap.autoplay,
-                ) {
-                    vm.send(Cmd.SetAutoplay(!snap.autoplay))
-                    vm.toast(if (snap.autoplay) "Radio automatique désactivée" else "La file se prolongera avec des titres proches")
-                }
-                if (local.isNotEmpty()) {
-                    Spacer(Modifier.width(8.dp))
-                    QueuePill(R.drawable.ic_delete_line, "Vider", "Vider la file") { clearing = true }
-                }
+    Column(Modifier.fillMaxSize()) {
+        // L'en-tête reste en place : « Radio » et « Vider » sont toujours à portée.
+        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("À suivre", style = Type.Heading, color = Ink.Primary)
+                Text(if (local.isEmpty()) "La file est vide" else "${local.size} titre${if (local.size > 1) "s" else ""}", style = Type.Body, color = Ink.Secondary)
+            }
+            QueuePill(
+                if (snap.autoplay) R.drawable.ic_sparkles_fill else R.drawable.ic_sparkles_line, "Radio", "Radio automatique", on = snap.autoplay,
+            ) {
+                vm.send(Cmd.SetAutoplay(!snap.autoplay))
+                vm.toast(if (snap.autoplay) "Radio automatique désactivée" else "La file se prolongera avec des titres proches")
+            }
+            if (local.isNotEmpty()) {
+                Spacer(Modifier.width(8.dp))
+                QueuePill(R.drawable.ic_delete_line, "Vider", "Vider la file") { clearing = true }
             }
         }
-        items(local, key = { it.uid }) { item ->
-            ReorderableItem(reorder, key = item.uid) { dragging ->
-                QueueRow(
-                    item, snap, dragging,
-                    onPlay = { vm.send(Cmd.PlayNow(item.uid)) },
-                    onMenu = { menu = item },
-                    onRemove = { vm.send(Cmd.Remove(item.uid)) },
-                    handle = Modifier.draggableHandle(
-                        onDragStarted = { haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) },
-                        onDragStopped = {
-                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                            val to = local.indexOfFirst { it.uid == item.uid }
-                            if (to >= 0 && snap.queue.getOrNull(to)?.uid != item.uid) vm.send(Cmd.Move(item.uid, to))
-                        },
-                    ),
-                )
+        LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth().fadeEdges(top = 0.02f), contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp)) {
+            items(local, key = { it.uid }) { item ->
+                ReorderableItem(reorder, key = item.uid) { dragging ->
+                    QueueRow(
+                        item, snap, dragging,
+                        onPlay = { vm.send(Cmd.PlayNow(item.uid)) },
+                        onMenu = { menu = item },
+                        onRemove = { vm.send(Cmd.Remove(item.uid)) },
+                        handle = Modifier.draggableHandle(
+                            onDragStarted = { haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) },
+                            onDragStopped = {
+                                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                val to = local.indexOfFirst { it.uid == item.uid }
+                                if (to >= 0 && snap.queue.getOrNull(to)?.uid != item.uid) vm.send(Cmd.Move(item.uid, to))
+                            },
+                        ),
+                    )
+                }
             }
         }
     }

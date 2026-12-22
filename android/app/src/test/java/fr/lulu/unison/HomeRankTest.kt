@@ -11,7 +11,6 @@ import fr.lulu.unison.library.RewindItem
 import fr.lulu.unison.library.SubscriptionRow
 import fr.lulu.unison.library.TrackCols
 import fr.lulu.unison.library.toContext
-import fr.lulu.unison.model.Track
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -104,18 +103,15 @@ class HomeRankTest {
         assertTrue(got[1] is RewindItem.Song)
     }
 
-    @Test fun seedsPreferWhatIsHotNow() {
-        val hist = listOf(
-            history("old", now - 60 * day, heat = 40.0), // très écouté, il y a longtemps
-            history("a", now - day, heat = 3.0),
-            history("b", now - 2 * day, heat = 2.0),
-            history("c", now - day, heat = 1.5),
-            history("p", now - day, heat = 1.2, ctx = "p:1"),
-        )
-        val ctx = listOf(playlist(1, now - day, 4.0))
-        val fav = Track("f", "Fav", "Artiste", "", "", 0)
-        val got = HomeRank.seeds(hist, ctx, listOf(fav), now).map { it.id }
-        assertEquals(listOf("a", "b", "c", "p", "f"), got)
+    @Test fun aSkippedSongCoolsDownAndARadioSongWarmsLess() {
+        assertEquals(1.5, Frecency.skip(2.0, now, now), 1e-9)
+        assertEquals(0.0, Frecency.skip(0.2, now, now), 0.0)
+        assertEquals(1.3, Frecency.bump(1.0, now, now, Frecency.RADIO_GAIN), 1e-9)
+    }
+
+    @Test fun theRestOfAMixIsNotReplayedAsLoneSongs() {
+        val hist = listOf(history("mix", now, ctx = PlayContext.Queue.key), history("tv", now, ctx = PlayContext.ELSEWHERE), history("alone", now - 1))
+        assertEquals(listOf("t:alone"), HomeRank.rewind(emptyList(), live(), hist, emptySet()).map { it.key })
     }
 
     @Test fun artistsAreRankedByWhatYouListenTo() {

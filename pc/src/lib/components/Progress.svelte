@@ -27,7 +27,7 @@
 
 <div class="progress">
   <span class="time">{duration(scrubbing ? scrub : pos)}</span>
-  <Slider value={pos} max={total || 1} oninput={(v) => { scrubbing = true; scrub = v; }} onchange={(v) => { scrubbing = false; player.seek(v); }} />
+  <Slider value={pos} max={total || 1} step={5000} label="Position" oninput={(v) => { scrubbing = true; scrub = v; }} onchange={(v) => { scrubbing = false; player.seek(v); }} />
   <span class="time r">{duration(total)}</span>
 </div>
 

@@ -10,6 +10,7 @@ import fr.lulu.unison.account.SyncStore
 import fr.lulu.unison.model.Track
 import fr.lulu.unison.wrapped.PlayEventRow
 import kotlinx.coroutines.runBlocking
+import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -219,5 +220,24 @@ class LibrarySyncTest {
         assertFalse(sync.ui.value.otherAccount)
         assertTrue(store.favs.isEmpty() && store.lists.isEmpty() && store.plays.isEmpty())
         assertTrue(state.readText().contains("user-b"))
+    }
+
+    @Test fun clearingPlaysDoesNotAnswerTheAccountChoice() = runBlocking {
+        val session = tmp.newFile("account.json")
+        session.writeText("""{"userId":"user-b","email":"b@b.fr","accessToken":"t","refreshToken":"r","expiresAt":99999999999999}""")
+        val state = tmp.newFile("sync.json")
+        state.writeText("""{"userId":"user-a"}""")
+        val store = MemoryStore("phone")
+        store.like(track("a"))
+        MockWebServer().use { server ->
+            server.start()
+            val url = server.url("/").toString().trimEnd('/')
+            val sync = LibrarySync(state, Account(session, OkHttpClient(), url, "k"), store, OkHttpClient(), "phone", url, "k")
+            sync.forgetPlays()
+            assertTrue(sync.ui.value.otherAccount)
+            assertEquals(0, server.requestCount)
+        }
+        assertTrue(state.readText().contains("user-a"))
+        assertEquals(1, store.favs.size)
     }
 }

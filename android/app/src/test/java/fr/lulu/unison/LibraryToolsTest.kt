@@ -98,18 +98,3 @@ class LibraryToolsTest {
         spread.zipWithNext().forEach { (p, n) -> assertTrue("${p.id} puis ${n.id}", p.artist != n.artist) }
     }
 }
-
-class ForYouTest {
-    private fun t(id: String, title: String = "T$id", artist: String = "A$id") = Track(id, title, artist)
-
-    @Test
-    fun `chaque radio à tour de rôle, sans titres connus ni doublons`() {
-        val r1 = listOf(t("known"), t("a"), t("b"), t("c"))
-        val r2 = listOf(t("a"), t("x"), t("y"))
-        // Même titre et artiste que « a », autre identifiant.
-        val r3 = listOf(t("z", "Ta", "Aa"))
-        val picks = fr.lulu.unison.library.ForYou.pick(listOf(r1, r2, r3), known = setOf("known"))
-        assertEquals(listOf("a", "x", "b", "y", "c"), picks.map { it.id })
-        assertEquals(2, fr.lulu.unison.library.ForYou.pick(listOf(r1, r2), setOf("known"), limit = 2).size)
-    }
-}

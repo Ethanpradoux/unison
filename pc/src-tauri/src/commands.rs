@@ -529,13 +529,32 @@ pub fn blind_end(s: State<'_, AppState>) {
 
 // ---- téléchargements ----
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn download_tracks(app: tauri::AppHandle, s: State<'_, AppState>, tracks: Vec<Track>) {
+    start_downloads(&app, &s, tracks);
+}
+
+pub fn start_downloads(app: &tauri::AppHandle, s: &AppState, tracks: Vec<Track>) {
+    let mut jobs = s.jobs.lock().unwrap();
+    jobs.retain(|_, job| !job.inner().is_finished());
     // Un fichier de l'ordinateur est déjà disponible hors ligne.
     for t in tracks.into_iter().filter(|t| !t.id.starts_with(unison_library::local::PREFIX)) {
-        let handle = app.clone();
-        s.downloads.enqueue(|task| { tauri::async_runtime::spawn(task); }, move |progress| { use tauri::Emitter; let _ = handle.emit("downloads", progress); }, s.lib.clone(), s.ctl.resolver.clone(), (s.ctl.saavn.clone(), s.ctl.saavn_kbps()), s.ctl.yt.clone(), s.ctl.yt.http().clone(), t);
+        // Déjà en cours : une deuxième tâche écrirait dans le même fichier.
+        if jobs.contains_key(&t.id) {
+            continue;
+        }
+        let (handle, id) = (app.clone(), t.id.clone());
+        s.downloads.enqueue(|task| { jobs.insert(id, tauri::async_runtime::spawn(task)); }, move |progress| { use tauri::Emitter; let _ = handle.emit("downloads", progress); }, s.lib.clone(), s.ctl.resolver.clone(), (s.ctl.saavn.clone(), s.ctl.saavn_kbps()), s.ctl.yt.clone(), s.ctl.yt.http().clone(), t);
     }
+}
+
+/// Relance les téléchargements que la fermeture de l'app a coupés : sans ça, ils resteraient « En attente » pour toujours.
+pub fn resume_downloads(app: &tauri::AppHandle, s: &AppState) {
+    use unison_library::download_state::{DOWNLOADING, QUEUED};
+    let rows = s.lib.downloads().unwrap_or_default();
+    // Du plus ancien au plus récent, comme ils avaient été demandés.
+    let cut = rows.into_iter().rev().filter(|d| matches!(d.state, QUEUED | DOWNLOADING)).map(|d| d.track).collect();
+    start_downloads(app, s, cut);
 }
 
 #[tauri::command(async)]
@@ -543,8 +562,14 @@ pub fn downloads(s: State<'_, AppState>) -> R<Vec<Download>> {
     s.lib.downloads().map_err(e)
 }
 
-#[tauri::command(async)]
-pub fn delete_download(s: State<'_, AppState>, id: String) -> R<()> {
+#[tauri::command]
+pub async fn delete_download(s: State<'_, AppState>, id: String) -> R<()> {
+    // Arrêté avant d'effacer, sinon la tâche recréerait le fichier et la ligne qu'on vient de supprimer.
+    let job = s.jobs.lock().unwrap().remove(&id);
+    if let Some(job) = job {
+        job.abort();
+        let _ = job.await;
+    }
     s.downloads.remove(&id);
     s.lib.delete_download(&id).map_err(e)
 }

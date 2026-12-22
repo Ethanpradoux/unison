@@ -218,19 +218,24 @@ impl Syncer {
         self.run().await
     }
 
-    /// L'historique vient d'être effacé ici : il l'est aussi du compte, à cette synchro ou à la suivante.
+    /// L'historique vient d'être effacé ici : il l'est aussi du compte, à cette synchro ou à la suivante. Si cet
+    /// ordinateur garde la bibliothèque d'un autre compte, rien ne part : effacer ne répond pas à [`Report::other_account`].
     pub async fn forget_plays(&self) -> Result<Report, String> {
-        {
-            let _guard = self.lock.lock().await;
-            let Some(user) = self.account.user_id().await else { return Ok(Report::default()) };
-            let mut state = self.read_state();
-            if state.user_id != user {
-                state = State { user_id: user, ..Default::default() };
-            }
-            state.clear_plays = true;
-            self.save(&state)?;
-        }
+        self.mark_plays_forgotten().await?;
         self.run().await
+    }
+
+    /// Comme [`Self::forget_plays`], mais laisse l'effacement du compte à la prochaine synchro.
+    pub async fn mark_plays_forgotten(&self) -> Result<(), String> {
+        let _guard = self.lock.lock().await;
+        let Some(user) = self.account.user_id().await else { return Ok(()) };
+        let mut state = self.read_state();
+        if !state.user_id.is_empty() && state.user_id != user {
+            return Ok(());
+        }
+        state.user_id = user;
+        state.clear_plays = true;
+        self.save(&state)
     }
 
     fn save(&self, state: &State) -> Result<(), String> {

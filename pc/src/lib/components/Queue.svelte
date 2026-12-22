@@ -10,6 +10,7 @@
   let overIdx = $state<number | null>(null);
   const q = $derived(player.snap.queue);
   const cur = $derived(player.snap.anchor.item);
+  const dragIdx = $derived(dragUid === null ? -1 : q.findIndex((i) => i.uid === dragUid));
   const total = $derived(q.reduce((a, i) => a + i.track.durationMs, 0));
   // Une file de milliers de titres (« tout lire ») : seul son début est dans la page, la suite arrive en défilant.
   const progressive = new Progressive();
@@ -27,7 +28,7 @@
     <div class="item now">
       <Cover src={cur.track.cover} size={46} radius={10} />
       <div class="info"><div class="t ellipsis">{cur.track.title}</div><div class="a ellipsis muted">{cur.track.artist}</div></div>
-      <span class="eq"><i></i><i></i><i></i></span>
+      <span class="eq" class:paused={!player.playing}><i></i><i></i><i></i></span>
     </div>
   {/if}
 
@@ -38,7 +39,7 @@
 
   <div class="list" role="list" ondragover={(e) => e.preventDefault()}>
     {#each shown as item, i (item.uid)}
-      <div class="item" class:over={overIdx === i && dragUid !== item.uid} class:dragging={dragUid === item.uid} role="listitem" draggable="true"
+      <div class="item" class:over={overIdx === i && dragUid !== item.uid} class:below={i > dragIdx} class:dragging={dragUid === item.uid} role="listitem" draggable="true"
         ondragstart={() => (dragUid = item.uid)} ondragover={(e) => { e.preventDefault(); overIdx = i; }} ondrop={drop} ondragend={() => { dragUid = null; overIdx = null; }}
         ondblclick={() => player.cmd({ t: "playNow", uid: item.uid })} oncontextmenu={(e) => menu.show(e, item.track)}>
         <span class="grip"><GripVertical size={16} /></span>
@@ -77,6 +78,8 @@
   .item.now { background: color-mix(in srgb, var(--c1) 16%, transparent); padding: 8px 12px; gap: 14px; }
   .item.dragging { opacity: 0.35; }
   .item.over::before { content: ""; position: absolute; left: 8px; right: 8px; top: -2px; height: 3px; border-radius: 3px; background: var(--c1); }
+  /* Vers le bas, le titre se pose sous la ligne visée. */
+  .item.over.below::before { top: auto; bottom: -2px; }
   .grip { color: var(--faint); cursor: grab; opacity: 0; width: 20px; display: grid; place-items: center; } .item:hover .grip { opacity: 1; }
   .main { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; text-align: left; }
   .info { flex: 1; min-width: 0; } .t { font-weight: 650; } .a { font-size: 13px; }
@@ -88,5 +91,6 @@
   .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform 0.3s var(--ease); }
   input:checked + .sw { background: var(--c1); } input:checked + .sw::after { transform: translateX(16px); }
   .eq { display: flex; gap: 2px; align-items: end; height: 14px; } .eq i { width: 3px; height: 100%; background: var(--c1); border-radius: 2px; animation: eq 0.9s ease-in-out infinite; transform-origin: bottom; } .eq i:nth-child(2) { animation-delay: -0.3s; } .eq i:nth-child(3) { animation-delay: -0.6s; }
+  .eq.paused i { animation-play-state: paused; }
   @keyframes eq { 0%, 100% { transform: scaleY(0.3); } 50% { transform: scaleY(1); } }
 </style>

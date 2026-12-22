@@ -150,7 +150,7 @@ fun OnboardingScreen(flow: OnboardingFlow, onb: OnboardingViewModel, vm: AppView
                     OnboardingStep.WELCOME -> if (signingIn) AccountStep(vm, onBack = { account = false }, onSignedIn = { account = false; onb.signedIn() })
                     else WelcomeStep(vm, flow.returning, onStart = onb::next, onAccount = { account = true })
                     OnboardingStep.PROFILE -> ProfileStep(vm, onb::next)
-                    OnboardingStep.PLAYER -> PlayerStep(vm, last = flow.steps.last() == OnboardingStep.PLAYER, onb::next)
+                    OnboardingStep.PLAYER -> PlayerStep(vm, onb, last = flow.steps.last() == OnboardingStep.PLAYER)
                     OnboardingStep.IMPORT -> ImportStep(vm, from, onFrom = { from = it }, onb::next)
                     OnboardingStep.ARTISTS -> ArtistsStep(vm, onb)
                     OnboardingStep.DONE -> DoneStep(vm, onb)
@@ -305,21 +305,20 @@ private fun ProfileStep(vm: AppViewModel, onNext: () -> Unit) {
 
 /** Pochette plein écran ou centrée. « Passer » garde le réglage actuel. */
 @Composable
-private fun PlayerStep(vm: AppViewModel, last: Boolean, onNext: () -> Unit) {
+private fun PlayerStep(vm: AppViewModel, onb: OnboardingViewModel, last: Boolean) {
     val settings by vm.settings.collectAsStateWithLifecycle()
-    val history by vm.history.collectAsStateWithLifecycle()
-    var picked by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val picked by onb.fullCover.collectAsStateWithLifecycle()
     val full = picked ?: settings.fullCover
     Column(Modifier.fillMaxSize().padding(horizontal = Space.Gutter)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             Heading("Ton lecteur", "Comment veux-tu voir les pochettes ?")
-            PlayerCoverChoice(full, history.firstOrNull()?.cover, onPick = { picked = it }, Modifier.padding(top = 24.dp))
+            PlayerCoverChoice(full, onPick = onb::pickCover, Modifier.padding(top = 24.dp))
             Text(
                 "Tu pourras changer d'avis dans les réglages, page Apparence.", style = Type.Body, color = Ink.Tertiary,
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
             )
         }
-        PrimaryButton(if (last) "C'est parti" else "Continuer", { vm.setFullCover(full); onNext() }, Modifier.fillMaxWidth().padding(vertical = 12.dp))
+        PrimaryButton(if (last) "C'est parti" else "Continuer", { vm.setFullCover(full); onb.next() }, Modifier.fillMaxWidth().padding(vertical = 12.dp))
     }
 }
 

@@ -42,31 +42,29 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import fr.lulu.unison.R
-import fr.lulu.unison.offline.OfflineArt
 import fr.lulu.unison.ui.components.Glyph
 import fr.lulu.unison.ui.components.pressable
 import fr.lulu.unison.ui.theme.Ink
 import fr.lulu.unison.ui.theme.Type
-import fr.lulu.unison.youtube.YtParser
 
-/** Pochette du lecteur : bord à bord ou centrée, chacune montrée par un petit lecteur. [cover] : celle d'un titre écouté, si on en a une. */
+/** Pochette du lecteur : bord à bord ou centrée, chacune montrée par un petit lecteur. */
 @Composable
-internal fun PlayerCoverChoice(full: Boolean, cover: String?, onPick: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+internal fun PlayerCoverChoice(full: Boolean, onPick: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.widthIn(max = 360.dp).fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Option("Plein écran", true, full, cover, Modifier.weight(1f)) { onPick(true) }
-        Option("Centrée", false, !full, cover, Modifier.weight(1f)) { onPick(false) }
+        Option("Plein écran", true, full, Modifier.weight(1f)) { onPick(true) }
+        Option("Centrée", false, !full, Modifier.weight(1f)) { onPick(false) }
     }
 }
 
 @Composable
-private fun Option(label: String, full: Boolean, on: Boolean, cover: String?, modifier: Modifier, onClick: () -> Unit) {
+private fun Option(label: String, full: Boolean, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     Column(
         modifier.semantics(mergeDescendants = true) { role = Role.RadioButton; selected = on }.pressable(scale = 0.98f, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.border(if (on) 2.5.dp else 1.dp, if (on) Ink.Accent else Ink.FillStrong, shape).padding(5.dp)) {
-            MiniPlayer(full, cover, Modifier.fillMaxWidth().aspectRatio(0.53f).clip(RoundedCornerShape(15.dp)))
+            MiniPlayer(full, Modifier.fillMaxWidth().aspectRatio(0.53f).clip(RoundedCornerShape(15.dp)))
         }
         Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(18.dp).border(if (on) 5.dp else 1.5.dp, if (on) Ink.Accent else Ink.Tertiary, CircleShape))
@@ -78,24 +76,28 @@ private fun Option(label: String, full: Boolean, on: Boolean, cover: String?, mo
 
 /** Le lecteur en petit : mêmes proportions que le vrai, le texte remplacé par des barres. */
 @Composable
-private fun MiniPlayer(full: Boolean, cover: String?, modifier: Modifier) {
+private fun MiniPlayer(full: Boolean, modifier: Modifier) {
     BoxWithConstraints(modifier.background(Color.Black)) {
         val w = maxWidth
         val h = maxHeight
-        Art(cover, Modifier.fillMaxSize().clipToBounds().blur(28.dp))
+        Art(Modifier.fillMaxSize().clipToBounds().blur(28.dp))
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)))
         if (full) {
-            Art(
-                cover,
-                Modifier.fillMaxWidth().height(w * 1.22f)
+            // Le fondu va jusqu'en bas de l'aperçu : arrêté au bord de la pochette, il y laissait un trait.
+            Box(
+                Modifier.fillMaxSize()
                     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                     .drawWithContent {
                         drawContent()
-                        drawRect(Brush.verticalGradient(0.66f to Color.Black, 0.85f to Color.Black.copy(alpha = 0.45f), 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+                        val end = size.width * COVER_RATIO / size.height
+                        drawRect(
+                            Brush.verticalGradient(0.66f * end to Color.Black, 0.85f * end to Color.Black.copy(alpha = 0.45f), 0.98f * end to Color.Transparent, 1f to Color.Transparent),
+                            blendMode = BlendMode.DstIn,
+                        )
                     },
-            )
+            ) { Art(Modifier.fillMaxWidth().height(w * COVER_RATIO)) }
         } else {
-            Art(cover, Modifier.offset(x = w * 0.09f, y = h * 0.17f).size(w * 0.82f).clip(RoundedCornerShape(w * 0.045f)))
+            Art(Modifier.offset(x = w * 0.09f, y = h * 0.17f).size(w * 0.82f).clip(RoundedCornerShape(w * 0.045f)))
         }
         Bar(w * 0.12f, 2.dp, 0.6f, Modifier.align(Alignment.TopCenter).offset(y = h * 0.035f))
         Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = w * 0.08f).padding(bottom = h * 0.05f)) {
@@ -126,11 +128,16 @@ private fun Icon(icon: Int, size: Dp) = Glyph(icon, tint = Ink.Primary, size = s
 private fun Bar(width: Dp, height: Dp, alpha: Float, modifier: Modifier = Modifier) =
     Box(modifier.size(width, height).clip(CircleShape).background(Color.White.copy(alpha = alpha)))
 
-/** Une vraie pochette, ou les anneaux d'Unison tant qu'on n'a rien écouté. */
+private const val COVER_RATIO = 1.22f
+
+/** « petal », d'Ariana Grande. */
+private const val EXAMPLE = "https://yt3.googleusercontent.com/6LDZTIjk3nbSSsG8J0M2_ME4KWzt4MTZ7oqrZlWg-uZ1gRWnBKt9ySPibZ5l7GJ_-j6gB6hv-qLNaPE=w544-h544-l90-rj"
+
+/** La pochette d'exemple, par-dessus les anneaux d'Unison qui restent visibles sans réseau. */
 @Composable
-private fun Art(cover: String?, modifier: Modifier) {
+private fun Art(modifier: Modifier) {
     Box(modifier.background(Brush.linearGradient(listOf(Color(0xFF6A2F9C), Color(0xFFD9566F), Color(0xFF2B5A9A)))), contentAlignment = Alignment.Center) {
-        if (cover.isNullOrBlank()) UnisonRings(Modifier.fillMaxWidth(0.6f).aspectRatio(RINGS_RATIO))
-        else AsyncImage(OfflineArt[cover] ?: YtParser.resize(cover, 360), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        UnisonRings(Modifier.fillMaxWidth(0.6f).aspectRatio(RINGS_RATIO))
+        AsyncImage(EXAMPLE, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     }
 }

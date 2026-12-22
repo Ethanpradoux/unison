@@ -47,6 +47,10 @@ class OnboardingViewModel(app: Application, private val saved: SavedStateHandle)
     private val _step = MutableStateFlow(saved.get<String>(STEP)?.let(OnboardingStep::valueOf) ?: OnboardingStep.WELCOME)
     val step: StateFlow<OnboardingStep> = _step.asStateFlow()
 
+    /** Pochette du lecteur choisie, pas encore enregistrée ; null : le réglage actuel. */
+    val fullCover: StateFlow<Boolean?> = saved.getStateFlow<Boolean?>(COVER, null)
+    fun pickCover(full: Boolean) { saved[COVER] = full }
+
     private val _picks = MutableStateFlow(restorePicks())
     val picks: StateFlow<List<ArtistItem>> = _picks.asStateFlow()
 
@@ -90,6 +94,7 @@ class OnboardingViewModel(app: Application, private val saved: SavedStateHandle)
     }
 
     fun open(flow: OnboardingFlow) {
+        saved[COVER] = null
         setPicks(emptyList())
         _grid.value = emptyList()
         similar.clear()
@@ -280,6 +285,7 @@ class OnboardingViewModel(app: Application, private val saved: SavedStateHandle)
         const val FLOW = "onboarding_flow"
         const val STEP = "onboarding_step"
         const val PICKS = "onboarding_picks"
+        const val COVER = "onboarding_full_cover"
         const val CHECKED = "onboarding_checked"
         const val REFUSED = "onboarding_refused"
         const val GRID_MAX = 60

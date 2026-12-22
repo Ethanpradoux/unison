@@ -408,10 +408,9 @@ private fun FolderRow(folder: AudioFolder, checked: Boolean, partial: Boolean, o
 @Composable
 private fun AppearancePage(vm: AppViewModel) {
     val settings by vm.settings.collectAsStateWithLifecycle()
-    val history by vm.history.collectAsStateWithLifecycle()
     Label("Pochette du lecteur", top = 4.dp)
     GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
-        PlayerCoverChoice(settings.fullCover, history.firstOrNull()?.cover, onPick = { vm.setFullCover(it) }, Modifier.align(Alignment.CenterHorizontally))
+        PlayerCoverChoice(settings.fullCover, onPick = { vm.setFullCover(it) }, Modifier.align(Alignment.CenterHorizontally))
         Text("Une pochette trop petite pour remplir l'écran reste centrée.", style = Type.Caption, color = Ink.Tertiary)
     }
     Label("Animations")

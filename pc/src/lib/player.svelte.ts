@@ -187,6 +187,28 @@ class PlayerStore {
     this.toast(on ? "Ajouté aux favoris" : "Retiré des favoris");
   }
 
+  removal = $state<{ version: number; label: string } | null>(null);
+  private undoTimer?: ReturnType<typeof setTimeout>;
+
+  async removePending(uid: string | null) {
+    try {
+      const version = await api.removePending(uid);
+      if (version === null) return;
+      clearTimeout(this.undoTimer);
+      this.removal = { version, label: uid === null ? "File vidée" : "Titre retiré" };
+      this.undoTimer = setTimeout(() => this.removal = null, 6000);
+    } catch (e) { this.toast(String(e)); }
+  }
+
+  async undoRemoval() {
+    if (!this.removal) return;
+    const { version } = this.removal;
+    this.removal = null;
+    try {
+      if (!await api.undoRemoval(version)) this.toast("La file a changé, annulation impossible");
+    } catch (e) { this.toast(String(e)); }
+  }
+
   cmd(c: Cmd) {
     return api.dispatch(c);
   }

@@ -34,7 +34,7 @@
 
   <div class="head">
     <h3 class="label">À suivre{#if q.length} <span class="muted">· {q.length} · {duration(total)}</span>{/if}</h3>
-    {#if q.length}<button class="clear" onclick={() => player.cmd({ t: "clear" })}><Trash2 size={14} />Vider</button>{/if}
+    {#if q.length}<button class="clear" onclick={() => player.removePending(null)}><Trash2 size={14} />Vider</button>{/if}
   </div>
 
   <div class="list" role="list" ondragover={(e) => e.preventDefault()}>
@@ -51,7 +51,7 @@
           </div>
         </button>
         <span class="d muted">{duration(item.track.durationMs)}</span>
-        <button class="icon-btn rm" onclick={() => player.cmd({ t: "remove", uid: item.uid })} aria-label="Retirer"><X size={16} /></button>
+        <button class="icon-btn rm" onclick={() => player.removePending(item.uid)} aria-label="Retirer"><X size={16} /></button>
       </div>
     {:else}
       <div class="empty muted">La file est vide.{#if player.snap.autoplay} La radio la remplira automatiquement.{/if}</div>

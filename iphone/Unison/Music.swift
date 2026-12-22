@@ -1,3 +1,4 @@
+import UIKit
 import SwiftUI
 import AVFoundation
 import MediaPlayer
@@ -128,6 +129,24 @@ struct Failure: Decodable, Error { let error: String }
     func command(_ name: String, _ params: [String: Any] = [:]) {
         Task { let _: Bool? = await read("cmd", params.merging(["t": name]) { _, new in new }) }
     }
+    var undoVersion: Int?
+    func removePending(_ uid: String? = nil) {
+        Task {
+            let version: Int? = await read("removePending", uid.map { ["uid": $0] } ?? [:])
+            undoVersion = version
+            try? await Task.sleep(for: .seconds(6))
+            if undoVersion == version { undoVersion = nil }
+        }
+    }
+    func undoRemoval() {
+        guard let version = undoVersion else { return }
+        undoVersion = nil
+        Task {
+            if let restored: Bool = await read("undoRemoval", ["pid": version]), !restored {
+                error = "La file a changé, annulation impossible"
+            }
+        }
+    }
     func toggle() { command(playback.playing ? "pause" : "resume") }
     func play(_ tracks: [Track], _ index: Int) {
         command("playAll", ["tracks": tracks.map(\.payload), "index": index])
@@ -185,6 +204,17 @@ struct Failure: Decodable, Error { let error: String }
         configureAudio()
         update("scan")
         ready = true
+        if UserDefaults.standard.bool(forKey: "autoResume") {
+            Task {
+                for _ in 0..<15 {
+                    guard UIApplication.shared.applicationState == .active,
+                          UserDefaults.standard.bool(forKey: "autoResume") else { return }
+                    let done: Bool? = await read("autoResume", quiet: true)
+                    if done != false { return }
+                    try await Task.sleep(for: .seconds(1))
+                }
+            }
+        }
         await refresh()
         #if targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("-layout-test") {

@@ -173,6 +173,34 @@ async fn request(v: Value) -> ResultValue {
             json!(id)
         }
         "quiz" => social::quiz(arg, v.get("card"))?,
+        "removePending" => {
+            let uid = v["uid"].as_str().map(String::from);
+            if remote.target().is_some() {
+                use unison_core::protocol::Cmd;
+                social::route(remote, c, uid.map_or(Cmd::Clear, |uid| Cmd::Remove { uid }))?;
+                Value::Null
+            } else {
+                json!(c.remove_pending(uid))
+            }
+        }
+        "undoRemoval" => json!(remote.target().is_none() && c.undo_removal(pid)),
+        "autoResume" => {
+            use unison_sync::remote::{Action, Player};
+            let mut active = remote.devices().into_iter().filter(|d| d.playing);
+            if !phone.mine() || c.snapshot().anchor.playing || remote.target().is_some() {
+                json!(true)
+            } else if let Some(device) = active.next() {
+                if active.next().is_none() && device.pickable
+                    && let Some(track) = device.track
+                    && !unison_library::local::is_local(&track.id) && !track.id.starts_with("blind:") {
+                    remote.send(&device.id, Action::Pause);
+                    c.play_at(track, device.position_ms);
+                }
+                json!(true)
+            } else {
+                json!(false)
+            }
+        }
         "devices" => json!({"target":remote.target(),"devices":remote.devices()}),
         "choose" => {
             if !arg.is_empty() && !remote.devices().iter().any(|d| d.id == arg && d.pickable) {

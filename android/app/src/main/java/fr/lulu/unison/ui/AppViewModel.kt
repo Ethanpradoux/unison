@@ -359,6 +359,49 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun positionMs(): Long = graph.playback.positionMs()
     fun durationMs(): Long = graph.playback.durationMs()
     fun send(cmd: Cmd) = sessions.send(cmd)
+
+    val undoQueue = MutableStateFlow<(() -> Boolean)?>(null)
+    fun removePending(cmd: Cmd) {
+        if (sessions.active.value !== sessions.local) {
+            send(cmd)
+            return
+        }
+        val undo = sessions.local.removePending(cmd) ?: return
+        undoQueue.value = undo
+        viewModelScope.launch {
+            delay(6000)
+            undoQueue.compareAndSet(undo, null)
+        }
+    }
+
+    fun undoRemoval() {
+        val restore = undoQueue.value ?: return
+        undoQueue.value = null
+        if (sessions.active.value !== sessions.local || !restore()) toast("La file a changé, annulation impossible")
+    }
+
+    private val devicesPrefs = app.getSharedPreferences("devices", 0)
+    val autoResume = MutableStateFlow(devicesPrefs.getBoolean("autoResume", false))
+    fun setAutomaticResume(on: Boolean) {
+        devicesPrefs.edit().putBoolean("autoResume", on).apply()
+        autoResume.value = on
+    }
+
+    init {
+        if (autoResume.value) viewModelScope.launch {
+            val active = kotlinx.coroutines.withTimeoutOrNull(15_000L) {
+                graph.remote.devices.first { list -> list.any { it.playing } }
+            } ?: return@launch
+            val device = active.singleOrNull { it.playing } ?: return@launch
+            val track = device.track ?: return@launch
+            if (!autoResume.value || !device.pickable || !graph.remotePlayer.mine() ||
+                graph.remote.target.value != null || sessions.local.snapshot.value.anchor.playing ||
+                track.id.startsWith("local:") || track.id.startsWith("blind:")) return@launch
+            graph.remote.send(device.id, fr.lulu.unison.account.Remote.Action.Pause)
+            sessions.local.playAt(track, device.positionMs)
+            toast("Lecture reprise depuis ${device.name}")
+        }
+    }
     /** « Précédent » relancerait le titre en cours au lieu de revenir au titre d'avant. */
     fun previousRestarts(): Boolean = fr.lulu.unison.session.previousRestarts(snapshot.value, hostNow())
     fun togglePlay() = send(if (snapshot.value.anchor.playing) Cmd.Pause else Cmd.Resume)

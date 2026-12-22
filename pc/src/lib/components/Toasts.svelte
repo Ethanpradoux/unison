@@ -3,6 +3,11 @@
 </script>
 
 <div class="toasts">
+  {#if player.removal}
+    <div class="toast glass" role="status">{player.removal.label}
+      <button class="btn ghost" style="pointer-events:auto" onclick={() => player.undoRemoval()}>Annuler</button>
+    </div>
+  {/if}
   {#each player.errors as e (e.id)}
     <div class="toast glass">{e.message}</div>
   {/each}

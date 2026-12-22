@@ -17,13 +17,31 @@
 
   onMount(() => {
     check();
+    // Only during startup, never on a later focus or pause.
+    let armed = localStorage.getItem("autoResume") === "1";
+    const expiry = setTimeout(() => armed = false, 15000);
+    async function takeOver(status: api.RemoteStatus) {
+      if (!armed) return;
+      if (player.playing || player.shared || status.target || player.snap.blind) {
+        armed = false;
+        return;
+      }
+      if (!document.hasFocus() || !status.devices.some(d => d.playing && d.pickable)) return;
+      armed = false;
+      try {
+        const name = await api.autoResume();
+        if (name) player.toast("Lecture reprise depuis " + name);
+      } catch (e) { player.toast(String(e)); }
+    }
+    api.remoteStatus().then(takeOver, () => {});
     let open: string[] = [];
     const unlisten = listen<api.RemoteStatus>("remote-status", (e) => {
       // Un appareil qui arrive ou s'en va change ce qu'il y a à proposer.
+      void takeOver(e.payload);
       const ids = e.payload.devices.map((d) => d.id);
       if (ids.join() !== open.join()) { open = ids; check(); }
     });
-    return () => { unlisten.then((f) => f()); };
+    return () => { armed = false; clearTimeout(expiry); unlisten.then((f) => f()); };
   });
 
   // On vient d'arrêter la musique ici : c'est le moment de proposer celle d'un autre appareil.

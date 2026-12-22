@@ -129,3 +129,20 @@ fn track_end_on_the_last_track_does_not_stay_armed() {
     c.set_sleep_timer(SleepTimer::TrackEnd);
     assert!(wait(|| c.sleep_timer().is_none(), 6), "le minuteur reste armé après la fin de la file");
 }
+
+#[test]
+fn undo_keeps_shuffle_and_refuses_to_replace_newer_edits() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (c, _dir) = playing(&rt, "undo");
+    c.dispatch(Cmd::Shuffle { on: true });
+    let before = c.snapshot();
+    let version = c.remove_pending(Some(before.queue[0].uid.clone())).unwrap();
+    assert!(c.snapshot().queue.is_empty());
+    assert!(c.undo_removal(version));
+    assert_eq!(c.snapshot().queue, before.queue);
+    assert_eq!(c.snapshot().queue_order, before.queue_order);
+    assert!(!c.undo_removal(version));
+    let version = c.remove_pending(None).unwrap();
+    c.dispatch(Cmd::Shuffle { on: false });
+    assert!(!c.undo_removal(version));
+}

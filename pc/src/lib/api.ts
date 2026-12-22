@@ -97,3 +97,7 @@ export const addSource = (url: string) => invoke<SourceCfg>("add_source", { url 
 export const removeSource = (id: string) => invoke<void>("remove_source", { id });
 export const setPreferSaavn = (enabled: boolean) => invoke<import("./types").Settings>("set_prefer_saavn", { enabled });
 export const searchSource = (id: string, query: string) => invoke<Track[]>("search_source", { id, query });
+
+export const removePending = (uid: string | null) => invoke<number | null>("remove_pending", { uid });
+export const undoRemoval = (version: number) => invoke<boolean>("undo_removal", { version });
+export const autoResume = () => invoke<string | null>("auto_resume");

@@ -46,6 +46,7 @@ import fr.lulu.unison.ui.components.PrimaryButton
 import fr.lulu.unison.ui.components.TopBar
 import fr.lulu.unison.ui.components.TrackRow
 import fr.lulu.unison.ui.components.pressable
+import fr.lulu.unison.ui.theme.Space
 import fr.lulu.unison.ui.theme.Ink
 import fr.lulu.unison.ui.theme.Type
 import kotlinx.coroutines.delay
@@ -80,7 +81,7 @@ fun DownloadsScreen(vm: AppViewModel) {
         }
         LazyColumn(contentPadding = PaddingValues(bottom = LocalBottomInset.current + 24.dp)) {
             item {
-                GlassPanel(Modifier.fillMaxWidth().padding(horizontal = 12.dp), padding = PaddingValues(16.dp)) {
+                GlassPanel(Modifier.fillMaxWidth().padding(horizontal = Space.Gutter), padding = PaddingValues(16.dp)) {
                     Text("${plural(done.size, "titre")} sur ce téléphone", style = Type.Row, color = Ink.Primary)
                     Text("${size(space.first)} utilisés · ${size(space.second)} libres", style = Type.Caption, color = Ink.Tertiary)
                     if (!online) Text("Hors ligne : seuls les titres téléchargés se jouent.", style = Type.Caption, color = Ink.Accent, modifier = Modifier.padding(top = 6.dp))
@@ -106,7 +107,7 @@ fun DownloadsScreen(vm: AppViewModel) {
                 }
             }
             item {
-                Row(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.padding(horizontal = Space.Gutter, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PrimaryButton("Tout lire", { vm.playAll(ready, from = PlayContext.Downloads) }, icon = R.drawable.ic_play_fill, enabled = ready.isNotEmpty())
                     GlassButton(null, { vm.playAll(ready, shuffle = true, from = PlayContext.Downloads) }, icon = R.drawable.ic_shuffle_line, enabled = ready.isNotEmpty())
                     if (pending.isNotEmpty()) {
@@ -125,13 +126,13 @@ fun DownloadsScreen(vm: AppViewModel) {
                 )
             }
             if (pending.isNotEmpty()) {
-                item { Text("En cours", style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(start = 20.dp, top = 6.dp, bottom = 6.dp)) }
+                item { Text("En cours", style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(start = Space.Gutter, top = 6.dp, bottom = 6.dp)) }
                 items(pending, key = { "p" + it.track.trackId }) { row ->
                     Box(Modifier.animateItem()) { PendingRow(row, status[row.track.trackId]?.progress ?: 0f, paused, vm) }
                 }
             }
             if (done.isNotEmpty()) {
-                item { Text("Prêts hors ligne", style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 6.dp)) }
+                item { Text("Prêts hors ligne", style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(start = Space.Gutter, top = 14.dp, bottom = 6.dp)) }
                 items(done, key = { "d" + it.track.trackId }) { row ->
                     val track = row.track.toTrack()
                     TrackRow(

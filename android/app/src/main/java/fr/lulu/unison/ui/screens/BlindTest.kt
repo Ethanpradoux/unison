@@ -198,7 +198,7 @@ fun BlindTestScreen(game: BlindGame, vm: AppViewModel) {
     val revealedCover = game.current?.track?.cover?.takeIf { game.phase == BlindPhase.REVEAL }
     // Plein écran opaque : il capte aussi les touches, pour que l'app en dessous ne réagisse pas.
     Box(Modifier.fillMaxSize().background(Ink.Canvas).pointerInput(Unit) {}) {
-        KawarpBackground(revealedCover, Modifier.fillMaxSize(), dim = 0.6f, animated = settings.animatedBackground)
+        KawarpBackground(revealedCover, Modifier.fillMaxSize(), dim = 0.6f, maxBrightness = 0.22f, animated = settings.animatedBackground)
         BlindContent(game, vm, snap.members.size, now, me, onLeave = { leaving = true })
     }
 

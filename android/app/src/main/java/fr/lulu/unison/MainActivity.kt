@@ -10,6 +10,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -166,7 +167,10 @@ class MainActivity : ComponentActivity() {
     private var incoming by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        // L'app est toujours sombre : heure et batterie restent blanches, même quand le téléphone est en thème clair.
+        enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
+        // Avec les trois boutons, garde le voile du système derrière eux.
+        window.isNavigationBarContrastEnforced = true
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) read(intent)
         setContent { UnisonTheme { App(vm, incoming) { incoming = null } } }
@@ -325,7 +329,7 @@ private fun App(vm: AppViewModel, incoming: String?, consumeIncoming: () -> Unit
     CompositionLocalProvider(LocalDownloads provides downloads, LocalReduceMotion provides settings.reduceMotion, LocalPageBack provides pageBack) {
         Box(Modifier.fillMaxSize().background(Ink.Canvas)) {
             Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-                KawarpBackground(current?.track?.cover, Modifier.fillMaxSize(), dim = 0.6f, animated = settings.animatedBackground && !playerCovers)
+                KawarpBackground(current?.track?.cover, Modifier.fillMaxSize(), dim = 0.6f, maxBrightness = 0.22f, animated = settings.animatedBackground && !playerCovers)
                 CompositionLocalProvider(LocalNav provides nav, LocalBottomInset provides bottomInset) {
                     NavHost(
                         navController, startDestination = Tab.Home.route, modifier = Modifier.fillMaxSize(),

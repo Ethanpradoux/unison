@@ -131,6 +131,13 @@ half4 main(float2 fragCoord) {
 }
 """
 
+/** Une pochette floutée, prête à dessiner, et la luminosité de ses zones claires. */
+private class Backdrop(bitmap: Bitmap) {
+    val shader = bitmap.asShader()
+    val brightness = IntArray(bitmap.width * bitmap.height)
+        .also { bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height) }.let(KawarpBlur::brightness)
+}
+
 private fun Bitmap.asShader(): BitmapShader =
     BitmapShader(this, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { filterMode = BitmapShader.FILTER_MODE_LINEAR }
 
@@ -141,7 +148,8 @@ private const val DOWNSCALE = 4
 private const val FRAME_MS = 33L
 
 /**
- * Fond animé tiré de la pochette [artworkUrl]. [dim] assombrit l'ensemble pour laisser le texte lisible ;
+ * Fond animé tiré de la pochette [artworkUrl]. [dim] assombrit l'ensemble ; une pochette claire l'est
+ * davantage, pour ne pas dépasser [maxBrightness] et laisser le texte blanc lisible.
  * [animated] à faux fige l'image (économie d'énergie). L'image se fige aussi avec « Réduire les animations »
  * et quand le téléphone est en économie d'énergie.
  */
@@ -150,10 +158,11 @@ fun KawarpBackground(
     artworkUrl: String?,
     modifier: Modifier = Modifier,
     dim: Float = 0f,
+    maxBrightness: Float = 1f,
     animated: Boolean = true,
 ) {
     val context = LocalContext.current
-    val placeholder = remember { KawarpBlur.placeholderBitmap.asShader() }
+    val placeholder = remember { Backdrop(KawarpBlur.placeholderBitmap) }
     val shader = remember { RuntimeShader(KAWARP_AGSL) }
 
     var current by remember { mutableStateOf(placeholder) }
@@ -169,7 +178,7 @@ fun KawarpBackground(
                     val request = ImageRequest.Builder(context).data(OfflineArt[url] ?: YtParser.resize(url, 120))
                         .size(KawarpBlur.SIZE).allowHardware(false).build()
                     val image = (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image ?: return@runCatching null
-                    KawarpBlur.process(image.toBitmap()).asShader()
+                    Backdrop(KawarpBlur.process(image.toBitmap()))
                 }.getOrNull()
             }
         } ?: placeholder
@@ -206,8 +215,8 @@ fun KawarpBackground(
                 scaleX = DOWNSCALE.toFloat(); scaleY = DOWNSCALE.toFloat()
             },
         ) {
-            shader.setInputShader("current", current)
-            shader.setInputShader("next", next)
+            shader.setInputShader("current", current.shader)
+            shader.setInputShader("next", next.shader)
             shader.setFloatUniform("resolution", size.width, size.height)
             shader.setFloatUniform("texSize", KawarpBlur.SIZE.toFloat())
             shader.setFloatUniform("mixT", transition.value)
@@ -218,7 +227,9 @@ fun KawarpBackground(
             shader.setFloatUniform("dithering", 0.004f)
             shader.setFloatUniform("scale", 1.0f)
             drawRect(ShaderBrush(shader))
-            if (dim > 0f) drawRect(Color.Black.copy(alpha = dim))
+            val brightness = current.brightness + (next.brightness - current.brightness) * transition.value
+            val veil = KawarpBlur.veil(brightness, dim, maxBrightness)
+            if (veil > 0f) drawRect(Color.Black.copy(alpha = veil))
         }
     }
 }

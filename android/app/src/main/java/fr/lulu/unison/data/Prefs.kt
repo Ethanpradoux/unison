@@ -11,6 +11,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import fr.lulu.unison.source.SourceIds
 import fr.lulu.unison.youtube.Quality
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.io.File
@@ -50,6 +51,17 @@ data class Settings(
 
 private val Context.store by preferencesDataStore("profile")
 
+/** Dernières recherches, montrées quand le champ est vide. */
+object RecentSearches {
+    private const val MAX = 8
+
+    /** Ajoute [query] en tête, sans doublon (casse ignorée) ; les plus anciennes sortent de la liste. */
+    fun add(list: List<String>, query: String): List<String> {
+        val q = query.trim().replace(Regex("\\s+"), " ")
+        return if (q.isEmpty()) list else (listOf(q) + list.filterNot { it.equals(q, ignoreCase = true) }).take(MAX)
+    }
+}
+
 /** Profil (nom et couleur vus par les autres) et réglages de l'app. */
 class Prefs(private val context: Context) {
     /** Ancien emplacement de l'identifiant : effacé à la première occasion (il partait avec les sauvegardes). */
@@ -80,6 +92,7 @@ class Prefs(private val context: Context) {
     private val kLocalFolders = stringSetPreferencesKey("local_folders")
     private val kEnrichLocal = booleanPreferencesKey("enrich_local")
     private val kWrappedSeen = stringSetPreferencesKey("wrapped_seen")
+    private val kRecentSearches = stringPreferencesKey("recent_searches")
     private val kDevMode = booleanPreferencesKey("dev_mode")
     private val kDevNoMin = booleanPreferencesKey("dev_wrapped_no_min")
 
@@ -107,6 +120,17 @@ class Prefs(private val context: Context) {
 
     /** Wrapped déjà ouverts (clés de période) : ceux qui n'y sont pas sont annoncés sur l'accueil. */
     val wrappedSeen: Flow<Set<String>> = context.store.data.map { it[kWrappedSeen] ?: emptySet() }
+
+    /** Dernières recherches, la plus récente d'abord : une par ligne, sur ce téléphone seulement. */
+    val recentSearches: Flow<List<String>> = context.store.data.map { p -> p[kRecentSearches].orEmpty().lines().filter { it.isNotBlank() } }.distinctUntilChanged()
+
+    suspend fun addRecentSearch(query: String) = editRecentSearches { RecentSearches.add(it, query) }
+    suspend fun removeRecentSearch(query: String) = editRecentSearches { it - query }
+    suspend fun clearRecentSearches() { context.store.edit { it.remove(kRecentSearches) } }
+
+    private suspend fun editRecentSearches(change: (List<String>) -> List<String>) {
+        context.store.edit { p -> p[kRecentSearches] = change(p[kRecentSearches].orEmpty().lines().filter { it.isNotBlank() }).joinToString("\n") }
+    }
 
     suspend fun resetWrappedSeen() { context.store.edit { it.remove(kWrappedSeen) } }
 

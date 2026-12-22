@@ -60,6 +60,7 @@ import fr.lulu.unison.ui.components.Spinner
 import fr.lulu.unison.ui.components.pressable
 import fr.lulu.unison.ui.theme.Ink
 import fr.lulu.unison.ui.theme.Radius
+import fr.lulu.unison.ui.theme.Space
 import fr.lulu.unison.ui.theme.Type
 import fr.lulu.unison.youtube.ArtistItem
 import fr.lulu.unison.youtube.Section
@@ -132,7 +133,7 @@ fun HomeScreen(vm: AppViewModel) {
 
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = LocalBottomInset.current + 24.dp)) {
         item(key = "head", contentType = "head") {
-            Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp, top = 14.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(start = Space.Gutter, end = 6.dp, top = 14.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 profile?.let { Avatar(it.name, it.color, 42.dp, Modifier.pressable(scale = 0.92f, onClick = nav.settings)) }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
@@ -153,14 +154,17 @@ fun HomeScreen(vm: AppViewModel) {
             item(key = "session", contentType = "session") { SessionPill(session.members, session.hostName, vm.isHost, nav.together) }
         }
         // Compte : choisir sur quel appareil la musique se joue.
-        item(key = "devices", contentType = "devices") { DevicePill(vm, Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) }
+        item(key = "devices", contentType = "devices") { DevicePill(vm, Modifier.padding(horizontal = Space.Gutter, vertical = 4.dp)) }
         // Compte : reprendre ici ce qu'on écoutait sur un autre appareil.
-        item(key = "resume", contentType = "resume") { ResumeBanner(vm, Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) }
+        item(key = "resume", contentType = "resume") { ResumeBanner(vm, Modifier.padding(horizontal = Space.Gutter, vertical = 4.dp)) }
         // Wrapped : celui du mois (ou de l'année) qui vient de se terminer, tant qu'on ne l'a pas ouvert.
-        item(key = "wrapped", contentType = "wrapped") { WrappedBanner(vm, Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) }
-        if (shortcuts.isNotEmpty()) {
+        item(key = "wrapped", contentType = "wrapped") { WrappedBanner(vm, Modifier.padding(horizontal = Space.Gutter, vertical = 4.dp)) }
+        // Pas encore d'habitudes : « Mix » prend toute la largeur au lieu de laisser un trou à côté.
+        if (ranked != null && shortcuts.size == 1) {
+            item(key = "mix", contentType = "mix") { MixCard(mixing, onPlay = vm::playMix) }
+        } else {
             item(key = "shortcuts", contentType = "shortcuts") {
-                Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.padding(horizontal = Space.Gutter, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     shortcuts.chunked(2).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             row.forEach { s -> ShortcutTile(s, Modifier.weight(1f)) }
@@ -175,7 +179,7 @@ fun HomeScreen(vm: AppViewModel) {
             item(key = "recent", contentType = "row") {
                 SectionHeader("Réécouter", action = "Historique", onAction = nav.history)
                 val songs = rewind.filterIsInstance<RewindItem.Song>().map { it.track }
-                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                LazyRow(contentPadding = PaddingValues(horizontal = Space.Gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(rewind, key = { it.key }) { item ->
                         when (item) {
                             is RewindItem.Song -> RecentCard(item.track, onClick = { vm.play(songs, songs.indexOf(item.track)) }, onLong = { nav.trackMenu(item.track) })
@@ -192,7 +196,7 @@ fun HomeScreen(vm: AppViewModel) {
         artistFeed?.let { feed ->
             item(key = "mine", contentType = "row") {
                 SectionHeader("Tes artistes")
-                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                LazyRow(contentPadding = PaddingValues(horizontal = Space.Gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(feed.artists, key = { it.browseId }) { a ->
                         ItemCard(ArtistItem(a.browseId, a.name, "", a.thumbnail), onClick = { nav.artist(a.browseId) }, width = 92.dp)
                     }
@@ -250,7 +254,7 @@ private fun MixCover(mixing: Boolean) {
 @Composable
 private fun SessionPill(members: Int, hostName: String, isHost: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.padding(horizontal = 12.dp, vertical = 4.dp).fillMaxWidth().clip(Radius.Pill).background(Ink.FillStrong)
+        Modifier.padding(horizontal = Space.Gutter, vertical = 4.dp).fillMaxWidth().clip(Radius.Pill).background(Ink.FillStrong)
             .pressable(scale = 0.98f, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -270,7 +274,7 @@ private fun SessionPill(members: Int, hostName: String, isHost: Boolean, onClick
 
 @Composable
 private fun DiscoverHead() {
-    Text("À découvrir", style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(start = 20.dp, top = 30.dp))
+    Text("À découvrir", style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(start = Space.Gutter, top = 30.dp))
 }
 
 /** Ouvre l'endroit d'un raccourci : sa page, ou la lecture directe pour « Les plus écoutés ». */

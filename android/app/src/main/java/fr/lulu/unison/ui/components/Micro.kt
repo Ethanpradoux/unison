@@ -61,6 +61,7 @@ import fr.lulu.unison.ui.LocalReduceMotion
 import fr.lulu.unison.ui.theme.Ink
 import fr.lulu.unison.ui.theme.Motion
 import fr.lulu.unison.ui.theme.Radius
+import fr.lulu.unison.ui.theme.Space
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -222,8 +223,8 @@ fun Modifier.shimmer(): Modifier {
 @Composable
 fun SkeletonSection(modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().padding(top = 26.dp).shimmer()) {
-        Box(Modifier.padding(start = 20.dp, bottom = 14.dp).width(180.dp).height(22.dp).clip(Radius.Control).background(Ink.Fill))
-        Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Box(Modifier.padding(start = Space.Gutter, bottom = 14.dp).width(180.dp).height(22.dp).clip(Radius.Control).background(Ink.Fill))
+        Row(Modifier.padding(horizontal = Space.Gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             repeat(3) {
                 Column {
                     Box(Modifier.size(150.dp).clip(Radius.Item).background(Ink.Fill))
@@ -242,7 +243,7 @@ fun SkeletonSection(modifier: Modifier = Modifier) {
 fun SkeletonRows(count: Int = 8, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().padding(top = 8.dp).shimmer()) {
         repeat(count) {
-            Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = Space.Gutter), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(46.dp).clip(Radius.Control).background(Ink.Fill))
                 Spacer(Modifier.width(12.dp))
                 Column {

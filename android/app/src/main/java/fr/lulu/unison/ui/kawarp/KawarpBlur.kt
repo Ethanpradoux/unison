@@ -47,6 +47,20 @@ object KawarpBlur {
         return Bitmap.createBitmap(pixels, SIZE, SIZE, Bitmap.Config.ARGB_8888)
     }
 
+    /** Luminosité (0 à 1) des zones claires d'une image : neuf pixels sur dix sont plus sombres. */
+    fun brightness(pixels: IntArray): Float {
+        if (pixels.isEmpty()) return 0f
+        val counts = IntArray(256)
+        for (p in pixels) counts[(0.299f * ((p shr 16) and 0xFF) + 0.587f * ((p shr 8) and 0xFF) + 0.114f * (p and 0xFF)).toInt().coerceIn(0, 255)]++
+        var left = pixels.size * 9 / 10
+        for (level in 0..255) { left -= counts[level]; if (left < 0) return level / 255f }
+        return 1f
+    }
+
+    /** Voile noir à poser sur un fond de luminosité [brightness] pour ne pas dépasser [maxBrightness] ; jamais moins que [dim]. */
+    fun veil(brightness: Float, dim: Float, maxBrightness: Float): Float =
+        if (brightness <= maxBrightness) dim else max(dim, 1f - maxBrightness / brightness)
+
     /** Tire les zones sombres vers la couleur de teinte, pour que le noir ne reste pas plat. */
     private fun tint(r: Float, g: Float, b: Float, out: FloatArray, o: Int) {
         val luma = 0.299f * r + 0.587f * g + 0.114f * b

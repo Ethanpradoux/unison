@@ -30,7 +30,7 @@ object Ink {
 
     val Primary = Color(0xFFFFFFFF)
     val Secondary = Color(0xB3FFFFFF)
-    val Tertiary = Color(0x73FFFFFF)
+    val Tertiary = Color(0x8CFFFFFF)
 
     val FillSubtle = Color(0x0AFFFFFF)
     val Fill = Color(0x12FFFFFF)
@@ -57,6 +57,11 @@ object Radius {
     val Panel = RoundedCornerShape(20.dp)
     val Sheet = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     val Pill = RoundedCornerShape(50)
+}
+
+object Space {
+    /** Marge entre le bord de l'écran et le contenu : la même pour les titres, les cartes et les listes. */
+    val Gutter = 16.dp
 }
 
 object Motion {

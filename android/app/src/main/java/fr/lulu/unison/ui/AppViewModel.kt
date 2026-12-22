@@ -817,7 +817,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         suggestJob?.cancel()
         _search.value = _search.value.copy(query = q, submitted = true, results = Load.Loading)
         runSearch()
+        viewModelScope.launch { graph.prefs.addRecentSearch(q) }
     }
+
+    val recentSearches: StateFlow<List<String>> = graph.prefs.recentSearches.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    fun removeRecentSearch(q: String) = viewModelScope.launch { graph.prefs.removeRecentSearch(q) }
+    fun clearRecentSearches() = viewModelScope.launch { graph.prefs.clearRecentSearches() }
 
     fun setFilter(f: SearchFilter) {
         if (_search.value.filter == f && !_search.value.inSource) return

@@ -44,6 +44,7 @@ import fr.lulu.unison.ui.AppViewModel
 import fr.lulu.unison.ui.Load
 import fr.lulu.unison.ui.LocalBottomInset
 import fr.lulu.unison.ui.LocalNav
+import fr.lulu.unison.ui.components.SectionHeader
 import fr.lulu.unison.ui.components.SkeletonRows
 import fr.lulu.unison.ui.components.CenterBox
 import fr.lulu.unison.ui.components.Chip
@@ -56,6 +57,7 @@ import fr.lulu.unison.ui.components.TrackRow
 import fr.lulu.unison.ui.components.pressable
 import fr.lulu.unison.ui.theme.Ink
 import fr.lulu.unison.ui.theme.Radius
+import fr.lulu.unison.ui.theme.Space
 import fr.lulu.unison.ui.theme.Type
 import fr.lulu.unison.youtube.ArtistItem
 import fr.lulu.unison.youtube.SearchFilter
@@ -68,6 +70,7 @@ fun SearchScreen(vm: AppViewModel) {
     val ui by vm.search.collectAsStateWithLifecycle()
     val snap by vm.snapshot.collectAsStateWithLifecycle()
     val source by vm.activeSource.collectAsStateWithLifecycle()
+    val recent by vm.recentSearches.collectAsStateWithLifecycle()
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     fun submit(q: String? = null) { if (q != null) vm.submitSearch(q) else vm.submitSearch(); focus.clearFocus(); keyboard?.hide() }
@@ -75,9 +78,9 @@ fun SearchScreen(vm: AppViewModel) {
     LaunchedEffect(Unit) { if (ui.query.isEmpty()) runCatching { requester.requestFocus() } }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
-        Text("Recherche", style = Type.Hero, color = Ink.Primary, modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 12.dp))
+        Text("Recherche", style = Type.Hero, color = Ink.Primary, modifier = Modifier.padding(start = Space.Gutter, top = 14.dp, bottom = 12.dp))
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(50.dp).clip(Radius.Item).background(Ink.FillHover).padding(start = 14.dp, end = 4.dp),
+            Modifier.fillMaxWidth().padding(horizontal = Space.Gutter).height(50.dp).clip(Radius.Item).background(Ink.FillHover).padding(start = 14.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Glyph(R.drawable.ic_search_line, tint = Ink.Secondary, size = 20.dp)
@@ -97,7 +100,7 @@ fun SearchScreen(vm: AppViewModel) {
             }
             if (ui.query.isNotEmpty()) IconBtn(R.drawable.ic_close_line, "Effacer", { vm.setQuery(""); runCatching { requester.requestFocus() } }, size = 42.dp, iconSize = 18.dp, tint = Ink.Secondary)
         }
-        LazyRow(Modifier.padding(top = 12.dp, bottom = 6.dp), contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyRow(Modifier.padding(top = 12.dp, bottom = 6.dp), contentPadding = PaddingValues(horizontal = Space.Gutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(SearchFilter.entries) { f -> Chip(f.label, selected = ui.filter == f && !ui.inSource, onClick = { vm.setFilter(f) }) }
             // Source importée choisie : ses titres, cherchés directement chez elle.
             source?.let { s -> item(key = "source") { Chip(s.name, selected = ui.inSource, onClick = vm::searchInSource) } }
@@ -105,6 +108,20 @@ fun SearchScreen(vm: AppViewModel) {
 
         val bottom = LocalBottomInset.current + 16.dp
         when {
+            ui.query.isBlank() && recent.isNotEmpty() -> LazyColumn(contentPadding = PaddingValues(bottom = bottom)) {
+                item(key = "head") { SectionHeader("Recherches récentes", action = "Effacer", onAction = vm::clearRecentSearches) }
+                items(recent, key = { "r:$it" }) { q ->
+                    Row(
+                        Modifier.animateItem().fillMaxWidth().height(50.dp).pressable(scale = 0.99f) { submit(q) }.padding(start = Space.Gutter, end = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Glyph(R.drawable.ic_history_line, tint = Ink.Tertiary, size = 18.dp)
+                        Spacer(Modifier.width(14.dp))
+                        Text(q, style = Type.Row, color = Ink.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        IconBtn(R.drawable.ic_close_line, "Retirer « $q »", { vm.removeRecentSearch(q) }, iconSize = 16.dp, tint = Ink.Tertiary)
+                    }
+                }
+            }
             ui.query.isBlank() -> Notice("Que veux-tu écouter ?", detail = "Cherche un titre, un artiste, un album ou une playlist sur YouTube Music.", icon = R.drawable.ic_search_line)
             !ui.submitted -> LazyColumn(contentPadding = PaddingValues(bottom = bottom)) {
                 items(listOf(ui.query) + ui.suggestions.filter { it != ui.query }) { s ->

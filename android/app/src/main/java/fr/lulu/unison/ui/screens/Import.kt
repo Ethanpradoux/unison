@@ -64,6 +64,7 @@ import fr.lulu.unison.ui.components.TrackRow
 import fr.lulu.unison.ui.components.pressable
 import fr.lulu.unison.ui.theme.Ink
 import fr.lulu.unison.ui.theme.Radius
+import fr.lulu.unison.ui.theme.Space
 import fr.lulu.unison.ui.theme.Type
 
 /** Types de fichiers proposés par le sélecteur : les exports CSV portent des types variés selon l'appareil. */
@@ -103,7 +104,7 @@ fun ImportScreen(vm: AppViewModel) {
 
 @Composable
 private fun Intro(onPick: () -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = LocalBottomInset.current + 24.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.Gutter).padding(bottom = LocalBottomInset.current + 24.dp)) {
         GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(18.dp)) {
             Glyph(R.drawable.ic_import_line, tint = Ink.Accent, size = 32.dp)
             Spacer(Modifier.height(12.dp))
@@ -122,7 +123,7 @@ private fun Intro(onPick: () -> Unit) {
 @Composable
 private fun Preview(s: ImportUi.Ready, onStart: () -> Unit, onCancel: () -> Unit) {
     val plan = s.plan
-    LazyColumn(contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = LocalBottomInset.current + 24.dp)) {
+    LazyColumn(contentPadding = PaddingValues(start = Space.Gutter, end = Space.Gutter, bottom = LocalBottomInset.current + 24.dp)) {
         item {
             GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(18.dp)) {
                 Text("« ${s.name} »", style = Type.Heading, color = Ink.Primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -157,7 +158,7 @@ private fun Line(icon: Int, label: String, value: String) {
 @Composable
 private fun Progress(s: ImportUi.Running) {
     val fraction = if (s.total > 0) s.done.toFloat() / s.total else 0f
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Space.Gutter)) {
         GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(18.dp)) {
             Text(if (s.artists) "Recherche des artistes…" else "Recherche des titres…", style = Type.Heading, color = Ink.Primary)
             Text("${s.done} titres sur ${s.total} · ${s.found} retrouvés", style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(top = 4.dp))
@@ -171,7 +172,7 @@ private fun Progress(s: ImportUi.Running) {
 
 @Composable
 private fun Report(name: String, r: ImportReport, onManual: (ImportEntry.Song) -> Unit, onRetry: () -> Unit, onDone: () -> Unit) {
-    LazyColumn(contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = LocalBottomInset.current + 24.dp)) {
+    LazyColumn(contentPadding = PaddingValues(start = Space.Gutter, end = Space.Gutter, bottom = LocalBottomInset.current + 24.dp)) {
         item {
             GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(18.dp)) {
                 Text("Import terminé", style = Type.Heading, color = Ink.Primary)

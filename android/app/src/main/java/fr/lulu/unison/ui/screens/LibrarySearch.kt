@@ -66,6 +66,7 @@ import fr.lulu.unison.ui.components.TrackRow
 import fr.lulu.unison.ui.components.pressable
 import fr.lulu.unison.ui.theme.Ink
 import fr.lulu.unison.ui.theme.Radius
+import fr.lulu.unison.ui.theme.Space
 import fr.lulu.unison.ui.theme.Type
 import kotlin.math.PI
 import kotlin.math.cos
@@ -85,7 +86,7 @@ fun MixCard(mixing: Boolean, onPlay: () -> Unit, modifier: Modifier = Modifier) 
     val drift = rememberInfiniteTransition(label = "mix")
     val angle = drift.animateFloat(0f, 1f, infiniteRepeatable(tween(14_000, easing = LinearEasing), RepeatMode.Restart), label = "angle")
     Row(
-        modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).height(92.dp).clip(Radius.Panel)
+        modifier.fillMaxWidth().padding(horizontal = Space.Gutter, vertical = 6.dp).height(92.dp).clip(Radius.Panel)
             .drawBehind {
                 // Dégradé qui tourne autour du centre : lu au dessin, il ne recompose rien.
                 val a = if (reduce) 0.15f else angle.value
@@ -174,7 +175,7 @@ fun LibrarySearchScreen(vm: AppViewModel) {
                 item(key = "count") {
                     Text(
                         if (list.size == 1) "1 titre" else "${list.size} titres",
-                        style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(start = 20.dp, bottom = 4.dp),
+                        style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(start = Space.Gutter, bottom = 4.dp),
                     )
                 }
                 itemsIndexed(list, key = { _, hit -> hit.track.id }) { i, hit ->

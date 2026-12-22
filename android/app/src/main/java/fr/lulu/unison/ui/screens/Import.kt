@@ -63,7 +63,6 @@ import fr.lulu.unison.ui.AppViewModel
 import fr.lulu.unison.ui.Load
 import fr.lulu.unison.ui.LocalBottomInset
 import fr.lulu.unison.ui.LocalNav
-import fr.lulu.unison.ui.YouTubeSignIn
 import fr.lulu.unison.ui.components.CenterBox
 import fr.lulu.unison.ui.components.Cover
 import fr.lulu.unison.ui.components.GlassButton
@@ -135,7 +134,7 @@ private fun Intro(vm: AppViewModel, onPick: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         ImportCard(R.drawable.ic_music_line, "Importer depuis YouTube Music", "Tes playlists et tes titres aimés, copiés tels quels. Tu choisis lesquels.") {
-            YouTubeImportAction(vm) { Text("$MICROG_MISSING Sinon, colle le lien d'une playlist publique ci-dessous.", style = Type.Caption, color = Ink.Tertiary) }
+            YouTubeImportAction(vm)
         }
         ImportCard(R.drawable.ic_link_line, "Importer avec un lien", "Une playlist publique YouTube Music ou Deezer, ou un profil Deezer public pour voir toutes ses playlists.") {
             LinkImportAction(vm)
@@ -148,25 +147,24 @@ private fun Intro(vm: AppViewModel, onPick: () -> Unit) {
     }
 }
 
-/** Se connecter à YouTube, puis choisir ses playlists. [missing] : ce qui s'affiche si microG n'est pas installé. */
+/** Se connecter à YouTube (en installant microG s'il manque), puis choisir ses playlists. */
 @Composable
-internal fun YouTubeImportAction(vm: AppViewModel, missing: @Composable () -> Unit) {
+private fun YouTubeImportAction(vm: AppViewModel) {
     val login by vm.youtubeLogin.collectAsStateWithLifecycle()
-    val signIn by vm.youtubeSignIn.collectAsStateWithLifecycle()
+    ImportOnceSignedIn(vm)
+    if (login != null) PrimaryButton("Choisir mes playlists", vm::openYouTubeImport, Modifier.fillMaxWidth())
+    else YouTubeConnect(vm, thenPlaylists = true)
+}
+
+/** Connecté depuis un écran d'import : c'est pour importer, inutile de reposer la question. */
+@Composable
+internal fun ImportOnceSignedIn(vm: AppViewModel) {
     val connected by vm.offerYouTubeImport.collectAsStateWithLifecycle()
-    val connect = rememberYouTubeSignIn(vm)
-    // Connecté depuis cet écran : c'est pour importer, inutile de reposer la question.
     LaunchedEffect(connected) { if (connected) vm.openYouTubeImport() }
-    when {
-        login != null -> PrimaryButton("Choisir mes playlists", vm::openYouTubeImport, Modifier.fillMaxWidth())
-        !vm.microGInstalled() -> missing()
-        signIn != YouTubeSignIn.Idle -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Spinner() }
-        else -> PrimaryButton("Se connecter avec microG", connect, Modifier.fillMaxWidth())
-    }
 }
 
 @Composable
-internal fun LinkImportAction(vm: AppViewModel) {
+private fun LinkImportAction(vm: AppViewModel) {
     var link by rememberSaveable { mutableStateOf("") }
     val submit = { if (link.isNotBlank()) vm.openImportLink(link) }
     InputField(link, { link = it.take(500) }, "Colle le lien ici", R.drawable.ic_link_line, ImeAction.Go, submit)

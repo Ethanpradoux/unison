@@ -101,6 +101,7 @@ import fr.lulu.unison.ui.theme.Radius
 import fr.lulu.unison.ui.theme.Space
 import fr.lulu.unison.ui.theme.Type
 import fr.lulu.unison.youtube.ArtistItem
+import fr.lulu.unison.youtube.MicroGState
 import fr.lulu.unison.youtube.Quality
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -120,13 +121,19 @@ fun OnboardingScreen(flow: OnboardingFlow, onb: OnboardingViewModel, vm: AppView
     val step by onb.step.collectAsStateWithLifecycle()
     val reduce = LocalReduceMotion.current
     var account by rememberSaveable { mutableStateOf(false) }
+    var from by rememberSaveable { mutableStateOf<ImportFrom?>(null) }
+    val importing by vm.importState.collectAsStateWithLifecycle()
     BackHandler { if (account) account = false else onb.back() }
 
     // Les touches ne traversent pas jusqu'à l'accueil, dessous.
     Box(Modifier.fillMaxSize().background(Ink.Canvas).pointerInput(Unit) {}) {
         AuroraBackground(Night)
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (step != OnboardingStep.WELCOME && step != OnboardingStep.DONE) StepBar(flow, step, onb::skip)
+            if (step != OnboardingStep.WELCOME && step != OnboardingStep.DONE) {
+                // Dans l'étape d'une source, on revient au choix des sources.
+                val inSource = step == OnboardingStep.IMPORT && from != null && importing == ImportUi.Idle
+                StepBar(flow, step, if (inSource) "Retour" else "Passer") { if (inSource) from = null else onb.skip() }
+            }
             AnimatedContent(
                 step to account,
                 Modifier.weight(1f).widthIn(max = ContentWidth).fillMaxWidth(),
@@ -142,7 +149,7 @@ fun OnboardingScreen(flow: OnboardingFlow, onb: OnboardingViewModel, vm: AppView
                     OnboardingStep.WELCOME -> if (signingIn) AccountStep(vm, onBack = { account = false }, onSignedIn = { account = false; onb.signedIn() })
                     else WelcomeStep(vm, onStart = onb::next, onAccount = { account = true })
                     OnboardingStep.PROFILE -> ProfileStep(vm, onb::next)
-                    OnboardingStep.IMPORT -> ImportStep(vm, onb::next)
+                    OnboardingStep.IMPORT -> ImportStep(vm, from, onFrom = { from = it }, onb::next)
                     OnboardingStep.ARTISTS -> ArtistsStep(vm, onb)
                     OnboardingStep.DONE -> DoneStep(vm, onb)
                 }
@@ -152,7 +159,7 @@ fun OnboardingScreen(flow: OnboardingFlow, onb: OnboardingViewModel, vm: AppView
 }
 
 @Composable
-private fun StepBar(flow: OnboardingFlow, step: OnboardingStep, onSkip: () -> Unit) {
+private fun StepBar(flow: OnboardingFlow, step: OnboardingStep, action: String, onAction: () -> Unit) {
     val index = flow.steps.indexOf(step) + 1
     val progress by animateFloatAsState(index.toFloat() / flow.steps.size, tween(if (LocalReduceMotion.current) 0 else Motion.Slow), label = "avancement")
     Row(
@@ -164,12 +171,12 @@ private fun StepBar(flow: OnboardingFlow, step: OnboardingStep, onSkip: () -> Un
             Modifier.weight(1f).padding(horizontal = 14.dp).height(4.dp).clip(Radius.Pill).background(Ink.FillStrong)
                 .semantics { contentDescription = "Étape $index sur ${flow.steps.size}" },
         ) { Box(Modifier.fillMaxWidth(progress).height(4.dp).clip(Radius.Pill).background(Ink.Accent)) }
-        TextButton("Passer", onSkip)
+        TextButton(action, onAction)
     }
 }
 
 @Composable
-private fun TextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun TextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(modifier.height(48.dp).clip(Radius.Control).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
         Text(text, style = Type.Label, color = Ink.Secondary)
     }
@@ -298,14 +305,13 @@ private enum class ImportFrom { YOUTUBE, LINK, FILE }
 
 /** Reprendre ses playlists : une source, puis l'écran d'import habituel. Rien n'oblige à attendre la fin. */
 @Composable
-private fun ImportStep(vm: AppViewModel, onNext: () -> Unit) {
+private fun ImportStep(vm: AppViewModel, from: ImportFrom?, onFrom: (ImportFrom?) -> Unit, onNext: () -> Unit) {
     val state by vm.importState.collectAsStateWithLifecycle()
-    var from by rememberSaveable { mutableStateOf<ImportFrom?>(null) }
     val running = state is ImportUi.Fetching || state is ImportUi.Running
     // Retour : d'abord quitter ce qui est commencé, puis la source, puis l'écran. Un import lancé n'est pas arrêté.
     BackHandler(!running && state != ImportUi.Reading && (state != ImportUi.Idle || from != null)) {
         when (state) {
-            ImportUi.Idle -> from = null
+            ImportUi.Idle -> onFrom(null)
             is ImportUi.Ready -> vm.cancelImport()
             is ImportUi.Interrupted -> onNext()
             else -> vm.dismissImport()
@@ -313,21 +319,18 @@ private fun ImportStep(vm: AppViewModel, onNext: () -> Unit) {
     }
     CompositionLocalProvider(LocalBottomInset provides 0.dp) {
         Column(Modifier.fillMaxSize()) {
-            ImportFlow(vm, onDone = { from = null; onNext() }, Modifier.weight(1f)) { pickFile ->
+            ImportFlow(vm, onDone = { onFrom(null); onNext() }, Modifier.weight(1f)) { pickFile ->
                 when (from) {
-                    null -> Sources(onPick = { from = it }, onNext)
-                    ImportFrom.YOUTUBE -> SourceStep("Connecter YouTube Music", "Tes playlists et tes titres aimés, copiés tels quels. Tu choisis lesquels.") {
-                        YouTubeImportAction(vm) {
-                            Text(MICROG_MISSING, style = Type.Body, color = Ink.Secondary)
-                            Spacer(Modifier.height(16.dp))
-                            GlassButton("Utiliser plutôt un lien", { from = ImportFrom.LINK }, Modifier.fillMaxWidth())
-                        }
-                    }
-                    ImportFrom.LINK -> SourceStep("Colle ton lien", "Une playlist publique YouTube Music ou Deezer, ou un profil Deezer public.") { LinkImportAction(vm) }
+                    null -> Sources(onPick = onFrom, onNext)
+                    ImportFrom.YOUTUBE -> YouTubeStep(vm, onUseLink = { onFrom(ImportFrom.LINK) })
+                    ImportFrom.LINK -> LinkStep(vm)
                     ImportFrom.FILE -> SourceStep(
-                        "Importer un fichier",
-                        "Pour Spotify, Apple Music et les autres : exporte ta bibliothèque en CSV avec TuneMyMusic, Exportify ou Soundiiz. Favoris, playlists et artistes sont repris.",
-                    ) { PrimaryButton("Choisir le fichier", pickFile, Modifier.fillMaxWidth()) }
+                        "Importer un fichier", "Pour Spotify, Apple Music et les autres.",
+                        buttons = { PrimaryButton("Choisir le fichier", pickFile, Modifier.fillMaxWidth()) },
+                    ) {
+                        ConnectStep(1, "Exporter ta bibliothèque", "Avec TuneMyMusic, Exportify ou Soundiiz", done = false, now = true)
+                        ConnectStep(2, "Choisir le fichier CSV", "Favoris, playlists et artistes sont repris", done = false, now = true)
+                    }
                 }
             }
             if (running) PrimaryButton("Continuer pendant l'import", onNext, Modifier.fillMaxWidth().padding(horizontal = Space.Gutter, vertical = 12.dp))
@@ -365,11 +368,44 @@ private fun SourceCard(icon: Int, tint: Color, title: String, detail: String, on
 }
 
 @Composable
-private fun SourceStep(title: String, detail: String, action: @Composable () -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.Gutter)) {
-        Heading(title, detail)
-        Spacer(Modifier.height(24.dp))
-        action()
+private fun YouTubeStep(vm: AppViewModel, onUseLink: () -> Unit) {
+    val login by vm.youtubeLogin.collectAsStateWithLifecycle()
+    val microG by vm.microG.state.collectAsStateWithLifecycle()
+    ImportOnceSignedIn(vm)
+    SourceStep(
+        "Connecter YouTube Music",
+        when {
+            login != null -> "Ton compte est connecté. Choisis ce que tu veux importer."
+            microG == MicroGState.Installed -> "microG RE est prêt. Il ne reste que ton compte."
+            else -> "Il te manque une petite app gratuite, microG RE. Elle gère la connexion à Google."
+        },
+        buttons = {
+            if (login != null) PrimaryButton("Choisir mes playlists", vm::openYouTubeImport, Modifier.fillMaxWidth())
+            else ConnectButtons(vm, onUseLink)
+        },
+    ) { ConnectSteps(vm, thenPlaylists = true) }
+}
+
+@Composable
+private fun LinkStep(vm: AppViewModel) {
+    var link by rememberSaveable { mutableStateOf("") }
+    val submit = { if (link.isNotBlank()) vm.openImportLink(link) }
+    SourceStep(
+        "Colle ton lien", "Une playlist publique YouTube Music ou Deezer, ou un profil Deezer public.",
+        buttons = { PrimaryButton("Continuer", submit, Modifier.fillMaxWidth(), enabled = link.isNotBlank()) },
+    ) { InputField(link, { link = it.take(500) }, "Colle le lien ici", R.drawable.ic_link_line, ImeAction.Go, submit) }
+}
+
+/** L'étape d'une source : son contenu défile, ses boutons restent en bas. */
+@Composable
+private fun SourceStep(title: String, detail: String, buttons: @Composable () -> Unit, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(horizontal = Space.Gutter)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Heading(title, detail)
+            Spacer(Modifier.height(18.dp))
+            content()
+        }
+        Column(Modifier.padding(vertical = 12.dp)) { buttons() }
     }
 }
 

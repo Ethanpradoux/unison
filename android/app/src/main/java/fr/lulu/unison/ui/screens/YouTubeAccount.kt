@@ -11,6 +11,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,7 +31,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -38,11 +44,15 @@ import fr.lulu.unison.ui.LocalNav
 import fr.lulu.unison.ui.YouTubeSignIn
 import fr.lulu.unison.ui.components.GlassButton
 import fr.lulu.unison.ui.components.GlassPanel
+import fr.lulu.unison.ui.components.Glyph
 import fr.lulu.unison.ui.components.PrimaryButton
 import fr.lulu.unison.ui.components.Spinner
 import fr.lulu.unison.ui.theme.Ink
+import fr.lulu.unison.ui.theme.Radius
 import fr.lulu.unison.ui.theme.Type
 import fr.lulu.unison.youtube.MicroG
+import fr.lulu.unison.youtube.MicroGRelease
+import fr.lulu.unison.youtube.MicroGState
 import kotlinx.coroutines.delay
 
 /** La connexion au compte YouTube par microG : à poser une fois dans l'écran, la valeur rendue la lance. */
@@ -69,6 +79,7 @@ fun YouTubeAccountPanel(vm: AppViewModel) {
     val login by vm.youtubeLogin.collectAsStateWithLifecycle()
     val signIn by vm.youtubeSignIn.collectAsStateWithLifecycle()
     val offer by vm.offerYouTubeImport.collectAsStateWithLifecycle()
+    val microG by vm.microG.state.collectAsStateWithLifecycle()
     val connect = rememberYouTubeSignIn(vm)
     val import = { vm.openYouTubeImport(); nav.import() }
 
@@ -98,7 +109,7 @@ fun YouTubeAccountPanel(vm: AppViewModel) {
                 Spacer(Modifier.height(10.dp))
                 GlassButton("Déconnecter", vm::signOutYouTube, Modifier.fillMaxWidth())
             }
-            !vm.microGInstalled() -> Text(MICROG_MISSING, style = Type.Caption, color = Ink.Secondary)
+            microG != MicroGState.Installed -> YouTubeConnect(vm, thenPlaylists = false)
             else -> GlassButton("Se connecter avec microG", connect, Modifier.fillMaxWidth(), enabled = signIn == YouTubeSignIn.Idle)
         }
     }
@@ -117,7 +128,91 @@ fun YouTubeAccountPanel(vm: AppViewModel) {
     }
 }
 
-const val MICROG_MISSING = "Installe microG RE (celui des applis Morphe) et connecte-y ton compte Google pour activer cette option."
+/** Connecter YouTube, dans une carte : les étapes, puis le bouton de celle en cours. */
+@Composable
+internal fun YouTubeConnect(vm: AppViewModel, thenPlaylists: Boolean) {
+    Column(Modifier.fillMaxWidth()) {
+        ConnectSteps(vm, thenPlaylists)
+        Spacer(Modifier.height(10.dp))
+        ConnectButtons(vm)
+    }
+}
+
+/** Installer microG RE s'il manque, choisir son compte Google, puis ([thenPlaylists]) ses playlists. */
+@Composable
+internal fun ConnectSteps(vm: AppViewModel, thenPlaylists: Boolean) {
+    val state by vm.microG.state.collectAsStateWithLifecycle()
+    val size by vm.microG.sizeBytes.collectAsStateWithLifecycle()
+    val login by vm.youtubeLogin.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { vm.microG.refresh(); vm.microG.lookUp() }
+    val ready = state == MicroGState.Installed
+    val signedIn = login != null
+    Column(Modifier.fillMaxWidth()) {
+        ConnectStep(
+            1, "Installer microG RE",
+            when (val s = state) {
+                MicroGState.Absent -> size?.let { "${it / 1_000_000} Mo, depuis sa page officielle" } ?: "Depuis sa page officielle"
+                is MicroGState.Downloading -> "Téléchargement et vérification…"
+                MicroGState.NeedsPermission -> "Android demande d'abord d'autoriser Unison à installer des apps"
+                MicroGState.Installing -> "Confirme l'installation quand Android le demande"
+                MicroGState.Installed -> "Installé"
+                is MicroGState.Failed -> s.message
+            },
+            done = ready || signedIn, now = !ready && !signedIn, progress = (state as? MicroGState.Downloading)?.progress,
+        )
+        ConnectStep(2, "Choisir ton compte Google", login?.account ?: "Unison ne voit jamais ton mot de passe", done = signedIn, now = ready && !signedIn)
+        if (thenPlaylists) ConnectStep(3, "Choisir tes playlists", "Rien n'est importé sans ton accord", done = false, now = signedIn)
+    }
+}
+
+/** Le bouton de l'étape en cours. [onUseLink] : importer un lien à la place, sans microG. */
+@Composable
+internal fun ConnectButtons(vm: AppViewModel, onUseLink: (() -> Unit)? = null) {
+    val state by vm.microG.state.collectAsStateWithLifecycle()
+    val signIn by vm.youtubeSignIn.collectAsStateWithLifecycle()
+    val connect = rememberYouTubeSignIn(vm)
+    val context = LocalContext.current
+    val browser = LocalUriHandler.current
+    val wide = Modifier.fillMaxWidth()
+    Column(wide) {
+        when (state) {
+            MicroGState.Absent -> PrimaryButton("Installer microG RE", vm.microG::install, wide)
+            is MicroGState.Downloading -> GlassButton("Annuler", vm.microG::cancel, wide)
+            MicroGState.NeedsPermission -> PrimaryButton("Autoriser", { context.startActivity(vm.microG.permissionIntent()) }, wide)
+            MicroGState.Installing -> GlassButton("Installation…", {}, wide, enabled = false)
+            MicroGState.Installed ->
+                if (signIn != YouTubeSignIn.Idle) GlassButton("Connexion…", {}, wide, enabled = false)
+                else PrimaryButton("Choisir mon compte", connect, wide)
+            is MicroGState.Failed -> {
+                PrimaryButton("Réessayer", vm.microG::install, wide)
+                Spacer(Modifier.height(10.dp))
+                GlassButton("Ouvrir la page de microG", { runCatching { browser.openUri(MicroGRelease.PAGE) } }, wide)
+            }
+        }
+        if (onUseLink != null && state != MicroGState.Installed) TextButton("Utiliser plutôt un lien", onUseLink, wide.padding(top = 4.dp))
+    }
+}
+
+/** Une étape numérotée : cochée quand elle est faite, en blanc quand c'est son tour, estompée avant. */
+@Composable
+internal fun ConnectStep(number: Int, title: String, detail: String, done: Boolean, now: Boolean, progress: Float? = null) {
+    Row(Modifier.fillMaxWidth().alpha(if (done || now) 1f else 0.55f).padding(vertical = 12.dp)) {
+        Box(
+            Modifier.size(32.dp).clip(CircleShape).background(if (done) Ink.Accent else if (now) Color.White else Ink.FillStrong),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (done) Glyph(R.drawable.ic_check_line, tint = Color.Black, size = 20.dp)
+            else Text("$number", style = Type.Label, color = if (now) Color.Black else Ink.Primary)
+        }
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Text(title, style = Type.Heading, color = Ink.Primary)
+            Text(detail, style = Type.Body, color = Ink.Secondary)
+            if (progress != null) Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(6.dp).clip(Radius.Pill).background(Ink.FillStrong)) {
+                Box(Modifier.fillMaxWidth(progress.coerceIn(0.02f, 1f)).height(6.dp).clip(Radius.Pill).background(Ink.Accent))
+            }
+        }
+    }
+}
 
 /**
  * Ouvre l'adresse de connexion donnée par microG dans une page invisible : Google la redirige vers

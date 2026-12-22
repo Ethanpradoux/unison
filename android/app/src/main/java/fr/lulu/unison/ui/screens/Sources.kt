@@ -187,7 +187,7 @@ private fun AddSourceDialog(ui: AddSourceUi, vm: AppViewModel) {
             LaunchedEffect(Unit) { runCatching { requester.requestFocus() } }
             Text("Ajouter une source", style = Type.Heading, color = Ink.Primary)
             Text(
-                "Adresse du manifest de la source (https://…). Unison lit son manifest et fait une recherche d'essai avant de te demander confirmation.",
+                "Adresse du manifest de la source (https://…, ou http://127.0.0.1… pour une app de ce téléphone). Unison lit son manifest et fait une recherche d'essai avant de te demander confirmation.",
                 style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(top = 6.dp),
             )
             Spacer(Modifier.height(14.dp))

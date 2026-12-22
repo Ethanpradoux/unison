@@ -168,10 +168,25 @@ class SourcePolicyTest {
         assertNull(ok(release, "http://example.test"))
         assertNull(ok(release, "ftp://example.test"))
         assertNull(ok(release, "https://user:pass@example.test"))
-        assertNull(ok(release, "https://127.0.0.1"))
-        assertNull(ok(release, "https://localhost"))
         assertNull(ok(release, "https://169.254.1.1"))
         assertNull(ok(release, "http://10.0.2.2:8765"))
+    }
+
+    @Test fun aSourceOnThisPhoneMayUseHttp() {
+        val base = "http://127.0.0.1:8765/cle/tidal"
+        val rule = ok(release, base)!!.rule
+        assertEquals(base, SourcePolicy.baseString(ok(release, "$base/manifest.json")!!.url))
+        assertEquals("http://localhost:8765/x", SourcePolicy.baseString(ok(release, "localhost:8765/x")!!.url))
+        assertNotNull(release.checkStream("http://127.0.0.1:8765/file/1", rule))
+        assertNotNull(release.checkStream("https://cdn.example.test/a.flac", rule))
+        for (bad in listOf("http://cdn.example.test/a.flac", "https://192.168.1.2/a.flac", "http://192.168.1.2/a.flac")) assertNull(bad, release.checkStream(bad, rule))
+        // Un nom qui ressemble à ce téléphone, ou une autre machine du réseau, ne profite pas de l'exception.
+        for (bad in listOf("http://localhost.example.test", "http://127.0.0.1.example.test", "http://127.0.0.2", "http://192.168.1.20:8765")) assertNull(bad, ok(release, bad))
+        // Un flux public ne peut pas rediriger vers le téléphone.
+        val public = rule.forStream("https://cdn.example.test/a.flac".toHttpUrl())
+        assertFalse(public.allows("http://127.0.0.1:8765/file/1".toHttpUrl()))
+        assertFalse(public.allowsAddress(InetAddress.getByName("127.0.0.1"), "cdn.example.test"))
+        assertEquals(rule, rule.forStream("http://127.0.0.1:8765/file/1".toHttpUrl()))
     }
 
     @Test fun debugBuildsAcceptOnlyTheDevelopmentHostsOverHttp() {
@@ -212,11 +227,11 @@ class SourcePolicyTest {
     }
 }
 
-/** Une vraie source factice (MockWebServer), servie en HTTP sur cette machine : seule une version de développement l'accepte. */
+/** Une vraie source factice (MockWebServer), servie en HTTP sur cette machine, comme par une autre app du téléphone. */
 class ManifestSourceTest {
     private lateinit var server: MockWebServer
     private val http = OkHttpClient()
-    private val policy = SourcePolicy(debugLocal = true)
+    private val policy = SourcePolicy(debugLocal = false)
     private val guard = StreamGuard()
 
     @Before fun setUp() { server = MockWebServer(); server.start() }
@@ -261,7 +276,7 @@ class ManifestSourceTest {
         val down = ManifestSource.inspect(base, policy, http, guard, "Unison/test") as ManifestSource.Companion.InspectResult.Ready
         assertTrue(down.inspection.health is SourceHealth.Unreachable)
 
-        val https = ManifestSource.inspect(base, SourcePolicy(debugLocal = false), http, guard, "Unison/test")
+        val https = ManifestSource.inspect("http://example.test/addon", SourcePolicy(debugLocal = false), http, guard, "Unison/test")
         assertTrue(https is ManifestSource.Companion.InspectResult.Refused)
     }
 
@@ -302,9 +317,13 @@ class ManifestSourceTest {
         assertNull(s.stream("2", StreamRequest.Best))
         server.enqueue(json("""{"url":"${server.url("/a.mpd")}","manifest":"dash"}"""))
         assertNull(s.stream("3", StreamRequest.Best))
-        // Source locale : un flux sur un autre hôte est refusé.
-        server.enqueue(json("""{"url":"https://cdn.example.test/a.flac"}"""))
+        // Source de ce téléphone : un flux public en HTTPS passe, pas en HTTP, ni ailleurs sur le réseau local.
+        server.enqueue(json("""{"url":"http://cdn.example.test/a.flac"}"""))
         assertNull(s.stream("4", StreamRequest.Best))
+        server.enqueue(json("""{"url":"https://192.168.1.2/a.flac"}"""))
+        assertNull(s.stream("6", StreamRequest.Best))
+        server.enqueue(json("""{"url":"https://cdn.example.test/a.flac"}"""))
+        assertNotNull(s.stream("7", StreamRequest.Best))
         server.enqueue(json("{}", 404))
         assertNull(s.stream("5", StreamRequest.Best))
         assertNull(s.stream("..", StreamRequest.Best))

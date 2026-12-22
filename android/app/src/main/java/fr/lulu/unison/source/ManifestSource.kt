@@ -118,7 +118,7 @@ class ManifestSource(
         if (s.encrypted) { Log.w(TAG, "flux chiffré (DRM) refusé"); return null }
         if (s.transport != Transport.PROGRESSIVE) { Log.i(TAG, "flux ${s.transport} non pris en charge"); return null }
         val url = policy.checkStream(s.url, rule) ?: run { Log.w(TAG, "adresse de flux refusée par la sécurité des sources"); return null }
-        guard.allow(url.host, rule)
+        guard.allow(url.host, rule.forStream(url))
         val t = now()
         return StreamInfo(
             url = url.toString(),

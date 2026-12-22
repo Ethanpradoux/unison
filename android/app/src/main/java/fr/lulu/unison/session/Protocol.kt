@@ -64,7 +64,8 @@ sealed interface Cmd {
 
     /** Lance un blind test avec des titres tirés de [tracks] (hôte seulement). */
     @Serializable @SerialName("blindStart")
-    data class BlindStart(val tracks: List<Track>, val config: BlindConfig = BlindConfig()) : Cmd
+    data class BlindStart(val tracks: List<Track>, val config: BlindConfig = BlindConfig(),
+        @kotlinx.serialization.Transient val prepared: List<fr.lulu.unison.model.BlindRound> = emptyList()) : Cmd
 
     /** Réponse à la manche [round] : indice de la proposition choisie. */
     @Serializable @SerialName("blindAnswer")

@@ -101,6 +101,8 @@ fun BlindSetupSheet(tracks: List<Track>, vm: AppViewModel, onDismiss: () -> Unit
             Text("Blind test", style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(top = 6.dp))
             Text(
                 when (mode) {
+                    "Paroles" -> "Complète le dernier mot. Les titres sans paroles exploitables sont ignorés (50 manches maximum)."
+                    "Imposteur" -> "À partir de trois joueurs au casque, trouvez qui entend un autre morceau."
                     "Expert" -> "Écris le titre. Tu peux ignorer les accents, la ponctuation et les mentions entre parenthèses."
                     "Artistes" -> "Trouve l’artiste parmi quatre choix. Un extrait par artiste."
                     else -> "Trouve le titre parmi quatre choix. Plus tu réponds vite, plus tu marques."
@@ -108,7 +110,7 @@ fun BlindSetupSheet(tracks: List<Track>, vm: AppViewModel, onDismiss: () -> Unit
                 style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(top = 6.dp),
             )
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Titres", "Artistes", "Expert").forEach { label -> Chip(label, mode == label, { mode = label }) }
+                listOf("Titres", "Artistes", "Expert", "Paroles", "Imposteur").forEach { label -> Chip(label, mode == label, { mode = label }) }
             }
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("−2 s par manche", faster, { faster = !faster })
@@ -136,6 +138,7 @@ fun BlindSetupSheet(tracks: List<Track>, vm: AppViewModel, onDismiss: () -> Unit
                 PrimaryButton(
                     "Lancer", { vm.startBlindTest(pool, BlindConfig(
                         rounds = minOf(rounds, pool.size), clipSeconds = clip, artistOnly = artists, expert = mode == "Expert",
+                        lyrics = mode == "Paroles", impostor = mode == "Imposteur",
                         faster = faster, suddenDeath = death && !snap.shared, teams = teams && snap.members.size >= 4,
                     )); onDismiss() },
                     Modifier.weight(1f), icon = R.drawable.ic_play_fill, enabled = pool.size >= 4,
@@ -261,7 +264,7 @@ private fun GuessPhase(game: BlindGame, me: String, now: Long, memberCount: Int,
         Spacer(Modifier.weight(1f))
         Glyph(R.drawable.ic_headphone_fill, tint = Ink.Accent, size = 56.dp, modifier = Modifier.align(Alignment.CenterHorizontally))
         Text(
-            if (game.config.artistOnly) "Qui chante ?" else "Quel est ce titre ?", style = Type.Hero, color = Ink.Primary, textAlign = TextAlign.Center,
+            round.prompt.ifEmpty { if (game.config.artistOnly) "Qui chante ?" else "Quel est ce titre ?" }, style = if (round.prompt.isEmpty()) Type.Hero else Type.Heading, color = Ink.Primary, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
         )
         Text(
@@ -280,14 +283,14 @@ private fun GuessPhase(game: BlindGame, me: String, now: Long, memberCount: Int,
                 )
                 PrimaryButton("Valider", { onText(input) }, Modifier.fillMaxWidth(), enabled = mine == null && input.isNotBlank())
             }
-        } else round.choices.forEachIndexed { i, label ->
+        } else Column(Modifier.weight(5f, fill = false).verticalScroll(rememberScrollState())) { round.choices.forEachIndexed { i, label ->
             ChoiceButton(
                 label = label, letter = 'A' + i,
                 background = if (mine?.choice == i) Ink.Accent.copy(alpha = 0.35f) else Ink.Fill,
                 enabled = mine == null,
             ) { onAnswer(i) }
             Spacer(Modifier.height(10.dp))
-        }
+        } }
         Spacer(Modifier.height(10.dp))
     }
 }
@@ -299,6 +302,7 @@ private fun RevealPhase(game: BlindGame, me: String, now: Long) {
     val won = mine != null && mine.choice == round.correct
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(8.dp))
+        if (round.prompt.isNotEmpty()) Text(round.choices.getOrNull(round.correct).orEmpty(), style = Type.Heading, color = Good)
         Cover(round.track.cover, 200.dp, shape = Radius.Art)
         Text(round.track.title, style = Type.Heading, color = Ink.Primary, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(round.track.artist, style = Type.Title, color = Ink.Secondary, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -14,6 +14,8 @@ data class BlindConfig(
     val faster: Boolean = false,
     val suddenDeath: Boolean = false,
     val teams: Boolean = false,
+    val impostor: Boolean = false,
+    val lyrics: Boolean = false,
 ) {
     val clipMs: Long get() = clipSeconds.coerceIn(MIN_CLIP_S, MAX_CLIP_S) * 1_000L
 
@@ -45,6 +47,7 @@ data class BlindRound(
     val correct: Int,
     /** Où l'extrait commence dans le titre. */
     val offsetMs: Long = 0,
+    val prompt: String = "",
 )
 
 /** Réponse d'un joueur à la manche en cours. [points] est calculé à la révélation. */
@@ -104,6 +107,7 @@ data class BlindGame(
     val scores: List<BlindScore> = emptyList(),
     /** Ce qui jouait avant la partie, en pause : la session le retrouve à la fin. */
     val resume: PlayAnchor? = null,
+    @kotlinx.serialization.Transient val impostorId: String? = null,
 ) {
     val durationMs: Long get() = config.duration(round)
     val eliminated: Boolean get() = config.suddenDeath && phase == BlindPhase.REVEAL &&
@@ -113,6 +117,12 @@ data class BlindGame(
     fun team(index: Int) = scores.filterIndexed { i, _ -> i % 2 == index }
 
     val current: BlindRound? get() = rounds.getOrNull(round)
+    fun trackFor(id: String): Track {
+        val main = rounds[round].track
+        if (id != impostorId) return main
+        return rounds.indices.asSequence().map { rounds[(round + 1 + it) % rounds.size].track }
+            .firstOrNull { it.id != main.id } ?: main
+    }
     val isLast: Boolean get() = round >= rounds.lastIndex
 
     /** Classement : points, puis nombre de bonnes réponses, puis rapidité moyenne. */
@@ -138,7 +148,7 @@ data class BlindGame(
                 else -> BlindRound(Track("", "", ""), emptyList(), -1)
             }
         }
-        val visible = if (config.expert && phase == BlindPhase.GUESS) guesses.map { it.copy(choice = -1) } else guesses
-        return copy(rounds = shown, guesses = visible)
+        val visible = if ((config.expert || config.impostor) && phase == BlindPhase.GUESS) guesses.map { it.copy(choice = -1) } else guesses
+        return copy(rounds = shown, guesses = visible, impostorId = null)
     }
 }

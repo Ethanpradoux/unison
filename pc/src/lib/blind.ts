@@ -7,6 +7,7 @@ export const REVEAL_MS = 7_000;
 const MIN_OFFSET_MS = 10_000;
 
 export interface Round {
+  prompt?: string;
   track: Track;
   choices: string[];
   correct: number;

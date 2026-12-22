@@ -52,6 +52,7 @@ fn round() -> Round {
         correct: 2,
         choices: vec!["a".into(), "b".into(), "c".into(), "d".into()],
         offset_ms: 0,
+        prompt: String::new(),
     }
 }
 
@@ -122,6 +123,29 @@ fn typed_answers_are_hidden_until_reveal() {
     visible.redact(true);
     assert_eq!(visible.guesses[0].choice, -1);
     assert!(visible.rounds[0].track.id.is_empty());
+    tick(&mut s, 24000, false);
+    assert_eq!(s.blind.unwrap().scores[0].correct, 1);
+}
+
+#[test]
+fn one_different_clip_even_when_the_host_is_selected() {
+    let mut s = session();
+    let mut other = round();
+    other.track.id = "different".into();
+    let config = Config { impostor: true, ..Default::default() };
+    assert!(start(&mut s, config.clone(), vec![round()], 0).is_err());
+    start(&mut s, config, vec![round(), other], 0).unwrap();
+    let g = s.blind.as_ref().unwrap();
+    let correct = g.rounds[0].correct;
+    assert_eq!(s.anchor.item.as_ref().unwrap().track, *g.track_for("0"));
+    for m in &s.members {
+        assert_eq!(g.track_for(&m.id).id == "different", m.id == correct.to_string());
+    }
+    let mut hidden = g.clone();
+    hidden.redact(false);
+    assert_eq!(hidden.rounds[0].correct, -1);
+    assert!(hidden.impostor_id.is_none());
+    answer(&mut s, "0", 0, correct, None, 4100);
     tick(&mut s, 24000, false);
     assert_eq!(s.blind.unwrap().scores[0].correct, 1);
 }

@@ -4,7 +4,13 @@ struct SharedGame: Decodable {
     struct Config: Decodable { var teams: Bool? }
     var config: Config?
     struct Score: Decodable { let name: String; let points: Int }
-    struct Round: Decodable { let choices: [String]; let correct: Int; let track: Track }
+    struct Round: Decodable {
+        let choices: [String]
+        let correct: Int
+        let track: Track
+        var prompt: String?
+        var offsetMs: Int?
+    }
     let round: Int
     let rounds: [Round]
     let phase: String
@@ -14,8 +20,10 @@ struct SharedGame: Decodable {
 struct BlindSetup: View {
     @Environment(Music.self) var music
     let songs: [Track]
-    @State private var artists = false
-    @State private var expert = false
+    @State private var mode = "Titres"
+    @State private var preparing = false
+    private var artists: Bool { mode == "Artistes" }
+    private var expert: Bool { mode == "Expert" }
     @State private var teams = false
     @State private var faster = false
     @State private var count = 10
@@ -23,9 +31,37 @@ struct BlindSetup: View {
     @State private var showShared = false
     @State private var showSolo = false
     @State private var rounds = [SharedGame.Round]()
-    func start() {
+    private func question(_ song: Track) async -> SharedGame.Round? {
+        guard let lyrics: Lyrics = await music.read("lyrics", ["track":song.payload], quiet:true) else { return nil }
         var seen = Set<String>()
-        let pool = songs.shuffled().filter { seen.insert(artists ? $0.artist : $0.title).inserted }
+        var candidates = [(String, String, Int)]()
+        for line in lyrics.lines.shuffled() where line.text.count <= 110 {
+            let words = line.text.split { !$0.isLetter && $0 != "’" && $0 != "'" && $0 != "-" }
+            let offset = max(0, line.timeMs - 1500)
+            guard words.count >= 4, let last = words.last, last.count >= 2,
+                  song.durationMs == 0 || offset + seconds * 1000 + 7000 <= song.durationMs,
+                  seen.insert(last.lowercased()).inserted else { continue }
+            candidates.append((String(last), String(line.text[..<last.startIndex]) + "____", offset))
+            if candidates.count == 4 { break }
+        }
+        guard candidates.count == 4 else { return nil }
+        let choices = candidates.map { $0.0 }.shuffled()
+        let (answer, prompt, offset) = candidates[0]
+        return SharedGame.Round(choices: choices, correct: choices.firstIndex(of: answer) ?? 0,
+                                track: song, prompt: prompt, offsetMs: offset)
+    }
+
+    func start() async {
+        defer { preparing = false }
+        let shared = music.playback.shared
+        if mode == "Imposteur" && (!shared || music.playback.members.count < 3 || count < 2) {
+            music.error = "Il faut trois joueurs et au moins deux manches."
+            return
+        }
+        var seen = Set<String>()
+        let pool = songs.shuffled().filter {
+            (!shared || !$0.id.hasPrefix("local:")) && seen.insert(artists ? $0.artist : $0.title).inserted
+        }
         guard pool.count >= 4 else {
             music.error = "Il faut au moins quatre réponses différentes."
             return
@@ -36,9 +72,19 @@ struct BlindSetup: View {
             let options = ([correct] + answers.filter { $0 != correct }.shuffled().prefix(3)).shuffled()
             return SharedGame.Round(choices: options, correct: options.firstIndex(of: correct) ?? 0, track: track)
         }
-        if music.playback.shared {
-            let config: [String: Any] = ["rounds":rounds.count,"clipSeconds":seconds,"artistOnly":artists,"expert":expert,"faster":faster,"teams":teams]
-            let payload: [[String:Any]] = rounds.map { ["choices":$0.choices,"correct":$0.correct,"track":$0.track.payload,"offsetMs":$0.track.durationMs / 3] }
+        if mode == "Paroles" {
+            var prepared = [SharedGame.Round]()
+            for song in pool.prefix(count) {
+                if let q = await question(song) { prepared.append(q) }
+                if Task.isCancelled { return }
+            }
+            guard !prepared.isEmpty else { music.error = "Aucune parole exploitable"; return }
+            rounds = prepared
+        }
+        guard shared == music.playback.shared else { return }
+        if shared {
+            let config: [String: Any] = ["rounds":rounds.count,"clipSeconds":seconds,"artistOnly":artists,"expert":expert,"faster":faster,"teams":teams,"impostor":mode == "Imposteur"]
+            let payload: [[String:Any]] = rounds.map { ["choices":$0.choices,"correct":$0.correct,"track":$0.track.payload,"offsetMs":$0.offsetMs ?? ($0.track.durationMs / 3),"prompt":$0.prompt ?? ""] }
             Task {
                 let started: Bool? = await music.read("sharedBlind", ["config":config,"rounds":payload])
                 showShared = started == true
@@ -54,11 +100,17 @@ struct BlindSetup: View {
         Form {
             Stepper("\(count) manches maximum", value: $count, in: 1...50)
             Stepper("\(seconds) secondes", value: $seconds, in: 10...45, step: 5)
-            Toggle("Deviner l’artiste", isOn: $artists).disabled(expert)
-            Toggle("Expert · saisir le titre", isOn: $expert).disabled(artists)
+            Picker("Mode", selection: $mode) {
+                ForEach(["Titres", "Artistes", "Expert", "Paroles", "Imposteur"], id: \.self) { Text($0) }
+            }
+            if mode == "Paroles" { Text("Complète le dernier mot. Les titres sans paroles exploitables sont ignorés.") }
+            if mode == "Imposteur" { Text("Au moins trois joueurs au casque. Discutez puis votez pour la personne qui entend un autre morceau.") }
             if music.playback.shared { Toggle("Deux équipes", isOn: $teams) }
             Toggle("Accélérer à chaque manche", isOn: $faster)
-            Button(music.playback.shared ? "Lancer en groupe" : "Jouer en solo") { start() }
+            if preparing { ProgressView("Préparation…") }
+            Button(music.playback.shared ? "Lancer en groupe" : "Jouer en solo") { preparing = true }
+        }.disabled(preparing).task(id: preparing) {
+            if preparing { await start() }
         }.navigationTitle("Blind Test")
             .navigationDestination(isPresented: $showShared) { SharedRound() }
             .fullScreenCover(isPresented: $showSolo, onDismiss: { music.update("endBlind") }) {
@@ -96,6 +148,7 @@ struct SoloRound: View {
                     Text(q.choices[q.correct]).font(.title2)
                     Button("Continuer") { ready = false; reveal = false; index += 1 }
                 } else if ready {
+                    if let prompt = q.prompt { Text(prompt).font(.headline) }
                     if expert {
                         TextField("Titre", text: $text).textFieldStyle(.roundedBorder)
                         Button("Valider") {
@@ -113,7 +166,7 @@ struct SoloRound: View {
                 let song = rounds[index].track
                 text = ""
                 remaining = limit
-                guard let _: String = await music.read("clip", ["track":song.payload,"pid":song.durationMs/3]) else { dismiss(); return }
+                guard let _: String = await music.read("clip", ["track":song.payload,"pid":rounds[index].offsetMs ?? (song.durationMs/3)]) else { dismiss(); return }
                 ready = true
                 while !reveal && remaining > 0 {
                     do { try await Task.sleep(for: .seconds(1)) } catch { return }
@@ -134,7 +187,13 @@ struct SharedRound: View {
                 if game.phase != "DONE", game.rounds.indices.contains(game.round) {
                     let round = game.rounds[game.round]
                     Section("Manche \(game.round + 1)") {
-                        if game.phase == "REVEAL" { Text(round.track.title + " · " + round.track.artist) }
+                        if let prompt = round.prompt { Text(prompt).font(.headline) }
+                        if game.phase == "REVEAL" {
+                            if round.prompt != nil && round.choices.indices.contains(round.correct) {
+                                Text(round.choices[round.correct]).bold()
+                            }
+                            Text(round.track.title + " · " + round.track.artist)
+                        } else if !music.playback.playing { Text("Prépare-toi…") }
                         else if submitted == game.round { Text("Réponse envoyée") }
                         else if round.choices.isEmpty {
                             TextField("Titre", text: $text)

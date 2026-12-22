@@ -161,7 +161,7 @@ fn shared_game_across_two_desktop_clients() {
     host.dispatch(Cmd::PlayAll { tracks:vec![track("a"),track("b")],index:0,shuffle:false });
     let uri=rt.block_on(unison_session::host_start(&host)).unwrap().to_uri();
     rt.block_on(unison_session::join(&guest,&uri)).unwrap();
-    let rounds=vec![Round{track:track("x"),choices:vec!["a".into(),"b".into(),"c".into(),"secret x".into()],correct:3,offset_ms:5000}];
+    let rounds=vec![Round{prompt:String::new(),track:track("x"),choices:vec!["a".into(),"b".into(),"c".into(),"secret x".into()],correct:3,offset_ms:5000}];
     let rules=Rules{expert:true,rounds:1,..Default::default()};
     assert!(guest.shared_blind_start(rules.clone(),rounds.clone()).is_err());
     host.shared_blind_start(rules,rounds).unwrap();
@@ -187,6 +187,28 @@ fn shared_game_across_two_desktop_clients() {
     assert_eq!(s.anchor.item.unwrap().track.id,"a");
     assert!(!s.anchor.playing);
     assert_eq!(s.queue[0].track.id,"b");
+
+    // Each peer receives its own clip over the session transport, including the host.
+    let third = peer("third");
+    rt.block_on(unison_session::join(&third, &uri)).unwrap();
+    let rounds = ["x", "b"].map(|id| Round {
+        track: track(id),
+        choices: vec!["a".into(), "b".into(), "c".into(), "d".into()],
+        ..Default::default()
+    });
+    host.shared_blind_start(Rules { impostor: true, rounds: 2, ..Default::default() }, rounds.into()).unwrap();
+    assert!(wait(|| guest.in_blind_test() && third.in_blind_test()));
+    let ids = [&host, &guest, &third].map(|c| c.snapshot().anchor.item.unwrap().track.id);
+    assert_eq!(ids.iter().filter(|id| *id == "x").count(), 2);
+    assert_eq!(ids.iter().filter(|id| *id == "b").count(), 1);
+    for c in [&host, &guest, &third] {
+        let q = c.snapshot_for_ui().blind.unwrap().rounds.remove(0);
+        assert_eq!(q.correct, -1);
+        assert_eq!(q.choices.len(), 3);
+        assert!(!q.prompt.is_empty());
+    }
+    host.shared_blind_end();
+    unison_session::leave(&third);
     unison_session::leave(&guest);
     unison_session::host_stop(&host);
     std::fs::remove_dir_all(dir).ok();

@@ -108,14 +108,19 @@ export function matchesTitle(input: string, title: string) {
   if (!key) return input.trim() === title.trim();
   const answer = normalize(input);
   if (answer === key) return true;
-  let bare = title.replace(/\[[^\]]*\]/g, " ");
+  if (answer && answer === normalize(withoutParentheses(title))) return true;
+  const bare = title.replace(/\[[^\]]*\]/g, " ");
   if (answer && answer === normalize(bare)) return true;
+  const base = normalize(withoutParentheses(bare));
+  return !!base && answer === base;
+}
+
+function withoutParentheses(bare: string) {
   for (let previous = ""; previous !== bare; ) {
     previous = bare;
     bare = bare.replace(/[(][^()]*[)]/g, " ");
   }
-  const base = normalize(bare);
-  return !!base && answer === base;
+  return bare;
 }
 
 export const duration = (seconds: number, index: number, faster: boolean) =>

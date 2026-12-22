@@ -118,10 +118,12 @@ fn typed_answers_are_hidden_until_reveal() {
     .unwrap();
     answer(&mut s, "0", 0, 2, None, 4000);
     answer(&mut s, "0", 0, -1, Some("ete"), 4010);
+    answer(&mut s, "1", 0, -1, Some("ete [2026]"), 4020);
     let mut visible = s.blind.clone().unwrap();
     visible.redact(true);
     assert_eq!(visible.guesses[0].choice, -1);
     assert!(visible.rounds[0].track.id.is_empty());
     tick(&mut s, 24000, false);
+    assert_eq!(s.blind.as_ref().unwrap().scores[1].correct, 1);
     assert_eq!(s.blind.unwrap().scores[0].correct, 1);
 }

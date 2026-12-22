@@ -46,3 +46,7 @@ test("expert accepts titles without square brackets, with or without parentheses
   assert.ok(!matchesTitle("State", title));
   assert.ok(!matchesTitle("", "[Intro]"));
 });
+
+test("parentheses can be omitted while keeping brackets", () => {
+  assert.equal(matchesTitle("Halo [HD]", "Halo (Live) [HD]"), true);
+});

@@ -10,3 +10,7 @@ test("search across fields preserves playlist positions and duplicates", () => {
   assert.deepEqual(matchingIndices(tracks, "inconnu"), []);
   assert.deepEqual(matchingIndices(tracks, " "), [0, 1, 2]);
 });
+
+test("French ligatures and typographic apostrophes", () => {
+  assert.deepEqual(matchingIndices([{title: "Cœur d’or"}], "coeur d'or"), [0]);
+});

@@ -54,6 +54,7 @@ import fr.lulu.unison.source.SourceIds
 import fr.lulu.unison.youtube.ArtistPage
 import fr.lulu.unison.youtube.CollectionPage
 import fr.lulu.unison.youtube.Quality
+import fr.lulu.unison.youtube.ArtistItem
 import fr.lulu.unison.youtube.SearchFilter
 import fr.lulu.unison.youtube.SongItem
 import fr.lulu.unison.youtube.Section
@@ -374,6 +375,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         launchedFrom(null, listOf(track), chosen = track.id)
         send(Cmd.SetAutoplay(true))
         send(Cmd.PlayTracks(listOf(track), 0))
+    }
+
+    /** D'où vient le titre en cours, pour le haut du lecteur. */
+    val playOrigin: StateFlow<PlayOrigin> = combine(
+        snapshot.distinctUntilChangedBy { listOf(it.anchor.item?.uid, it.shared, it.hostName) }, graph.nowPlaying.changes,
+    ) { snap, _ ->
+        playOrigin(snap, isHost, snap.anchor.item?.let { graph.nowPlaying.contextOf(it.track.id) })
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlayOrigin())
+
+    /** Avance ou recule de [deltaMs] dans le titre en cours. */
+    fun seekBy(deltaMs: Long) {
+        val duration = durationMs()
+        if (duration > 0) send(Cmd.Seek((positionMs() + deltaMs).coerceIn(0, (duration - 1_000).coerceAtLeast(0))))
+    }
+
+    /** Page de l'artiste d'un titre, d'après son nom : parmi les artistes suivis, sinon sur YouTube Music. */
+    suspend fun findArtist(track: Track): String? {
+        for (name in ArtistMatch.names(track.artist)) {
+            subscribed.value.firstOrNull { ArtistMatch.same(it.name, name) }?.let { return it.browseId }
+            val found = try {
+                catalog.search(name, SearchFilter.ARTISTS).filterIsInstance<ArtistItem>()
+            } catch (e: CancellationException) { throw e } catch (_: Exception) { toast(OFFLINE); return null }
+            ArtistMatch.pick(name, found)?.let { return it.browseId }
+        }
+        toast("Page de l'artiste introuvable")
+        return null
     }
 
     // --- Bibliothèque ---

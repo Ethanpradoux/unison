@@ -401,6 +401,7 @@ private fun App(vm: AppViewModel, incoming: String?, consumeIncoming: () -> Unit
                         onOpenChange = { open -> if (open && !playerOpen) playerPage = PlayerPage.Art; playerOpen = open },
                         backEnabled = playerPage == PlayerPage.Art && !togetherOpen && !scanning,
                         glass = Modifier.clip(Radius.Art).glassBar(backdrop, Radius.Art),
+                        onSwipeUp = { if (playerPage == PlayerPage.Art) playerPage = PlayerPage.Queue },
                         mini = { MiniPlayer(vm, item.track, onOpen = { playerPage = PlayerPage.Art; playerOpen = true }) },
                     ) { moving ->
                         PlayerScreen(vm, playerPage, onPage = { playerPage = it }, onClose = { playerOpen = false }, gesturing = moving)

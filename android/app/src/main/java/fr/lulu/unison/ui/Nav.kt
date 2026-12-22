@@ -3,6 +3,8 @@ package fr.lulu.unison.ui
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import fr.lulu.unison.library.ContextKind
+import fr.lulu.unison.library.PlayContext
 import fr.lulu.unison.model.Track
 import fr.lulu.unison.youtube.AlbumItem
 import fr.lulu.unison.youtube.ArtistItem
@@ -51,6 +53,19 @@ class Nav(
             is PlaylistItem -> collection(item.browseId)
             is ArtistItem -> artist(item.browseId)
         }
+    }
+
+    /** Ouvre la page d'où vient une écoute ; faux si cet endroit n'en a pas. */
+    fun openPlace(ctx: PlayContext): Boolean {
+        when (ctx.kind) {
+            ContextKind.PLAYLIST -> playlist(ctx.id.toLongOrNull() ?: return false)
+            ContextKind.ALBUM, ContextKind.YT_PLAYLIST -> collection(ctx.id)
+            ContextKind.ARTIST -> artist(ctx.id)
+            ContextKind.FAVORITES -> favorites()
+            ContextKind.DOWNLOADS -> downloads()
+            else -> return false
+        }
+        return true
     }
 
     fun more(ref: BrowseRef, title: String) {

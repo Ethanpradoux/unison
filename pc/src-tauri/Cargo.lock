@@ -5562,7 +5562,7 @@ dependencies = [
 
 [[package]]
 name = "unison-linux"
-version = "2.20.0"
+version = "3.0.0"
 dependencies = [
  "discord-rich-presence",
  "image",

@@ -104,6 +104,11 @@ fun TrackMenu(
     onDismiss: () -> Unit,
     removeLabel: String? = null,
     onRemove: (() -> Unit)? = null,
+    /** Menu du lecteur : ouvre le minuteur de sommeil ; [sleepLabel] : le temps restant s'il tourne. */
+    onSleepTimer: (() -> Unit)? = null,
+    sleepLabel: String? = null,
+    /** Ouvert depuis le lecteur : ce qui sert le plus là passe en premier (retirer de la file, playlist, minuteur). */
+    inPlayer: Boolean = false,
 ) {
     val context = LocalContext.current
     val favorites by vm.favoriteIds.collectAsStateWithLifecycle()
@@ -125,44 +130,52 @@ fun TrackMenu(
             }
         }
         Spacer(Modifier.height(6.dp))
-        SheetAction(R.drawable.ic_next_fill, "Lire ensuite") { vm.playNext(track); onDismiss() }
-        SheetAction(R.drawable.ic_queue_line, "Ajouter à la file") { vm.addToQueue(track); onDismiss() }
-        val hidden by vm.hiddenRecommendations.collectAsStateWithLifecycle()
-        val excluded = track.id in hidden
-        SheetAction(
-            if (excluded) R.drawable.ic_eye_line else R.drawable.ic_eye_off_line,
-            if (excluded) "Recommander à nouveau ce titre" else "Ne plus me recommander ce titre",
-        ) { vm.toggleRecommendation(track.id); onDismiss() }
-        val hiddenArtists by vm.hiddenArtists.collectAsStateWithLifecycle()
-        val artistKey = Recommend.mainArtist(track)
-        if (artistKey.isNotEmpty()) SheetAction(
-            R.drawable.ic_user_line,
-            if (artistKey in hiddenArtists) "Recommander à nouveau cet artiste" else "Ne plus me recommander cet artiste",
-        ) { vm.toggleArtistRecommendation(track); onDismiss() }
-        val fav = track.id in favorites
-        SheetAction(if (fav) R.drawable.ic_heart_fill else R.drawable.ic_heart_line, if (fav) "Retirer des favoris" else "Ajouter aux favoris", tint = if (fav) Ink.Accent else Ink.Primary) {
-            vm.toggleFavorite(track); onDismiss()
-        }
-        SheetAction(R.drawable.ic_add_line, "Ajouter à une playlist") { picking = true }
-        when {
-            local -> Unit
-            download == null || download.state == DownloadState.FAILED ->
-                SheetAction(R.drawable.ic_download_line, "Télécharger") { vm.download(listOf(track)); onDismiss() }
-            download.done ->
-                SheetAction(R.drawable.ic_downloaded_fill, "Supprimer le téléchargement", tint = Ink.Accent) { vm.removeDownload(track.id); onDismiss() }
-            else ->
-                SheetAction(R.drawable.ic_close_line, "Annuler le téléchargement", detail = "${(download.progress * 100).toInt()} %") { vm.removeDownload(track.id); onDismiss() }
-        }
-        SheetAction(R.drawable.ic_radio_line, "Lancer la radio de ce titre") { vm.startRadio(track); onDismiss() }
-        SheetAction(R.drawable.ic_share_line, "Partager") {
-            val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-                // Un titre d'une source importée ou un fichier n'a pas de lien public : on partage son nom seulement.
-                .putExtra(Intent.EXTRA_TEXT, if (local || SourceTrackId.isSource(track.id)) "${track.title} — ${track.artist}" else "${track.title} — ${track.artist}\nhttps://music.youtube.com/watch?v=${track.id}")
-            context.startActivity(Intent.createChooser(send, "Partager le titre"))
-            onDismiss()
-        }
-        if (removeLabel != null && onRemove != null) {
-            SheetAction(R.drawable.ic_delete_line, removeLabel, tint = Ink.Danger) { onRemove(); onDismiss() }
+        // Les actions défilent sur un petit écran.
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            if (inPlayer && removeLabel != null && onRemove != null) {
+                SheetAction(R.drawable.ic_delete_line, removeLabel, tint = Ink.Danger) { onRemove(); onDismiss() }
+            }
+            if (inPlayer) SheetAction(R.drawable.ic_add_line, "Ajouter à une playlist") { picking = true }
+            if (onSleepTimer != null) SheetAction(R.drawable.ic_time_line, "Minuteur de sommeil", detail = sleepLabel) { onDismiss(); onSleepTimer() }
+            SheetAction(R.drawable.ic_next_fill, "Lire ensuite") { vm.playNext(track); onDismiss() }
+            SheetAction(R.drawable.ic_queue_line, "Ajouter à la file") { vm.addToQueue(track); onDismiss() }
+            val hidden by vm.hiddenRecommendations.collectAsStateWithLifecycle()
+            val excluded = track.id in hidden
+            SheetAction(
+                if (excluded) R.drawable.ic_eye_line else R.drawable.ic_eye_off_line,
+                if (excluded) "Recommander à nouveau ce titre" else "Ne plus me recommander ce titre",
+            ) { vm.toggleRecommendation(track.id); onDismiss() }
+            val hiddenArtists by vm.hiddenArtists.collectAsStateWithLifecycle()
+            val artistKey = Recommend.mainArtist(track)
+            if (artistKey.isNotEmpty()) SheetAction(
+                R.drawable.ic_user_line,
+                if (artistKey in hiddenArtists) "Recommander à nouveau cet artiste" else "Ne plus me recommander cet artiste",
+            ) { vm.toggleArtistRecommendation(track); onDismiss() }
+            val fav = track.id in favorites
+            SheetAction(if (fav) R.drawable.ic_heart_fill else R.drawable.ic_heart_line, if (fav) "Retirer des favoris" else "Ajouter aux favoris", tint = if (fav) Ink.Accent else Ink.Primary) {
+                vm.toggleFavorite(track); onDismiss()
+            }
+            if (!inPlayer) SheetAction(R.drawable.ic_add_line, "Ajouter à une playlist") { picking = true }
+            when {
+                local -> Unit
+                download == null || download.state == DownloadState.FAILED ->
+                    SheetAction(R.drawable.ic_download_line, "Télécharger") { vm.download(listOf(track)); onDismiss() }
+                download.done ->
+                    SheetAction(R.drawable.ic_downloaded_fill, "Supprimer le téléchargement", tint = Ink.Accent) { vm.removeDownload(track.id); onDismiss() }
+                else ->
+                    SheetAction(R.drawable.ic_close_line, "Annuler le téléchargement", detail = "${(download.progress * 100).toInt()} %") { vm.removeDownload(track.id); onDismiss() }
+            }
+            SheetAction(R.drawable.ic_radio_line, "Lancer la radio de ce titre") { vm.startRadio(track); onDismiss() }
+            SheetAction(R.drawable.ic_share_line, "Partager") {
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                    // Un titre d'une source importée ou un fichier n'a pas de lien public : on partage son nom seulement.
+                    .putExtra(Intent.EXTRA_TEXT, if (local || SourceTrackId.isSource(track.id)) "${track.title} — ${track.artist}" else "${track.title} — ${track.artist}\nhttps://music.youtube.com/watch?v=${track.id}")
+                context.startActivity(Intent.createChooser(send, "Partager le titre"))
+                onDismiss()
+            }
+            if (!inPlayer && removeLabel != null && onRemove != null) {
+                SheetAction(R.drawable.ic_delete_line, removeLabel, tint = Ink.Danger) { onRemove(); onDismiss() }
+            }
         }
     }
 }

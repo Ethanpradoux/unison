@@ -160,6 +160,8 @@ fun KawarpBackground(
     dim: Float = 0f,
     maxBrightness: Float = 1f,
     animated: Boolean = true,
+    /** Reçoit la luminosité (0 à 1) de la pochette affichée. */
+    onBrightness: (Float) -> Unit = {},
 ) {
     val context = LocalContext.current
     val placeholder = remember { Backdrop(KawarpBlur.placeholderBitmap) }
@@ -185,6 +187,7 @@ fun KawarpBackground(
         // Si un fondu était en cours, on repart de ce qui était le plus visible.
         if (transition.value >= 0.5f) current = next
         next = target
+        onBrightness(target.brightness)
         transition.snapTo(0f)
         transition.animateTo(1f, tween(durationMillis = 1000, easing = { 0.5f - 0.5f * cos(it * PI.toFloat()) }))
         current = target

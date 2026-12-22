@@ -140,12 +140,15 @@ fun PlayerSheet(
     onOpenChange: (Boolean) -> Unit,
     backEnabled: Boolean,
     glass: Modifier,
+    /** Lecteur ouvert, glissé vers le haut. */
+    onSwipeUp: () -> Unit,
     mini: @Composable () -> Unit,
     content: @Composable (moving: Boolean) -> Unit,
 ) {
     val reduce = LocalReduceMotion.current
     val currentOpen by rememberUpdatedState(open)
     val change by rememberUpdatedState(onOpenChange)
+    val swipeUp by rememberUpdatedState(onSwipeUp)
     val reduceNow by rememberUpdatedState(reduce)
 
     LaunchedEffect(open) { if (state.target != open) state.animateTo(open, reduce = reduce) }
@@ -217,9 +220,13 @@ fun PlayerSheet(
             .pointerInput(state) {
                 val tracker = VelocityTracker()
                 var total = 0f
+                var wasOpen = false
                 detectVerticalDragGestures(
-                    onDragStart = { tracker.resetTracking(); total = 0f },
-                    onDragEnd = { settle(tracker.calculateVelocity().y) },
+                    onDragStart = { tracker.resetTracking(); total = 0f; wasOpen = state.progress >= 1f },
+                    onDragEnd = {
+                        if (wasOpen && state.progress >= 1f && total < -SWIPE_UP.toPx()) swipeUp()
+                        settle(tracker.calculateVelocity().y)
+                    },
                     onDragCancel = { settle(0f) },
                 ) { change, dy ->
                     change.consume()
@@ -256,6 +263,9 @@ fun PlayerSheet(
         }
     }
 }
+
+/** Chemin du doigt vers le haut qui ouvre la file. */
+private val SWIPE_UP = 56.dp
 
 private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
 

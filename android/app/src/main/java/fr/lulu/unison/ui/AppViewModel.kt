@@ -1,6 +1,5 @@
 package fr.lulu.unison.ui
 
-import fr.lulu.unison.playback.Gapless
 import coil3.request.SuccessResult
 import coil3.request.ImageRequest
 import coil3.SingletonImageLoader
@@ -38,6 +37,7 @@ import fr.lulu.unison.library.PlayContext
 import fr.lulu.unison.library.RewindItem
 import fr.lulu.unison.youtube.Explored
 import fr.lulu.unison.youtube.AlbumCovers
+import fr.lulu.unison.youtube.PlayerCovers
 import fr.lulu.unison.youtube.YtParser
 import fr.lulu.unison.library.LibraryEntry
 import fr.lulu.unison.library.LibraryHit
@@ -208,15 +208,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             SingletonImageLoader.get(app).execute(request) is SuccessResult
         },
     )
-    /** Pochettes d'album à montrer dans le lecteur à la place des miniatures de clips, par identifiant de titre. */
-    val albumCovers: StateFlow<Map<String, String>> = covers.found
+    /** Images à montrer dans le lecteur : la pochette de l'album à la place de la miniature d'un clip. */
+    val playerCovers: StateFlow<PlayerCovers> = covers.shown
 
     init {
-        // Le titre en cours d'abord, puis le suivant : sa pochette est prête quand il arrive. Rien pendant un blind test.
+        // Toute la rangée du lecteur : la pochette est prête quand le titre arrive. Rien pendant un blind test.
+        val searches = mutableMapOf<String, Job>()
         viewModelScope.launch {
             combine(snapshot, graph.connectivity.online) { s, online ->
-                if (!online || s.blind != null) emptyList() else listOfNotNull(s.anchor.item?.track, Gapless.afterSkip(s)?.track)
-            }.distinctUntilChanged().collectLatest { tracks -> tracks.forEach { covers.find(it) } }
+                ArtSlides.tracks(s) to (online && s.blind == null)
+            }.distinctUntilChanged().collect { (tracks, search) ->
+                // Une recherche en cours continue quand on change de titre, tant que le sien reste dans la rangée.
+                val wanted = if (search) tracks.map { it.id } else emptyList()
+                (searches.keys - wanted.toSet()).forEach { searches.remove(it)?.cancel() }
+                if (!search) covers.settle(tracks)
+                else tracks.forEach { t -> if (searches[t.id]?.isActive != true) searches[t.id] = viewModelScope.launch { covers.find(t) } }
+            }
         }
     }
 

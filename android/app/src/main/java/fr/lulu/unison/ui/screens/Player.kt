@@ -88,7 +88,6 @@ import fr.lulu.unison.ui.components.Spinner
 import fr.lulu.unison.ui.components.pressable
 import fr.lulu.unison.ui.kawarp.KawarpBackground
 import fr.lulu.unison.ui.theme.Ink
-import fr.lulu.unison.youtube.coverOf
 import fr.lulu.unison.ui.theme.Motion
 import fr.lulu.unison.ui.theme.Radius
 import fr.lulu.unison.ui.theme.Type
@@ -130,9 +129,10 @@ fun PlayerScreen(vm: AppViewModel, page: PlayerPage, onPage: (PlayerPage) -> Uni
     val art = page == PlayerPage.Art
     // De 0 (pochette) à 1 (vignette de l'en-tête) ; lu au placement et au dessin seulement.
     val shrink = animateFloatAsState(if (art) 0f else 1f, if (reduce) snap() else spring(dampingRatio = 0.9f, stiffness = 380f), label = "vignette")
-    val albumCovers by vm.albumCovers.collectAsStateWithLifecycle()
-    val cover = albumCovers.coverOf(track)
-    var sharp by remember(cover) { mutableStateOf(knownSharp(cover)) }
+    val covers by vm.playerCovers.collectAsStateWithLifecycle()
+    val cover = covers.of(track)
+    val waiting = covers.waiting(track)
+    var sharp by remember(cover, waiting) { mutableStateOf(waiting || knownSharp(cover)) }
     var titleHeight by remember { mutableIntStateOf(0) }
     var controlsHeight by remember { mutableIntStateOf(0) }
 
@@ -140,7 +140,7 @@ fun PlayerScreen(vm: AppViewModel, page: PlayerPage, onPage: (PlayerPage) -> Uni
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         // Tant que le lecteur bouge (glisser, retour), le fond se fige : chaque image du geste reste fluide.
         KawarpBackground(
-            cover, Modifier.fillMaxSize(), dim = if (art) 0.22f else 0.42f,
+            rememberBackdropCover(covers, track), Modifier.fillMaxSize(), dim = if (art) 0.22f else 0.42f,
             maxBrightness = if (art) 0.34f else 0.26f, animated = settings.animatedBackground && !gesturing,
         )
         val density = LocalDensity.current
@@ -150,11 +150,11 @@ fun PlayerScreen(vm: AppViewModel, page: PlayerPage, onPage: (PlayerPage) -> Uni
             fun place(sharp: Boolean) = with(density) { artPlace(constraints.maxWidth, constraints.maxHeight - navBar - controlsHeight - titleHeight, statusBar, sharp, settings.fullCover) }
             place(true) to place(false)
         }
-        val slides = remember(snap, albumCovers) { ArtSlides.of(snap, albumCovers::coverOf) }
+        val slides = remember(snap, covers) { ArtSlides.of(snap, covers) }
         if (controlsHeight > 0 && titleHeight > 0 && slides != null) {
             PlayerArt(
                 slides = slides,
-                latest = { ArtSlides.of(vm.snapshot.value, vm.albumCovers.value::coverOf) },
+                latest = { ArtSlides.of(vm.snapshot.value, vm.playerCovers.value) },
                 playing = snap.anchor.playing,
                 previousRestarts = vm::previousRestarts,
                 full = full,

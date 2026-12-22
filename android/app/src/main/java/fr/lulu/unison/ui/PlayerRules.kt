@@ -7,6 +7,7 @@ import fr.lulu.unison.model.SessionSnapshot
 import fr.lulu.unison.model.Track
 import fr.lulu.unison.playback.Gapless
 import fr.lulu.unison.youtube.ArtistItem
+import fr.lulu.unison.youtube.PlayerCovers
 import fr.lulu.unison.youtube.YtParser
 import java.text.Normalizer
 
@@ -42,8 +43,8 @@ object ArtistMatch {
     private fun key(s: String) = Normalizer.normalize(s.trim().lowercase(), Normalizer.Form.NFD).replace(accents, "")
 }
 
-/** Pochette d'un titre dans la rangée du lecteur. */
-data class ArtSlide(val id: String, val cover: String?)
+/** Pochette d'un titre dans la rangée du lecteur. [waiting] : on la cherche encore. */
+data class ArtSlide(val id: String, val cover: String?, val waiting: Boolean = false)
 
 /** Rangée de pochettes du lecteur : deux titres passés, celui en cours, deux à venir. Assez pour glisser vite sans tomber sur un vide. */
 data class ArtSlides(val current: ArtSlide, val before: List<ArtSlide> = emptyList(), val after: List<ArtSlide> = emptyList()) {
@@ -60,17 +61,24 @@ data class ArtSlides(val current: ArtSlide, val before: List<ArtSlide> = emptyLi
     /** Les pochettes et leur place, sans doublon. [restart] : à gauche, celle du titre en cours. */
     fun placed(restart: Boolean): List<Pair<Int, ArtSlide>> =
         listOf(0, 1, -1, 2, -2).mapNotNull { i ->
-            (if (i == -1 && restart) ArtSlide("relance", current.cover) else at(i))?.let { i to it }
+            (if (i == -1 && restart) current.copy(id = "relance") else at(i))?.let { i to it }
         }.distinctBy { it.second.id }
 
     companion object {
         private const val REACH = 2
 
-        fun of(s: SessionSnapshot, cover: (Track) -> String?): ArtSlides? {
-            fun slide(item: QueueItem) = ArtSlide(item.uid, cover(item.track))
+        fun of(s: SessionSnapshot, covers: PlayerCovers): ArtSlides? =
+            row(s) { ArtSlide(it.uid, covers.of(it.track), covers.waiting(it.track)) }?.let { (current, after, before) -> ArtSlides(current.single(), before, after) }
+
+        /** Titres de la rangée, dans l'ordre où leur pochette presse : en cours, à venir, passés. */
+        fun tracks(s: SessionSnapshot): List<Track> = row(s) { it.track }?.toList().orEmpty().flatten().distinctBy { it.id }
+
+        /** En cours, à venir, passés : du plus proche au plus lointain. */
+        private fun <T> row(s: SessionSnapshot, map: (QueueItem) -> T): Triple<List<T>, List<T>, List<T>>? {
+            val current = s.anchor.item ?: return null
             val next = if (Gapless.canSkip(s)) Gapless.afterSkip(s) else null
             val second = s.queue.getOrNull(1)?.takeIf { next?.uid == s.queue.first().uid }
-            return ArtSlides(slide(s.anchor.item ?: return null), s.history.takeLast(REACH).reversed().map(::slide), listOfNotNull(next, second).map(::slide))
+            return Triple(listOf(map(current)), listOfNotNull(next, second).map(map), s.history.takeLast(REACH).reversed().map(map))
         }
     }
 }

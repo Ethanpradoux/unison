@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import fr.lulu.unison.R
+import fr.lulu.unison.model.Track
 import fr.lulu.unison.offline.OfflineArt
 import fr.lulu.unison.ui.ArtLayout
 import fr.lulu.unison.ui.ArtSlides
@@ -76,6 +77,7 @@ import fr.lulu.unison.ui.theme.Ink
 import fr.lulu.unison.ui.theme.Motion
 import fr.lulu.unison.ui.theme.Radius
 import fr.lulu.unison.ui.theme.Type
+import fr.lulu.unison.youtube.PlayerCovers
 import fr.lulu.unison.youtube.YtParser
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -198,10 +200,10 @@ internal fun PlayerArt(
         slides.placed(restart || slides.at(-1) == null).forEach { (at, slide) ->
             if (at != 0 && compact) return@forEach
             key(slide.id) {
-                Slide(slide.cover, full, card, shrink, { lively }, { offset + (at - shift) * width }, width, if (at == 0) onSharp else NoSharp)
+                Slide(slide.cover, slide.waiting, full, card, shrink, { lively }, { offset + (at - shift) * width }, width, if (at == 0) onSharp else NoSharp)
             }
         }
-        val place = if (knownSharp(slides.current.cover)) full else card
+        val place = if (slides.current.waiting || knownSharp(slides.current.cover)) full else card
 
         if (compact) {
             Box(
@@ -294,8 +296,9 @@ private val NoSharp: (Boolean) -> Unit = {}
  * rien n'est rechargé quand elle passe de voisine à titre en cours.
  */
 @Composable
-private fun Slide(url: String?, full: ArtPlace, card: ArtPlace, shrink: State<Float>, lively: () -> Float, x: () -> Float, width: Float, onSharp: (Boolean) -> Unit) {
-    var sharp by remember(url) { mutableStateOf(knownSharp(url)) }
+private fun Slide(url: String?, waiting: Boolean, full: ArtPlace, card: ArtPlace, shrink: State<Float>, lively: () -> Float, x: () -> Float, width: Float, onSharp: (Boolean) -> Unit) {
+    // Pendant la recherche, la place est déjà celle de la pochette attendue : rien ne bouge quand elle arrive.
+    var sharp by remember(url, waiting) { mutableStateOf(waiting || knownSharp(url)) }
     val place = if (sharp) full else card
     val report by rememberUpdatedState(onSharp)
     LaunchedEffect(sharp, onSharp) { report(sharp) }
@@ -318,6 +321,7 @@ private fun Slide(url: String?, full: ArtPlace, card: ArtPlace, shrink: State<Fl
             shape = RoundedCornerShape(corner)
             clip = true
         }.fadeBottom(place.full) { shrink.value }.zoom(place.full) { 1f + 0.04f * lively() * (1f - shrink.value.coerceIn(0f, 1f)) },
+        waiting = waiting,
         onSharp = { sharp = it },
     )
 }
@@ -344,6 +348,14 @@ private fun Modifier.fadeBottom(on: Boolean, solid: () -> Float): Modifier = if 
         if (end.alpha < 1f) drawRect(Brush.verticalGradient(0.66f to Color.Black, 0.85f to Color.Black.copy(alpha = 0.45f + 0.55f * end.alpha), 1f to end), blendMode = BlendMode.DstIn)
     }
 
+/** Image du décor derrière le lecteur : celle d'avant reste tant que la pochette de [track] est cherchée. */
+@Composable
+internal fun rememberBackdropCover(covers: PlayerCovers, track: Track?): String? {
+    val last = remember { arrayOfNulls<String>(1) }
+    if (!covers.waiting(track)) last[0] = covers.of(track)
+    return last[0]
+}
+
 /** Netteté déjà connue des dernières pochettes : on ne passe pas deux fois de bord à bord à la carte. */
 private val sharpness = LruCache<String, Boolean>(64)
 
@@ -354,17 +366,20 @@ internal fun knownSharp(url: String?): Boolean = when {
 
 /** Grande image de la pochette, par-dessus la petite du mini-lecteur, déjà en mémoire, le temps qu'elle arrive. */
 @Composable
-private fun ArtImage(url: String?, modifier: Modifier, onSharp: (Boolean) -> Unit = {}) {
+private fun ArtImage(url: String?, modifier: Modifier, waiting: Boolean = false, onSharp: (Boolean) -> Unit = {}) {
+    // Une pochette attendue arrive en fondu ; les autres sont là tout de suite.
+    val arrived by animateFloatAsState(if (waiting) 0f else 1f, if (LocalReduceMotion.current) snap() else tween(Motion.Page), label = "arrivée")
     Box(modifier.background(Ink.Elevated), contentAlignment = Alignment.Center) {
+        if (waiting) return@Box
         if (url.isNullOrBlank()) { Glyph(R.drawable.ic_music_fill, tint = Ink.Tertiary, size = 96.dp); return@Box }
         val context = LocalContext.current
         val local = OfflineArt[url]
-        if (local == null) AsyncImage(YtParser.resize(url, 120), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (local == null) AsyncImage(YtParser.resize(url, 120), null, Modifier.fillMaxSize().graphicsLayer { alpha = arrived }, contentScale = ContentScale.Crop)
         AsyncImage(
             model = remember(url, local) { ImageRequest.Builder(context).data(local ?: YtParser.resize(url, PLAYER_ART_PX)).size(PLAYER_ART_PX).build() },
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = arrived },
             onSuccess = {
                 val sharp = ArtLayout.sharp(it.result.image.width, it.result.image.height)
                 sharpness.put(url, sharp)

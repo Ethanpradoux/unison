@@ -52,6 +52,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
@@ -240,9 +241,12 @@ fun PlayerScreen(vm: AppViewModel, page: PlayerPage, onPage: (PlayerPage) -> Uni
     }
 }
 
+/** Garde l'origine lisible sur une pochette blanche. */
+private val OriginShadow = Shadow(Color.Black.copy(alpha = 0.5f), blurRadius = 10f)
+
 private val Veil = Brush.verticalGradient(
-    0f to Color.Black.copy(alpha = 0.55f), 0.35f to Color.Black.copy(alpha = 0.47f), 0.6f to Color.Black.copy(alpha = 0.27f),
-    0.8f to Color.Black.copy(alpha = 0.1f), 1f to Color.Transparent,
+    0f to Color.Black.copy(alpha = 0.55f), 0.3f to Color.Black.copy(alpha = 0.53f), 0.52f to Color.Black.copy(alpha = 0.46f),
+    0.7f to Color.Black.copy(alpha = 0.26f), 0.86f to Color.Black.copy(alpha = 0.08f), 1f to Color.Transparent,
 )
 
 /** Place de la pochette dans une fenêtre large de [width] px ; [controlsTop] : le haut du titre. */
@@ -286,7 +290,7 @@ private fun Origin(vm: AppViewModel, sleepLabel: String?, onTimer: () -> Unit, o
             (if (open != null) Modifier.clip(Radius.Pill).semantics { role = Role.Button }.pressable(onClick = open) else Modifier).padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(origin.label, style = Type.Label, color = Ink.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text(origin.label, style = Type.Label.copy(shadow = OriginShadow), color = Ink.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             if (open != null) Glyph(R.drawable.ic_right_line, tint = Ink.Primary, size = 16.dp)
         }
         if (sleepLabel != null) Text(

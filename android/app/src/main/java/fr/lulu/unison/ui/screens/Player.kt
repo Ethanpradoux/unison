@@ -2,7 +2,9 @@ package fr.lulu.unison.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -13,15 +15,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -30,154 +36,297 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.lulu.unison.R
+import fr.lulu.unison.library.LocalTrackId
 import fr.lulu.unison.lyrics.Lyrics
+import fr.lulu.unison.model.Track
 import fr.lulu.unison.playback.Gapless
 import fr.lulu.unison.session.Cmd
 import fr.lulu.unison.ui.AppViewModel
+import fr.lulu.unison.ui.ArtLayout
 import fr.lulu.unison.ui.LocalDownloads
 import fr.lulu.unison.ui.LocalNav
 import fr.lulu.unison.ui.LocalReduceMotion
 import fr.lulu.unison.ui.LyricsUi
 import fr.lulu.unison.ui.components.DownloadBadge
 import fr.lulu.unison.ui.components.ExplicitBadge
+import fr.lulu.unison.ui.components.Glyph
 import fr.lulu.unison.ui.components.HeartButton
 import fr.lulu.unison.ui.components.IconBtn
 import fr.lulu.unison.ui.components.Notice
 import fr.lulu.unison.ui.components.Spinner
+import fr.lulu.unison.ui.components.pressable
 import fr.lulu.unison.ui.kawarp.KawarpBackground
 import fr.lulu.unison.ui.theme.Ink
 import fr.lulu.unison.ui.theme.Motion
+import fr.lulu.unison.ui.theme.Radius
 import fr.lulu.unison.ui.theme.Type
+import kotlinx.coroutines.launch
 
 enum class PlayerPage { Art, Lyrics, Queue }
+
+private val HANDLE = 32.dp
+private val HEADER = 68.dp
+private val THUMB = 52.dp
+private val SIDE = 24.dp
+
+/** Place gardée pour la ligne chantée, même absente : la pochette ne change pas de taille quand elle arrive. */
+private val STRIP = 34.dp
 
 /** Lecteur plein écran : pochette, paroles ou file, avec les commandes toujours sous le pouce. */
 @Composable
 fun PlayerScreen(vm: AppViewModel, page: PlayerPage, onPage: (PlayerPage) -> Unit, onClose: () -> Unit, gesturing: Boolean = false) {
     val nav = LocalNav.current
+    val reduce = LocalReduceMotion.current
     val snap by vm.snapshot.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
-    val item = snap.anchor.item
-    val track = item?.track
+    val track = snap.anchor.item?.track
     val sleepLabel = rememberSleepLabel(vm)
     var sleepOpen by remember { mutableStateOf(false) }
     if (sleepOpen) SleepTimerSheet(vm, onDismiss = { sleepOpen = false })
-    val devices by vm.remoteDevices.collectAsStateWithLifecycle()
     val remoteTarget by vm.remoteTarget.collectAsStateWithLifecycle()
-    val remoteName = devices.firstOrNull { it.id == remoteTarget }?.name
     var devicesOpen by remember { mutableStateOf(false) }
     if (devicesOpen) DeviceSheet(vm, onDismiss = { devicesOpen = false })
+    var menu by remember { mutableStateOf<Track?>(null) }
+    menu?.let {
+        TrackMenu(
+            it, vm, onDismiss = { menu = null }, inPlayer = true, sleepLabel = sleepLabel,
+            // Le minuteur ne sert qu'en écoute seul : à plusieurs, une pause concernerait tout le monde.
+            onSleepTimer = if (snap.shared) null else ({ sleepOpen = true }),
+        )
+    }
+
+    val art = page == PlayerPage.Art
+    // De 0 (pochette) à 1 (vignette de l'en-tête) ; lu au placement et au dessin seulement.
+    val shrink = animateFloatAsState(if (art) 0f else 1f, if (reduce) snap() else spring(dampingRatio = 0.9f, stiffness = 380f), label = "vignette")
+    var sharp by remember(track?.cover) { mutableStateOf(knownSharp(track?.cover)) }
+    var brightness by remember { mutableFloatStateOf(0f) }
+    var titleHeight by remember { mutableIntStateOf(0) }
+    var controlsHeight by remember { mutableIntStateOf(0) }
 
     // Le glisser vers le bas (qui abaisse le lecteur en suivant le doigt) est géré par PlayerSheet.
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         // Tant que le lecteur bouge (glisser, retour), le fond se fige : chaque image du geste reste fluide.
         KawarpBackground(
-            track?.cover, Modifier.fillMaxSize(), dim = if (page == PlayerPage.Art) 0.22f else 0.42f,
-            maxBrightness = if (page == PlayerPage.Art) 0.34f else 0.26f, animated = settings.animatedBackground && !gesturing,
+            track?.cover, Modifier.fillMaxSize(), dim = if (art) 0.22f else 0.42f,
+            maxBrightness = if (art) 0.34f else 0.26f, animated = settings.animatedBackground && !gesturing,
+            onBrightness = { brightness = it },
         )
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-            Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconBtn(R.drawable.ic_down_line, "Réduire", onClose)
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        when (page) { PlayerPage.Art -> if (snap.shared) "Écoute à ${snap.members.size}" else "En écoute"; PlayerPage.Lyrics -> "Paroles"; PlayerPage.Queue -> "File d'attente" },
-                        style = Type.Label, color = Ink.Secondary,
-                    )
-                    // Minuteur armé : le temps restant, sous le titre de la page.
-                    if (sleepLabel != null) Text("Arrêt dans $sleepLabel", style = Type.Caption, color = Ink.Accent, maxLines = 1)
-                    // Lecture déportée : le nom de l'appareil, sous le titre de la page.
-                    if (remoteName != null) Text("Sur $remoteName", style = Type.Caption, color = Ink.Accent, maxLines = 1)
-                }
-                // Le choix de l'appareil est en haut pour ne pas pousser « File » hors de la barre du bas.
-                IconBtn(
-                    if (remoteTarget != null) R.drawable.ic_headphone_fill else R.drawable.ic_headphone_line, "Appareils",
-                    { devicesOpen = true }, tint = if (remoteTarget != null) Ink.Accent else Ink.Primary,
-                )
-                // Le minuteur ne sert qu'en écoute seul : à plusieurs, une pause concernerait tout le monde.
-                if (!snap.shared) IconBtn(R.drawable.ic_time_line, "Minuteur de sommeil", { sleepOpen = true }, tint = if (sleepLabel != null) Ink.Accent else Ink.Primary)
-                IconBtn(R.drawable.ic_more_line, "Plus d'options", { track?.let(nav.trackMenu) }, enabled = track != null)
-            }
+        val density = LocalDensity.current
+        val statusBar = WindowInsets.statusBars.getTop(density)
+        val navBar = WindowInsets.navigationBars.getBottom(density)
+        val place = remember(density, constraints, statusBar, navBar, titleHeight, controlsHeight, sharp) {
+            with(density) { artPlace(constraints.maxWidth, constraints.maxHeight - navBar - controlsHeight - titleHeight, statusBar, sharp) }
+        }
+        if (controlsHeight > 0 && titleHeight > 0) {
+            PlayerArt(
+                cover = track?.cover,
+                playing = snap.anchor.playing,
+                nextCover = Gapless.afterSkip(snap)?.track?.cover,
+                hasNext = Gapless.canSkip(snap),
+                // « Précédent » recommence le titre après 5 s : la pochette voisine est alors la même.
+                previousCover = { if (vm.positionMs() > 5_000) track?.cover else snap.history.lastOrNull()?.track?.cover ?: track?.cover },
+                place = place,
+                shrink = shrink,
+                compact = !art,
+                onNext = { vm.send(Cmd.Skip) },
+                onPrevious = { vm.send(Cmd.Previous) },
+                onSeekBy = vm::seekBy,
+                onMenu = { menu = track },
+                onQueue = { onPage(PlayerPage.Queue) },
+                onExpand = { onPage(PlayerPage.Art) },
+                onSharp = { sharp = it },
+            )
+        }
+        // Voile sous l'heure et l'origine, plus dense sur une pochette claire.
+        if (place.full) {
+            val veil = 0.35f + 0.35f * brightness
+            Box(
+                Modifier.fillMaxWidth().height(with(density) { statusBar.toDp() } + 120.dp)
+                    .graphicsLayer { alpha = 1f - shrink.value.coerceIn(0f, 1f) }
+                    .background(Brush.verticalGradient(0f to Color.Black.copy(alpha = veil), 0.6f to Color.Black.copy(alpha = veil * 0.85f), 1f to Color.Transparent)),
+            )
+        }
 
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            Handle(onClose)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 AnimatedContent(
                     page, transitionSpec = { fadeIn(tween(Motion.Page, easing = Motion.Ease)) togetherWith fadeOut(tween(Motion.Fast)) }, label = "page",
                 ) { p ->
-                    when (p) {
-                        PlayerPage.Art -> ArtPage(
-                            cover = track?.cover,
-                            playing = snap.anchor.playing,
-                            nextCover = Gapless.afterSkip(snap)?.track?.cover,
-                            hasNext = Gapless.canSkip(snap),
-                            // « Précédent » recommence le titre après 5 s : la pochette voisine est alors la même.
-                            previousCover = { if (vm.positionMs() > 5_000) track?.cover else snap.history.lastOrNull()?.track?.cover ?: track?.cover },
-                            onNext = { vm.send(Cmd.Skip) },
-                            onPrevious = { vm.send(Cmd.Previous) },
-                        )
-                        PlayerPage.Lyrics -> LyricsPage(vm)
-                        PlayerPage.Queue -> QueuePage(vm, snap)
+                    if (p == PlayerPage.Art) {
+                        Origin(vm, sleepLabel, onTimer = { sleepOpen = true }, onOpenPlace = onClose)
+                    } else {
+                        Column(Modifier.fillMaxSize()) {
+                            // La pochette se range à gauche de cette ligne (voir artPlace).
+                            Box(Modifier.fillMaxWidth().height(HEADER).padding(start = SIDE + THUMB + 14.dp, end = 12.dp), contentAlignment = Alignment.CenterStart) {
+                                track?.let { TitleRow(it, vm, Type.Title, Type.Body, onMenu = { menu = track }, onLeave = onClose) }
+                            }
+                            if (p == PlayerPage.Lyrics) LyricsPage(vm) else QueuePage(vm, snap)
+                        }
                     }
                 }
             }
 
-            if (track != null) {
-                val favorites by vm.favoriteIds.collectAsStateWithLifecycle()
-                Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp).padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        // Un titre trop long défile ; avec « Réduire les animations », il est coupé.
-                        val reduce = LocalReduceMotion.current
-                        Text(
-                            track.title, style = Type.PlayerTitle, color = Ink.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = if (reduce) Modifier else Modifier.basicMarquee(iterations = Int.MAX_VALUE, repeatDelayMillis = 3_000, initialDelayMillis = 2_000),
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            DownloadBadge(LocalDownloads.current[track.id], size = 16.dp)
-                            if (track.explicit) ExplicitBadge()
-                            Text(track.artist, style = Type.PlayerArtist, color = Ink.Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    // « + » : ajouter le titre en cours à une playlist, sans passer par le menu.
-                    var picking by remember { mutableStateOf(false) }
-                    if (picking) PlaylistPicker(listOf(track), vm, onDismiss = { picking = false })
-                    IconBtn(R.drawable.ic_add_line, "Ajouter à une playlist", { picking = true }, background = Ink.FillHover)
-                    Spacer(Modifier.width(10.dp))
-                    // Une instance par titre : passer à un titre déjà en favori ne rejoue pas l'animation.
-                    key(track.id) { HeartButton(track.id in favorites, onToggle = { vm.toggleFavorite(track) }) }
+            AnimatedVisibility(
+                art && track != null,
+                enter = fadeIn(tween(Motion.Page)) + expandVertically(tween(Motion.Page, easing = Motion.Ease)),
+                exit = fadeOut(tween(Motion.Fast)) + shrinkVertically(tween(Motion.Page, easing = Motion.Ease)),
+            ) {
+                Box(Modifier.onSizeChanged { titleHeight = it.height }.padding(start = SIDE, end = SIDE - 6.dp)) {
+                    track?.let { TitleRow(it, vm, Type.PlayerTitle, Type.PlayerArtist, onMenu = { menu = track }, onLeave = onClose) }
                 }
             }
             // Paroles « en petit » : la ligne chantée, au-dessus de la barre, quand la pochette est affichée.
             val lyricsUi by vm.lyrics.collectAsStateWithLifecycle()
             val strip = (lyricsUi as? LyricsUi.Ready)?.takeIf { it.trackId == track?.id && it.lyrics.synced && it.lyrics.lines.isNotEmpty() }?.lyrics
             AnimatedVisibility(
-                page == PlayerPage.Art && strip != null,
+                art && strip != null,
                 enter = fadeIn(tween(Motion.Slow)) + expandVertically(tween(Motion.Slow, easing = Motion.Ease)),
                 exit = fadeOut(tween(Motion.Fast)) + shrinkVertically(tween(Motion.Slow, easing = Motion.Ease)),
             ) {
-                strip?.let { LyricStrip(it, vm, onOpen = { onPage(PlayerPage.Lyrics) }, modifier = Modifier.padding(horizontal = 28.dp).padding(top = 10.dp)) }
+                strip?.let { LyricStrip(it, vm, onOpen = { onPage(PlayerPage.Lyrics) }, modifier = Modifier.padding(horizontal = SIDE).padding(top = 10.dp)) }
             }
-            SeekBar(vm, Modifier.padding(horizontal = 28.dp).padding(top = 14.dp))
-            Transport(vm, snap)
-            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                PageToggle(R.drawable.ic_lyrics_line, R.drawable.ic_lyrics_fill, "Paroles", page == PlayerPage.Lyrics) { onPage(if (page == PlayerPage.Lyrics) PlayerPage.Art else PlayerPage.Lyrics) }
-                PageToggle(R.drawable.ic_group_line, R.drawable.ic_group_fill, if (snap.shared) "${snap.members.size}" else "Ensemble", snap.shared, onClick = nav.together)
-                PageToggle(R.drawable.ic_queue_line, R.drawable.ic_queue_line, "File", page == PlayerPage.Queue) { onPage(if (page == PlayerPage.Queue) PlayerPage.Art else PlayerPage.Queue) }
+            Column(Modifier.onSizeChanged { controlsHeight = it.height }) {
+                SeekBar(vm, Modifier.padding(horizontal = SIDE).padding(top = 10.dp))
+                Transport(vm, snap, Modifier.padding(top = 6.dp, bottom = 10.dp))
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val tab = Modifier.weight(1f)
+                    fun toggle(p: PlayerPage) = onPage(if (page == p) PlayerPage.Art else p)
+                    PlayerTab(if (page == PlayerPage.Lyrics) R.drawable.ic_lyrics_fill else R.drawable.ic_lyrics_line, "Paroles", page == PlayerPage.Lyrics, tab) { toggle(PlayerPage.Lyrics) }
+                    PlayerTab(
+                        if (snap.shared) R.drawable.ic_group_fill else R.drawable.ic_group_line, if (snap.shared) "À ${snap.members.size}" else "Ensemble",
+                        false, tab, tint = Ink.Accent.takeIf { snap.shared }, onClick = nav.together,
+                    )
+                    PlayerTab(
+                        if (remoteTarget != null) R.drawable.ic_headphone_fill else R.drawable.ic_headphone_line, "Appareil",
+                        false, tab, tint = Ink.Accent.takeIf { remoteTarget != null },
+                    ) { devicesOpen = true }
+                    PlayerTab(R.drawable.ic_queue_line, "File", page == PlayerPage.Queue, tab) { toggle(PlayerPage.Queue) }
+                }
             }
         }
+    }
+}
+
+/** Place de la pochette dans une fenêtre large de [width] px ; [controlsTop] : le haut du titre. */
+private fun Density.artPlace(width: Int, controlsTop: Int, statusBar: Int, sharp: Boolean): ArtPlace {
+    val top = controlsTop - STRIP.toPx()
+    val thumbTop = statusBar + (HANDLE + (HEADER - THUMB) / 2).toPx()
+    val thumb = Rect(Offset(SIDE.toPx(), thumbTop), Size(THUMB.toPx(), THUMB.toPx()))
+    val full = ArtLayout.fullHeight(width.toDp().value, top.toDp().value, sharp)
+    if (full != null) return ArtPlace(true, Rect(0f, 0f, width.toFloat(), full.dp.toPx()), thumb)
+    // En carte : un carré centré entre l'origine et le titre.
+    val from = statusBar + (HANDLE + 40.dp).toPx()
+    val side = minOf(width - (SIDE * 2).toPx(), top - from - 16.dp.toPx()).coerceAtLeast(0f)
+    return ArtPlace(false, Rect(Offset((width - side) / 2, from + (top - from - side) / 2), Size(side, side)), thumb)
+}
+
+/** Poignée du haut : le lecteur se tire vers le bas, ou se réduit en la touchant. */
+@Composable
+private fun Handle(onClose: () -> Unit) {
+    Box(Modifier.fillMaxWidth().height(HANDLE), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(width = 96.dp, height = HANDLE).semantics { contentDescription = "Réduire"; role = Role.Button }.pressable(onClick = onClose),
+            contentAlignment = Alignment.Center,
+        ) { Box(Modifier.size(width = 40.dp, height = 5.dp).clip(Radius.Pill).background(Color.White.copy(alpha = 0.6f))) }
+    }
+}
+
+/** D'où vient la musique, puis ce qui est en cours : minuteur, lecture sur un autre appareil. */
+@Composable
+private fun Origin(vm: AppViewModel, sleepLabel: String?, onTimer: () -> Unit, onOpenPlace: () -> Unit) {
+    val nav = LocalNav.current
+    val origin by vm.playOrigin.collectAsStateWithLifecycle()
+    val devices by vm.remoteDevices.collectAsStateWithLifecycle()
+    val target by vm.remoteTarget.collectAsStateWithLifecycle()
+    val open: (() -> Unit)? = when {
+        origin.session -> nav.together
+        origin.place != null -> ({ if (nav.openPlace(origin.place!!)) onOpenPlace() })
+        else -> null
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = SIDE), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(
+            (if (open != null) Modifier.clip(Radius.Pill).semantics { role = Role.Button }.pressable(onClick = open) else Modifier).padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(origin.label, style = Type.Label, color = Ink.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            if (open != null) Glyph(R.drawable.ic_right_line, tint = Ink.Primary, size = 16.dp)
+        }
+        if (sleepLabel != null) Text(
+            "Arrêt dans $sleepLabel", style = Type.Caption, color = Ink.Accent, maxLines = 1,
+            modifier = Modifier.clip(Radius.Pill).semantics { role = Role.Button }.pressable(onClick = onTimer).padding(horizontal = 12.dp, vertical = 4.dp),
+        )
+        devices.firstOrNull { it.id == target }?.let { Text("Sur ${it.name}", style = Type.Caption, color = Ink.Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    }
+}
+
+/** Titre et artiste, cœur et menu. Toucher l'artiste ouvre sa page. */
+@Composable
+private fun TitleRow(track: Track, vm: AppViewModel, title: TextStyle, artist: TextStyle, onMenu: () -> Unit, onLeave: () -> Unit) {
+    val nav = LocalNav.current
+    val favorites by vm.favoriteIds.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var searching by remember { mutableStateOf(false) }
+    val hasPage = track.artist.isNotBlank() && !LocalTrackId.isLocal(track.id)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            // Un titre trop long défile ; avec « Réduire les animations », il est coupé.
+            Text(
+                track.title, style = title, color = Ink.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = if (LocalReduceMotion.current) Modifier else Modifier.basicMarquee(iterations = Int.MAX_VALUE, repeatDelayMillis = 3_000, initialDelayMillis = 2_000),
+            )
+            Row(
+                if (!hasPage) Modifier else Modifier.semantics(mergeDescendants = true) { role = Role.Button }
+                    .pressable(onLongClick = null) {
+                        if (searching) return@pressable
+                        searching = true
+                        // Si le lecteur se ferme avant la réponse, la recherche s'arrête et rien ne s'ouvre.
+                        scope.launch {
+                            try { vm.findArtist(track)?.let { nav.artist(it); onLeave() } } finally { searching = false }
+                        }
+                    }.padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DownloadBadge(LocalDownloads.current[track.id], size = 16.dp)
+                if (track.explicit) ExplicitBadge()
+                Text(track.artist, style = artist, color = Ink.Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (hasPage) Glyph(R.drawable.ic_right_line, tint = Ink.Secondary, size = 16.dp)
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        // Une instance par titre : passer à un titre déjà en favori ne rejoue pas l'animation.
+        key(track.id) { HeartButton(track.id in favorites, onToggle = { vm.toggleFavorite(track) }) }
+        IconBtn(R.drawable.ic_more_line, "Plus d'options", onMenu)
     }
 }
 
@@ -217,5 +366,3 @@ private fun PlainLyrics(lyrics: Lyrics) {
         Spacer(Modifier.height(40.dp))
     }
 }
-
-// --- File d'attente ---

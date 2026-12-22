@@ -1,5 +1,6 @@
 package fr.lulu.unison.ui.screens
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
@@ -55,8 +56,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -109,16 +117,20 @@ fun rememberDuration(vm: AppViewModel): Long {
     return duration
 }
 
+/** Bouton du bas du lecteur : icône et libellé, tous de la même largeur. */
 @Composable
-internal fun PageToggle(iconOff: Int, iconOn: Int, label: String, active: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier.height(40.dp).clip(Radius.Pill).background(if (active) Ink.FillStrong else Color.Transparent).pressable(onClick = onClick).padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
+internal fun PlayerTab(@DrawableRes icon: Int, label: String, active: Boolean, modifier: Modifier = Modifier, tint: Color? = null, onClick: () -> Unit) {
+    val color = tint ?: if (active) Ink.Primary else Ink.Secondary
+    Column(
+        modifier.clip(Radius.Item).background(if (active) Ink.FillStrong else Color.Transparent)
+            .semantics(mergeDescendants = true) { role = Role.Button; selected = active }
+            .pressable(onClick = onClick).padding(horizontal = 4.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Glyph(if (active) iconOn else iconOff, tint = if (active) Ink.Primary else Ink.Secondary, size = 20.dp)
-        Spacer(Modifier.width(8.dp))
+        Glyph(icon, tint = color, size = 22.dp)
+        Spacer(Modifier.height(4.dp))
         // Le nombre de personnes dans la session roule quand quelqu'un arrive ou part.
-        RollingText(label, style = Type.Label, color = if (active) Ink.Primary else Ink.Secondary)
+        RollingText(label, style = Type.Caption, color = color, maxLines = 1)
     }
 }
 
@@ -152,6 +164,15 @@ fun SeekBar(vm: AppViewModel, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth()) {
         Box(
             Modifier.fillMaxWidth().height(28.dp)
+                .semantics {
+                    contentDescription = "Position dans le titre"
+                    if (enabled) {
+                        val at = (second * 1000).coerceIn(0, duration)
+                        stateDescription = "${formatTime(at)} sur ${formatTime(duration)}"
+                        progressBarRangeInfo = ProgressBarRangeInfo(at.toFloat(), 0f..duration.toFloat())
+                        setProgress { vm.send(Cmd.Seek(it.toLong().coerceIn(0, duration))); true }
+                    }
+                }
                 .pointerInput(enabled) {
                     if (!enabled) return@pointerInput
                     detectTapGestures { o -> vm.send(Cmd.Seek(((o.x / size.width).coerceIn(0f, 1f) * vm.durationMs()).toLong())) }
@@ -186,7 +207,7 @@ fun SeekBar(vm: AppViewModel, modifier: Modifier = Modifier) {
             val shownMs = if (dragging) (dragFraction * duration).toLong() else (second * 1000).coerceAtMost(if (duration > 0) duration else Long.MAX_VALUE)
             Text(formatTime(shownMs), style = Type.Time, color = Ink.Secondary, modifier = Modifier.align(Alignment.CenterStart))
             QualityBadge(player.quality, player.format, player.upgrading, Modifier.align(Alignment.Center))
-            Text(if (duration > 0) formatTime(duration) else "–:––", style = Type.Time, color = Ink.Secondary, modifier = Modifier.align(Alignment.CenterEnd))
+            Text(if (duration > 0) "−" + formatTime(duration - shownMs) else "–:––", style = Type.Time, color = Ink.Secondary, modifier = Modifier.align(Alignment.CenterEnd))
         }
     }
 }
@@ -234,25 +255,24 @@ private fun QualityBadge(tier: QualityTier?, format: String?, upgrading: Boolean
 }
 
 @Composable
-internal fun Transport(vm: AppViewModel, snap: SessionSnapshot) {
+internal fun Transport(vm: AppViewModel, snap: SessionSnapshot, modifier: Modifier = Modifier) {
     val player by vm.player.collectAsStateWithLifecycle()
     val has = snap.anchor.item != null
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
+        modifier.fillMaxWidth().padding(horizontal = 18.dp),
         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
     ) {
         ModeBtn(R.drawable.ic_shuffle_line, if (snap.shuffle) "Désactiver l'aléatoire" else "Activer l'aléatoire", snap.shuffle, vm::toggleShuffle)
-        IconBtn(R.drawable.ic_prev_fill, "Précédent", { vm.send(Cmd.Previous) }, size = 56.dp, iconSize = 30.dp, enabled = has)
+        IconBtn(R.drawable.ic_prev_fill, "Précédent", { vm.send(Cmd.Previous) }, size = 60.dp, iconSize = 40.dp, enabled = has)
         PlayPauseButton(
             playing = snap.anchor.playing,
             buffering = player.buffering && snap.anchor.playing,
             onClick = vm::togglePlay,
-            modifier = Modifier.size(72.dp).clip(CircleShape).background(Ink.ButtonBg),
-            iconSize = 32.dp,
-            tint = Ink.ButtonText,
+            modifier = Modifier.size(76.dp),
+            iconSize = 56.dp,
             enabled = has || snap.queue.isNotEmpty(),
         )
-        IconBtn(R.drawable.ic_next_fill, "Suivant", { vm.send(Cmd.Skip) }, size = 56.dp, iconSize = 30.dp, enabled = has)
+        IconBtn(R.drawable.ic_next_fill, "Suivant", { vm.send(Cmd.Skip) }, size = 60.dp, iconSize = 40.dp, enabled = has)
         val icon = if (snap.repeat == RepeatMode.ONE) R.drawable.ic_repeat_one_line else R.drawable.ic_repeat_line
         ModeBtn(icon, "Répéter", snap.repeat != RepeatMode.OFF, {
             val next = RepeatMode.entries[(snap.repeat.ordinal + 1) % RepeatMode.entries.size]

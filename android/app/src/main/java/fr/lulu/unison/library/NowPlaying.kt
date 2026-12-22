@@ -1,6 +1,10 @@
 package fr.lulu.unison.library
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -18,6 +22,10 @@ class NowPlayingContext(private val file: File) {
     @Volatile private var ids: Set<String> = emptySet()
     @Volatile private var loaded = false
 
+    private val _changes = MutableStateFlow(0)
+    /** Avance à chaque file lancée : le lecteur relit alors [contextOf]. */
+    val changes: StateFlow<Int> = _changes.asStateFlow()
+
     /** Contexte du titre [trackId], s'il vient de la file lancée depuis un contexte. */
     suspend fun contextOf(trackId: String): PlayContext? {
         if (!loaded) load()
@@ -29,6 +37,7 @@ class NowPlayingContext(private val file: File) {
         context = ctx
         ids = if (ctx == null) emptySet() else trackIds.toHashSet()
         loaded = true
+        _changes.update { it + 1 }
         withContext(Dispatchers.IO) {
             runCatching {
                 if (ctx == null) { file.delete(); return@runCatching }

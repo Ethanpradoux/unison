@@ -6,6 +6,9 @@ import fr.lulu.unison.model.RepeatMode
 import fr.lulu.unison.model.SessionSnapshot
 import fr.lulu.unison.model.Track
 
+/** Au-delà de 5 s, ou sans titre avant, « précédent » relance le titre en cours. Partagé avec le lecteur, qui montre la pochette vers laquelle on va. */
+fun previousRestarts(s: SessionSnapshot, now: Long): Boolean = s.history.isEmpty() || s.anchor.positionAt(now) > 5_000
+
 /**
  * Règles de la file, sans effet de bord : l'hôte les applique à son état et diffuse le résultat.
  * Seul, le téléphone est son propre hôte.
@@ -90,7 +93,7 @@ class SessionLogic(
         Cmd.Previous -> {
             val t = now()
             val prev = s.history.lastOrNull()
-            if (s.anchor.positionAt(t) > 5_000 || prev == null) {
+            if (prev == null || previousRestarts(s, t)) {
                 s.copy(anchor = s.anchor.copy(positionMs = 0, hostTimeMs = t)).bump()
             } else {
                 s.copy(

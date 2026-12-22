@@ -4,6 +4,8 @@ import fr.lulu.unison.library.ContextKind
 import fr.lulu.unison.library.PlayContext
 import fr.lulu.unison.model.QueueItem
 import fr.lulu.unison.model.SessionSnapshot
+import fr.lulu.unison.model.Track
+import fr.lulu.unison.playback.Gapless
 import fr.lulu.unison.youtube.ArtistItem
 import fr.lulu.unison.youtube.YtParser
 import java.text.Normalizer
@@ -39,6 +41,58 @@ object ArtistMatch {
 
     private fun key(s: String) = Normalizer.normalize(s.trim().lowercase(), Normalizer.Form.NFD).replace(accents, "")
 }
+
+/** Pochette d'un titre dans la rangée du lecteur. */
+data class ArtSlide(val id: String, val cover: String?)
+
+/** Rangée de pochettes du lecteur : deux titres passés, celui en cours, deux à venir. Assez pour glisser vite sans tomber sur un vide. */
+data class ArtSlides(val current: ArtSlide, val before: List<ArtSlide> = emptyList(), val after: List<ArtSlide> = emptyList()) {
+    /** Pochette à [i] places du titre en cours : négatif à gauche, positif à droite. */
+    fun at(i: Int): ArtSlide? = when {
+        i == 0 -> current
+        i > 0 -> after.getOrNull(i - 1)
+        else -> before.getOrNull(-i - 1)
+    }
+
+    /** Place de [target] dans la rangée ; 0 s'il n'y est pas. */
+    fun shift(target: String?): Int = if (target == null) 0 else (-REACH..REACH).firstOrNull { at(it)?.id == target } ?: 0
+
+    /** Les pochettes et leur place, sans doublon. [restart] : à gauche, celle du titre en cours. */
+    fun placed(restart: Boolean): List<Pair<Int, ArtSlide>> =
+        listOf(0, 1, -1, 2, -2).mapNotNull { i ->
+            (if (i == -1 && restart) ArtSlide("relance", current.cover) else at(i))?.let { i to it }
+        }.distinctBy { it.second.id }
+
+    companion object {
+        private const val REACH = 2
+
+        fun of(s: SessionSnapshot, cover: (Track) -> String?): ArtSlides? {
+            fun slide(item: QueueItem) = ArtSlide(item.uid, cover(item.track))
+            val next = if (Gapless.canSkip(s)) Gapless.afterSkip(s) else null
+            val second = s.queue.getOrNull(1)?.takeIf { next?.uid == s.queue.first().uid }
+            return ArtSlides(slide(s.anchor.item ?: return null), s.history.takeLast(REACH).reversed().map(::slide), listOfNotNull(next, second).map(::slide))
+        }
+    }
+}
+
+/** Sens d'un glissement : 1 vers le titre suivant, -1 vers le précédent, 0 si le geste est trop court. */
+object Swipe {
+    private const val FLING = 1_100f
+
+    /** Vitesse en px/s : celle [measured], ou la moyenne du geste s'il a eu trop peu de points pour la mesurer. */
+    fun velocity(measured: Float, dragged: Float, durationMs: Long): Float =
+        if (measured == 0f && durationMs in 1..200) dragged * 1000 / durationMs else measured
+
+    /** [dragged] : chemin du doigt depuis qu'il s'est posé, même si la pochette bougeait encore. */
+    fun direction(dragged: Float, velocity: Float, width: Float): Int = when {
+        dragged < 0 && (dragged < -width * 0.28f || velocity < -FLING) -> 1
+        dragged > 0 && (dragged > width * 0.28f || velocity > FLING) -> -1
+        else -> 0
+    }
+}
+
+/** Taille demandée pour la grande pochette du lecteur. */
+const val PLAYER_ART_PX = 1080
 
 /** Pochette bord à bord, ou en carte quand l'agrandir la rendrait floue ou qu'il n'y a pas la place. */
 object ArtLayout {

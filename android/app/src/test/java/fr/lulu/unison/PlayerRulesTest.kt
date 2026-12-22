@@ -84,4 +84,26 @@ class PlayerRulesTest {
         assertTrue(ArtLayout.isVideoThumbnail("https://i.ytimg.com/vi/abc/hq720.jpg"))
         assertFalse(ArtLayout.isVideoThumbnail("https://lh3.googleusercontent.com/abc=w120-h120"))
     }
+
+    private fun slide(id: String) = fr.lulu.unison.ui.ArtSlide(id, "cover-$id")
+    private val row = fr.lulu.unison.ui.ArtSlides(slide("c"), listOf(slide("b"), slide("a")), listOf(slide("d"), slide("e")))
+
+    @Test fun `la rangee sait ou est le titre vise`() {
+        assertEquals(listOf("a", "b", "c", "d", "e"), (-2..2).map { row.at(it)?.id })
+        assertEquals(1, row.shift("d")); assertEquals(-2, row.shift("a"))
+        assertEquals(0, row.shift("c")); assertEquals(0, row.shift("inconnu")); assertEquals(0, row.shift(null))
+        assertEquals("cover-c", row.placed(restart = true).first { it.first == -1 }.second.cover)
+        // Une file qui boucle sur le même titre ne donne pas deux fois la même pochette.
+        val loop = row.copy(after = listOf(slide("c")))
+        assertEquals(listOf("c", "b", "a"), loop.placed(false).map { it.second.id })
+    }
+
+    @Test fun `le sens du glissement suit le doigt`() {
+        val swipe = fr.lulu.unison.ui.Swipe
+        assertEquals(1, swipe.direction(-400f, 0f, 1000f)); assertEquals(-1, swipe.direction(400f, 0f, 1000f))
+        assertEquals(1, swipe.direction(-50f, -2_000f, 1000f)); assertEquals(0, swipe.direction(-50f, 0f, 1000f))
+        assertEquals(-2_000f, swipe.velocity(0f, -200f, 100), 0.1f); assertEquals(0f, swipe.velocity(0f, -200f, 900), 0.1f)
+        assertEquals(500f, swipe.velocity(500f, -200f, 100), 0.1f)
+        assertEquals(0, swipe.direction(-50f, 2_000f, 1000f)); assertEquals(0, swipe.direction(0f, 0f, 1000f))
+    }
 }

@@ -167,6 +167,7 @@ import fr.lulu.unison.ui.theme.Radius
 import fr.lulu.unison.ui.theme.Type
 import fr.lulu.unison.ui.theme.UnisonTheme
 import fr.lulu.unison.youtube.BrowseRef
+import fr.lulu.unison.youtube.coverOf
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
@@ -373,13 +374,14 @@ private fun App(vm: AppViewModel, onboarding: OnboardingViewModel, incoming: Str
     val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomInset = navBar + 76.dp + if (current != null) 72.dp else 0.dp
     val backdrop = rememberLayerBackdrop()
+    val albumCovers by vm.albumCovers.collectAsStateWithLifecycle()
 
     CompositionLocalProvider(LocalDownloads provides downloads, LocalReduceMotion provides settings.reduceMotion, LocalPageBack provides pageBack) {
         Box(Modifier.fillMaxSize().background(Ink.Canvas)) {
             // Sous la présentation, l'app ne doit pas être lue par un lecteur d'écran.
             val hidden = if (gate == OnboardingGate.Closed) Modifier else Modifier.clearAndSetSemantics {}
             Box(Modifier.fillMaxSize().then(hidden).layerBackdrop(backdrop)) {
-                KawarpBackground(current?.track?.cover, Modifier.fillMaxSize(), dim = 0.6f, maxBrightness = 0.22f, animated = settings.animatedBackground && !playerCovers && gate == OnboardingGate.Closed)
+                KawarpBackground(albumCovers.coverOf(current?.track), Modifier.fillMaxSize(), dim = 0.6f, maxBrightness = 0.22f, animated = settings.animatedBackground && !playerCovers && gate == OnboardingGate.Closed)
                 CompositionLocalProvider(LocalNav provides nav, LocalBottomInset provides bottomInset) {
                     NavHost(
                         navController, startDestination = Tab.Home.route, modifier = Modifier.fillMaxSize(),
@@ -502,6 +504,7 @@ private fun App(vm: AppViewModel, onboarding: OnboardingViewModel, incoming: Str
 private fun MiniPlayer(vm: AppViewModel, track: Track, onOpen: () -> Unit) {
     val player by vm.player.collectAsStateWithLifecycle()
     val playing by vm.playing.collectAsStateWithLifecycle()
+    val albumCovers by vm.albumCovers.collectAsStateWithLifecycle()
     val position = rememberPositionState(vm, 250)
     val duration = rememberDuration(vm)
     // Le verre et le glisser vers le haut sont ceux du lecteur réduit (PlayerSheet).
@@ -521,7 +524,7 @@ private fun MiniPlayer(vm: AppViewModel, track: Track, onOpen: () -> Unit) {
                 label = "titre",
             ) { t ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Cover(t.cover, 46.dp, shape = Radius.Control)
+                    Cover(albumCovers.coverOf(t).orEmpty(), 46.dp, shape = Radius.Control)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(t.title, style = Type.Row, color = Ink.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis)

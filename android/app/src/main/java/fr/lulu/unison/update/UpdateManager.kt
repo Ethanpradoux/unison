@@ -1,11 +1,8 @@
 package fr.lulu.unison.update
 
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
-import android.net.Uri
-import android.provider.Settings
 import android.util.Log
 import fr.lulu.unison.BuildConfig
 import kotlinx.coroutines.CoroutineScope
@@ -15,18 +12,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.io.File
-import java.security.MessageDigest
 
 sealed interface UpdateState {
     data object Idle : UpdateState
@@ -47,23 +38,15 @@ sealed interface UpdateState {
 class UpdateManager(
     private val context: Context,
     private val http: OkHttpClient,
+    private val apk: ApkInstaller,
     private val currentVersion: String = BuildConfig.VERSION_NAME,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val json = Json { ignoreUnknownKeys = true }
     private val dir get() = File(context.cacheDir, "update").apply { mkdirs() }
 
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state.asStateFlow()
     private var job: Job? = null
-
-    @Serializable private data class GhAsset(
-        val name: String = "", val size: Long = 0, val browser_download_url: String = "", val digest: String? = null,
-    )
-    @Serializable private data class GhRelease(
-        val tag_name: String = "", val body: String? = null, val draft: Boolean = false,
-        val prerelease: Boolean = false, val assets: List<GhAsset> = emptyList(),
-    )
 
     /** Cherche une version plus récente. [manual] : affiche aussi « à jour » et les erreurs réseau. */
     fun check(manual: Boolean = false) {
@@ -82,20 +65,14 @@ class UpdateManager(
     }
 
     private fun fetchLatest(): Release? {
-        val req = Request.Builder().url(API).header("Accept", "application/vnd.github+json").build()
-        val gh = http.newCall(req).execute().use { r ->
-            if (r.code == 404) return null
-            check(r.isSuccessful) { "HTTP ${r.code}" }
-            json.decodeFromString<GhRelease>(r.body.string())
-        }
-        if (gh.draft || gh.prerelease) return null
-        val apk = gh.assets.firstOrNull { it.name.endsWith(".apk") && it.browser_download_url.startsWith(TRUSTED_PREFIX) } ?: return null
+        val gh = GitHub.latest(http, REPO) ?: return null
+        val apk = gh.assets.firstOrNull { it.name.endsWith(".apk") && it.browser_download_url.startsWith(GitHub.downloads(REPO)) } ?: return null
         return Release(
             version = gh.tag_name.removePrefix("v"),
             notes = gh.body.orEmpty().trim(),
             apkUrl = apk.browser_download_url,
             sizeBytes = apk.size,
-            sha256 = apk.digest?.removePrefix("sha256:")?.takeIf { it.length == 64 },
+            sha256 = apk.sha256,
         )
     }
 
@@ -117,32 +94,7 @@ class UpdateManager(
     private suspend fun downloadTo(release: Release): File {
         _state.value = UpdateState.Downloading(release, null)
         val target = File(dir, "Unison-${release.version}.apk")
-        val part = File(dir, "download.part")
-        val req = Request.Builder().url(release.apkUrl).build()
-        val sha = MessageDigest.getInstance("SHA-256")
-        http.newBuilder().readTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build().newCall(req).execute().use { r ->
-            check(r.isSuccessful) { "Téléchargement refusé (HTTP ${r.code})" }
-            val body = r.body
-            val total = body.contentLength().takeIf { it > 0 } ?: release.sizeBytes
-            var done = 0L
-            part.outputStream().use { out ->
-                val buf = ByteArray(64 * 1024)
-                body.byteStream().use { input ->
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        out.write(buf, 0, n); sha.update(buf, 0, n)
-                        done += n
-                        if (total > 0) _state.value = UpdateState.Downloading(release, (done.toFloat() / total).coerceIn(0f, 1f))
-                    }
-                }
-            }
-        }
-        val hex = sha.digest().joinToString("") { "%02x".format(it) }
-        check(release.sha256 == null || release.sha256.equals(hex, ignoreCase = true)) { "Fichier corrompu (empreinte différente)" }
-        target.delete()
-        check(part.renameTo(target)) { "Impossible d'enregistrer le fichier" }
+        ApkInstaller.download(http, release.apkUrl, release.sizeBytes, release.sha256, target) { _state.value = UpdateState.Downloading(release, it) }
         verifyApk(target, release)
         return target
     }
@@ -155,11 +107,8 @@ class UpdateManager(
         check(info.longVersionCode > current) { "Cette version n'est pas plus récente" }
     }
 
-    fun canInstall() = context.packageManager.canRequestPackageInstalls()
-
-    /** Ouvre le réglage Android « Installer des applis inconnues » pour Unison. */
-    fun permissionIntent(): Intent =
-        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    fun canInstall() = apk.canInstall()
+    fun permissionIntent(): Intent = apk.permissionIntent()
 
     /** À appeler au retour des réglages : reprend l'installation si l'autorisation est accordée. */
     fun resumeAfterPermission() {
@@ -172,22 +121,7 @@ class UpdateManager(
     private suspend fun install(release: Release, file: File) = withContext(Dispatchers.IO) {
         if (!canInstall()) { _state.value = UpdateState.NeedsPermission(release); return@withContext }
         _state.value = UpdateState.Installing(release)
-        val installer = context.packageManager.packageInstaller
-        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
-            setAppPackageName(context.packageName)
-            setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
-        }
-        val id = installer.createSession(params)
-        installer.openSession(id).use { session ->
-            file.inputStream().use { input ->
-                session.openWrite("unison.apk", 0, file.length()).use { out ->
-                    input.copyTo(out); session.fsync(out)
-                }
-            }
-            val intent = Intent(context, UpdateInstallReceiver::class.java).setPackage(context.packageName)
-            val pi = PendingIntent.getBroadcast(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
-            session.commit(pi.intentSender)
-        }
+        apk.install(file, context.packageName, ApkTarget.UNISON, askUser = false)
     }
 
     /** Résultat renvoyé par le système (voir [UpdateInstallReceiver]). */
@@ -217,7 +151,5 @@ class UpdateManager(
     companion object {
         private const val TAG = "UnisonUpdate"
         private const val REPO = "LuckyTheCookie/unison"
-        private const val API = "https://api.github.com/repos/$REPO/releases/latest"
-        private const val TRUSTED_PREFIX = "https://github.com/$REPO/releases/download/"
     }
 }

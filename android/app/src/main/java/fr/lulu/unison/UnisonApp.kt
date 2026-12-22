@@ -50,7 +50,9 @@ import fr.lulu.unison.model.SessionSnapshot
 import fr.lulu.unison.session.RemoteSession
 import fr.lulu.unison.account.Resume
 import fr.lulu.unison.session.Cmd
+import fr.lulu.unison.update.ApkInstaller
 import fr.lulu.unison.update.UpdateManager
+import fr.lulu.unison.youtube.MicroGInstaller
 import fr.lulu.unison.wrapped.WrappedLog
 import fr.lulu.unison.youtube.HomeCache
 import fr.lulu.unison.library.ArtistFeedCache
@@ -226,7 +228,9 @@ class AppGraph(private val app: Application) {
     val connectivity = Connectivity(app)
     val downloads = Downloads(app, mediaHttp, resolver, library, lyrics, prefs, mediaDb, scope)
     val playback = PlaybackController(app, sessions, resolver, prefs, mediaHttp, mediaDb, downloads, connectivity, localMusic, streamGuard)
-    val updates = UpdateManager(app, http)
+    private val apkInstaller = ApkInstaller(app)
+    val updates = UpdateManager(app, http, apkInstaller)
+    val microG = MicroGInstaller(app, http, apkInstaller)
     val subscriptions = Subscriptions(library, catalog, scope)
     val importer = Importer(app, library, catalog, scope, YouTubeCatalog(youtube, signedIn = true), DeezerLists(http), followArtists = subscriptions::importArtists)
     private val feedback = app.getSharedPreferences("recommendations", 0)

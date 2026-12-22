@@ -4,6 +4,7 @@ import fr.lulu.unison.model.Track
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 
@@ -45,6 +46,8 @@ interface MusicCatalog {
     suspend fun track(videoId: String): Track?
     /** Tous les avis de YouTube Music sur ce qui ressemble à [videoId]. */
     suspend fun explore(videoId: String): Explored = Explored(radio = radio(videoId))
+    /** Les artistes en tête des classements de chaque pays de [countries] ; un classement illisible reste vide. */
+    suspend fun chartArtists(countries: List<String>): List<List<ArtistItem>> = countries.map { emptyList() }
 }
 
 /** La page complétée par sa suite [next]. */
@@ -146,6 +149,12 @@ class YouTubeCatalog(private val yt: YouTubeEngine, private val signedIn: Boolea
             similar = YtParser.similarSongs(sections).filter { it.id != videoId },
             artists = YtParser.similarArtists(sections),
         )
+    }
+
+    override suspend fun chartArtists(countries: List<String>): List<List<ArtistItem>> = coroutineScope {
+        countries.map { country ->
+            async { attempt { yt.chartsRaw(country).let { parse { YtParser.sections(it) } } }.orEmpty().flatMap { it.items }.filterIsInstance<ArtistItem>().distinctBy { it.browseId } }
+        }.awaitAll()
     }
 
     private suspend fun <T> attempt(block: suspend () -> T): T? =

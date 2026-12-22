@@ -63,7 +63,6 @@ import fr.lulu.unison.ui.AppViewModel
 import fr.lulu.unison.ui.Load
 import fr.lulu.unison.ui.LocalBottomInset
 import fr.lulu.unison.ui.LocalNav
-import fr.lulu.unison.ui.YouTubeSignIn
 import fr.lulu.unison.ui.components.CenterBox
 import fr.lulu.unison.ui.components.Cover
 import fr.lulu.unison.ui.components.GlassButton
@@ -88,14 +87,22 @@ private val CsvTypes = arrayOf("text/*", "application/csv", "application/vnd.ms-
 @Composable
 fun ImportScreen(vm: AppViewModel) {
     val nav = LocalNav.current
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        TopBar("Importer une bibliothèque", onBack = nav.back)
+        ImportFlow(vm, onDone = nav.back) { pickFile -> Intro(vm, onPick = pickFile) }
+    }
+}
+
+/** L'import lui-même, du choix des playlists au bilan. [idle] : ce qui s'affiche tant que rien n'est commencé. */
+@Composable
+internal fun ImportFlow(vm: AppViewModel, onDone: () -> Unit, modifier: Modifier = Modifier, idle: @Composable (pickFile: () -> Unit) -> Unit) {
     val state by vm.importState.collectAsStateWithLifecycle()
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::openImport) }
     var manual by remember { mutableStateOf<ImportEntry.Song?>(null) }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        TopBar("Importer une bibliothèque", onBack = nav.back)
+    Column(modifier) {
         when (val s = state) {
-            ImportUi.Idle -> Intro(vm, onPick = { pick.launch(CsvTypes) })
+            ImportUi.Idle -> idle { pick.launch(CsvTypes) }
             ImportUi.Reading -> CenterBox(Modifier.fillMaxSize()) { Spinner() }
             is ImportUi.Choose -> Choose(s, onImport = { lists, favorites -> vm.importLists(s, lists, favorites) }, onCancel = vm::dismissImport)
             is ImportUi.Fetching -> ProgressPanel("Lecture des playlists…", "${s.done} sur ${s.total}", s.done, s.total)
@@ -114,7 +121,7 @@ fun ImportScreen(vm: AppViewModel) {
             }
             is ImportUi.Ready -> Preview(s, onStart = vm::startImport, onCancel = vm::cancelImport)
             is ImportUi.Running -> Progress(s)
-            is ImportUi.Finished -> Report(s.name, s.report, onManual = { manual = it }, onRetry = vm::startImport, onDone = { vm.dismissImport(); nav.back() })
+            is ImportUi.Finished -> Report(s.name, s.report, onManual = { manual = it }, onRetry = vm::startImport, onDone = { vm.dismissImport(); onDone() })
         }
     }
     manual?.let { entry -> ManualMatch(entry, vm, onDismiss = { manual = null }) }
@@ -122,31 +129,15 @@ fun ImportScreen(vm: AppViewModel) {
 
 @Composable
 private fun Intro(vm: AppViewModel, onPick: () -> Unit) {
-    val login by vm.youtubeLogin.collectAsStateWithLifecycle()
-    val signIn by vm.youtubeSignIn.collectAsStateWithLifecycle()
-    val connected by vm.offerYouTubeImport.collectAsStateWithLifecycle()
-    val connect = rememberYouTubeSignIn(vm)
-    // Connecté depuis cet écran : c'est pour importer, inutile de reposer la question.
-    LaunchedEffect(connected) { if (connected) vm.openYouTubeImport() }
-    var link by rememberSaveable { mutableStateOf("") }
-
     Column(
         Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = Space.Gutter).padding(bottom = LocalBottomInset.current + 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         ImportCard(R.drawable.ic_music_line, "Importer depuis YouTube Music", "Tes playlists et tes titres aimés, copiés tels quels. Tu choisis lesquels.") {
-            when {
-                login != null -> PrimaryButton("Choisir mes playlists", vm::openYouTubeImport, Modifier.fillMaxWidth())
-                !vm.microGInstalled() -> Text("$MICROG_MISSING Sinon, colle le lien d'une playlist publique ci-dessous.", style = Type.Caption, color = Ink.Tertiary)
-                signIn != YouTubeSignIn.Idle -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Spinner() }
-                else -> PrimaryButton("Se connecter avec microG", connect, Modifier.fillMaxWidth())
-            }
+            YouTubeImportAction(vm)
         }
         ImportCard(R.drawable.ic_link_line, "Importer avec un lien", "Une playlist publique YouTube Music ou Deezer, ou un profil Deezer public pour voir toutes ses playlists.") {
-            val submit = { if (link.isNotBlank()) vm.openImportLink(link) }
-            InputField(link, { link = it.take(500) }, "Colle le lien ici", R.drawable.ic_link_line, ImeAction.Go, submit)
-            Spacer(Modifier.height(12.dp))
-            PrimaryButton("Continuer", submit, Modifier.fillMaxWidth(), enabled = link.isNotBlank())
+            LinkImportAction(vm)
         }
         ImportCard(
             R.drawable.ic_import_line, "Importer un fichier CSV",
@@ -154,6 +145,31 @@ private fun Intro(vm: AppViewModel, onPick: () -> Unit) {
                 "Favoris, playlists et artistes suivis sont repris.",
         ) { GlassButton("Choisir un fichier CSV", onPick, Modifier.fillMaxWidth()) }
     }
+}
+
+/** Se connecter à YouTube (en installant microG s'il manque), puis choisir ses playlists. */
+@Composable
+private fun YouTubeImportAction(vm: AppViewModel) {
+    val login by vm.youtubeLogin.collectAsStateWithLifecycle()
+    ImportOnceSignedIn(vm)
+    if (login != null) PrimaryButton("Choisir mes playlists", vm::openYouTubeImport, Modifier.fillMaxWidth())
+    else YouTubeConnect(vm, thenPlaylists = true)
+}
+
+/** Connecté depuis un écran d'import : c'est pour importer, inutile de reposer la question. */
+@Composable
+internal fun ImportOnceSignedIn(vm: AppViewModel) {
+    val connected by vm.offerYouTubeImport.collectAsStateWithLifecycle()
+    LaunchedEffect(connected) { if (connected) vm.openYouTubeImport() }
+}
+
+@Composable
+private fun LinkImportAction(vm: AppViewModel) {
+    var link by rememberSaveable { mutableStateOf("") }
+    val submit = { if (link.isNotBlank()) vm.openImportLink(link) }
+    InputField(link, { link = it.take(500) }, "Colle le lien ici", R.drawable.ic_link_line, ImeAction.Go, submit)
+    Spacer(Modifier.height(12.dp))
+    PrimaryButton("Continuer", submit, Modifier.fillMaxWidth(), enabled = link.isNotBlank())
 }
 
 @Composable
@@ -254,7 +270,7 @@ private fun Option(title: String, detail: String, checked: Boolean, role: Role, 
 
 /** Champ d'une ligne, avec son icône et un bouton pour l'effacer. */
 @Composable
-private fun InputField(value: String, onChange: (String) -> Unit, hint: String, icon: Int, action: ImeAction, onSubmit: () -> Unit, modifier: Modifier = Modifier) {
+internal fun InputField(value: String, onChange: (String) -> Unit, hint: String, icon: Int, action: ImeAction, onSubmit: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier.fillMaxWidth().height(50.dp).clip(Radius.Item).background(Ink.FillHover).padding(start = 14.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

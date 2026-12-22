@@ -63,17 +63,20 @@ class Subscriptions(
      * Suit les artistes d'un import, retrouvés par une recherche d'artiste.
      * Renvoie le nombre d'artistes suivis et les noms restés introuvables.
      */
-    suspend fun importArtists(entries: List<ImportEntry.Artist>): Pair<Int, List<String>> = coroutineScope {
-        if (entries.isEmpty()) return@coroutineScope 0 to emptyList()
-        val gate = Semaphore(3)
-        val found = entries.distinctBy { ImportMatch.norm(it.name) }.map { e ->
-            async {
-                gate.withPermit { e to ImportMatch.bestArtist(e.name, searchArtists(e.name)) }
-            }
-        }.awaitAll()
+    suspend fun importArtists(entries: List<ImportEntry.Artist>): Pair<Int, List<String>> {
+        if (entries.isEmpty()) return 0 to emptyList()
+        val found = findArtists(entries.map { it.name })
         val rows = found.mapNotNull { (_, a) -> a?.let { SubscriptionRow(it.browseId, it.title, it.thumbnail, 0) } }
         library.subscribe(rows)
-        rows.size to found.filter { it.second == null }.map { it.first.name }
+        return rows.size to found.filter { it.second == null }.map { it.first }
+    }
+
+    /** Cherche des artistes par leur nom, sans les suivre ; null pour un nom introuvable. Deux écritures d'un même nom n'en font qu'un. */
+    suspend fun findArtists(names: List<String>): List<Pair<String, ArtistItem?>> = coroutineScope {
+        val gate = Semaphore(3)
+        names.distinctBy { ImportMatch.norm(it) }.map { name ->
+            async { gate.withPermit { name to ImportMatch.bestArtist(name, searchArtists(name)) } }
+        }.awaitAll()
     }
 
     /** Recherche d'artistes, retentée deux fois : YouTube refuse parfois quelques requêtes d'affilée. */

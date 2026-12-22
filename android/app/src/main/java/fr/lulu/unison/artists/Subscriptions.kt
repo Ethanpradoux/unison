@@ -176,6 +176,12 @@ object RadioMix {
                 .thenByDescending { it.index },
         )?.value
 
+    /** Sortie de l'année, ou de l'année passée tant qu'on est au premier trimestre. Sans année connue, on ne sait pas. */
+    fun isRecent(release: YtItem, today: java.time.LocalDate = java.time.LocalDate.now()): Boolean {
+        val out = year.findAll(release.subtitle).maxOfOrNull { it.value.toInt() } ?: return false
+        return out >= if (today.monthValue <= 3) today.year - 1 else today.year
+    }
+
     /** Un élément de chaque liste à tour de rôle. */
     fun <T> interleave(lists: List<List<T>>): List<T> {
         val out = ArrayList<T>()

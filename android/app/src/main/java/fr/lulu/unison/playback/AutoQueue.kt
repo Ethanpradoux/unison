@@ -4,6 +4,7 @@ import android.util.Log
 import fr.lulu.unison.artists.RadioMix
 import fr.lulu.unison.artists.Subscriptions
 import fr.lulu.unison.library.LocalTrackId
+import fr.lulu.unison.library.Recommend
 import fr.lulu.unison.model.RepeatMode
 import fr.lulu.unison.session.Cmd
 import fr.lulu.unison.model.Track
@@ -28,6 +29,7 @@ class AutoQueue(
     private val scope: CoroutineScope,
     private val subscriptions: Subscriptions? = null,
     private val hidden: () -> Set<String> = { emptySet() },
+    private val hiddenArtists: () -> Set<String> = { emptySet() },
     /** « Privilégier mes artistes » (réglages). */
     private val preferMyArtists: () -> Boolean = { false },
 ) {
@@ -43,7 +45,7 @@ class AutoQueue(
                 val known = (s.history.map { it.track.id } + current.track.id).toSet()
                 val radio = runCatching { catalog.radio(seedFor(current.track)) }
                     .onFailure { Log.w("UnisonRadio", "radio indisponible (${it::class.simpleName})"); lastSeedUid = null }
-                    .getOrNull().orEmpty()
+                    .getOrNull().orEmpty().filterNot { Recommend.isHiddenArtist(it, hiddenArtists()) }
                 val mine = if (subscriptions != null && preferMyArtists() && radio.isNotEmpty()) {
                     runCatching { subscriptions.radioPicks(current.track, radio, known, BATCH / MINE_EVERY) }.getOrDefault(emptyList())
                 } else emptyList()

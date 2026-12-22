@@ -187,22 +187,40 @@ interface LibraryDao {
     @Query("DELETE FROM history")
     suspend fun clearHistoryRows()
 
-    /** Une écoute faite ici : historique du titre et chaleur de l'endroit d'où on l'a lancée, en une transaction. */
+    /**
+     * Un titre lancé ici : il entre dans l'historique, avec l'endroit d'où il vient. Il ne compte comme écouté
+     * (nombre d'écoutes, chaleur) qu'avec [recordListen], une fois vraiment écouté.
+     */
     @Transaction
     suspend fun recordPlay(track: Track, ctx: PlayContext?, radio: Boolean, t: Long) {
         val old = historyRow(track.id)
         val key = ctx?.key ?: PlayContext.RADIO.takeIf { radio }
         putHistory(
             HistoryRow(
-                track.toCols(), t, (old?.plays ?: 0) + 1,
-                heat = Frecency.bump(old?.heat ?: 0.0, old?.heatAt ?: t, t), heatAt = t, ctx = key,
+                track.toCols(), t, old?.plays ?: 0,
+                heat = old?.heat ?: 0.0, heatAt = old?.heatAt ?: t, ctx = key,
             ),
         )
         trimHistory(500)
-        if (ctx != null) {
+        if (ctx != null && !ctx.isMark) {
             putContext(Frecency.touch(context(ctx.key), ctx, t))
             trimContexts(200)
         }
+    }
+
+    /** Le titre a vraiment été écouté : il gagne une écoute et de la chaleur, moins s'il vient de la radio. */
+    @Transaction
+    suspend fun recordListen(trackId: String, radio: Boolean, t: Long) {
+        val old = historyRow(trackId) ?: return
+        val gain = if (radio) Frecency.RADIO_GAIN else 1.0
+        putHistory(old.copy(plays = old.plays + 1, heat = Frecency.bump(old.heat, old.heatAt, t, gain), heatAt = t))
+    }
+
+    /** Le titre a été passé avant d'avoir été vraiment écouté : il refroidit. */
+    @Transaction
+    suspend fun recordSkip(trackId: String, t: Long) {
+        val old = historyRow(trackId) ?: return
+        putHistory(old.copy(heat = Frecency.skip(old.heat, old.heatAt, t), heatAt = t))
     }
 
     /**
@@ -221,7 +239,7 @@ interface LibraryDao {
                     (if (newest) track else old!!.track.toTrack()).toCols(),
                     maxOf(at, old?.playedAt ?: 0), (old?.plays ?: 0) + 1,
                     heat = if (old == null) 1.0 else if (at >= old.heatAt) Frecency.bump(old.heat, old.heatAt, at) else old.heat,
-                    heatAt = maxOf(at, old?.heatAt ?: 0), ctx = old?.ctx,
+                    heatAt = maxOf(at, old?.heatAt ?: 0), ctx = if (old == null) PlayContext.ELSEWHERE else old.ctx,
                 ),
             )
         }
@@ -509,10 +527,16 @@ class Library(context: Context, private val now: () -> Long = System::currentTim
     val contexts: Flow<List<PlayContextRow>> = dao.contexts(200)
 
     /**
-     * Un titre vient d'être écouté, lancé depuis [ctx] (une playlist, un album…), seul (null) ou par la radio
+     * Un titre vient d'être lancé, depuis [ctx] (une playlist, un album…), seul (null) ou par la radio
      * ([PlayContext.RADIO]). Le contexte gagne en chaleur au plus une fois par séance d'écoute.
      */
     suspend fun recordPlay(track: Track, ctx: PlayContext? = null, radio: Boolean = false) = dao.recordPlay(track, ctx, radio, now())
+
+    /** Ce titre a été écouté assez longtemps pour compter. */
+    suspend fun recordListen(trackId: String, radio: Boolean) = dao.recordListen(trackId, radio, now())
+
+    /** Ce titre a été passé après quelques secondes. */
+    suspend fun recordSkip(trackId: String) = dao.recordSkip(trackId, now())
 
     /** Écoutes faites sur d'autres appareils (synchro), chacune avec sa date. */
     suspend fun mergePlays(plays: List<Pair<Track, Long>>) = dao.mergePlays(plays)

@@ -145,6 +145,28 @@ object YtParser {
         root.findAll("playlistPanelVideoRenderer").mapNotNull { panelTrack(it) }
             .filter { it.id != seedId }.distinctBy { it.id }
 
+    /** Variante d'une radio proposée au-dessus de sa file (« Découverte », « Fête »…). */
+    data class RadioVariant(val playlistId: String, val params: String?)
+
+    /** Le début de l'identifiant dit de quelle variante il s'agit, dans toutes les langues. */
+    const val DISCOVERY = "RDATiX"
+    const val DEEP_CUTS = "RDATpX"
+
+    fun radioVariants(root: JsonElement): List<RadioVariant> =
+        root.findAll("chipCloudChipRenderer").mapNotNull { chip ->
+            val watch = chip["navigationEndpoint"]?.findAll("watchPlaylistEndpoint")?.firstOrNull()
+                ?: chip["navigationEndpoint"]?.findAll("watchEndpoint")?.firstOrNull()
+                ?: chip["navigationEndpoint"]?.findAll("queueUpdateCommand")?.firstOrNull()?.findAll("watchEndpoint")?.firstOrNull()
+            RadioVariant(watch.string("playlistId") ?: return@mapNotNull null, watch.string("params"))
+        }
+
+    /** Page « Similaires » : la première rangée de titres est celle des titres proches, les suivantes d'autres versions. */
+    fun similarSongs(related: List<Section>): List<Track> =
+        related.firstOrNull { s -> s.items.isNotEmpty() && s.items.all { it is SongItem } }?.items?.filterIsInstance<SongItem>().orEmpty().map { it.track }
+
+    fun similarArtists(related: List<Section>): List<ArtistItem> =
+        related.filter { s -> s.items.isNotEmpty() && s.items.all { it is ArtistItem } }.flatMap { it.items }.filterIsInstance<ArtistItem>()
+
     /** Page « Similaires » d'un titre (onglet de sa file de lecture), à demander ensuite comme une page. */
     fun relatedId(root: JsonElement): String? =
         root.findAll("tabRenderer").firstNotNullOfOrNull { tab ->

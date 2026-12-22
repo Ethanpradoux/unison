@@ -302,8 +302,8 @@ class YouTubeEngine(
     suspend fun browseContinuationRaw(continuation: String): JsonObject =
         tube.browse(YouTubeClient.WEB_REMIX, continuation = continuation).json()
 
-    suspend fun nextRaw(videoId: String, playlistId: String? = null): JsonObject =
-        tube.next(YouTubeClient.WEB_REMIX, videoId = videoId, playlistId = playlistId).json()
+    suspend fun nextRaw(videoId: String, playlistId: String? = null, params: String? = null): JsonObject =
+        tube.next(YouTubeClient.WEB_REMIX, videoId = videoId, playlistId = playlistId, params = params).json()
 
     private suspend fun HttpResponse.json(): JsonObject = withContext(Dispatchers.Default) {
         RawJson.parseToJsonElement(bodyAsTextLimited(MAX_RESPONSE_BYTES)) as JsonObject

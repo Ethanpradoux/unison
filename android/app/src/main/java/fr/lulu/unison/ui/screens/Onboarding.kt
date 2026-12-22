@@ -1,5 +1,6 @@
 package fr.lulu.unison.ui.screens
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
@@ -509,7 +510,7 @@ private fun ArtistChoice(artist: ArtistItem, chosen: Boolean, onToggle: () -> Un
 // --- Fin ---
 
 /** Temps laissé au premier mix : au-delà, il finira de se préparer sur l'accueil. */
-private const val MIX_WAIT_MS = 8_000L
+private const val MIX_WAIT_MS = 12_000L
 
 @Composable
 private fun DoneStep(vm: AppViewModel, onb: OnboardingViewModel) {
@@ -527,7 +528,7 @@ private fun DoneStep(vm: AppViewModel, onb: OnboardingViewModel) {
             Spacer(Modifier.height(24.dp))
             Column(Modifier.rise({ clock.value }, 0.45f, 0.75f)) {
                 Heading(
-                    "C'est prêt, ${profile?.name.orEmpty()}",
+                    Onboarding.doneTitle(profile?.name.orEmpty(), Build.MODEL),
                     when {
                         picks.isEmpty() -> "Ton accueil se remplira au fil de tes écoutes."
                         mix != null -> "Ton premier mix part " + picks.take(2).joinToString(" et ") { Recommend.of(it.title) } + "."

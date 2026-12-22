@@ -29,6 +29,8 @@ pub struct AppState {
     pub lyrics: LyricsRepository,
     pub settings: Arc<settings::Store>,
     pub downloads: downloads::Manager,
+    /// Téléchargements en attente ou en cours, pour pouvoir les arrêter.
+    pub jobs: std::sync::Mutex<std::collections::HashMap<String, tauri::async_runtime::JoinHandle<()>>>,
     pub local: Arc<unison_library::local::LocalMusic>,
     pub presence: Arc<discord::Presence>,
     pub personal: std::sync::Mutex<Option<(std::time::Instant, commands::Personal)>>,
@@ -131,7 +133,8 @@ pub fn run() {
                     let _ = handle.emit("remote-status", commands::RemoteStatus { target: r.target(), devices: r.devices() });
                 }
             });
-            app.manage(AppState { account, sync, remote, remote_player, ctl, local, lib, lyrics, settings: store, downloads: downloads::Manager::new(data_dir.join("downloads")), presence, personal: Default::default(), palettes: Default::default() });
+            app.manage(AppState { account, sync, remote, remote_player, ctl, local, lib, lyrics, settings: store, downloads: downloads::Manager::new(data_dir.join("downloads")), jobs: Default::default(), presence, personal: Default::default(), palettes: Default::default() });
+            commands::resume_downloads(app.handle(), &app.state::<AppState>());
             Ok(())
         })
         .on_window_event(|w, ev| {

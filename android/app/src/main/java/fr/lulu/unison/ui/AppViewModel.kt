@@ -298,6 +298,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onResume() {
         updates.resumeAfterPermission()
+        microG.refresh()
+        microG.resumeAfterPermission()
         wrappedTick.value++
         refreshStaleHome()
         // Retour dans l'app : on récupère ce qui s'est passé sur les autres appareils.
@@ -1063,7 +1065,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _youtubeSignIn = MutableStateFlow<YouTubeSignIn>(YouTubeSignIn.Idle)
     val youtubeSignIn: StateFlow<YouTubeSignIn> = _youtubeSignIn.asStateFlow()
 
-    fun microGInstalled() = MicroG.installed(getApplication())
+    /** microG RE, sans qui YouTube ne peut pas être connecté : présent, ou à installer. */
+    val microG = graph.microG
 
     /** Compte choisi : microG donne l'adresse de connexion, que l'écran ouvre ensuite sans l'afficher. */
     fun startYouTubeSignIn(activity: Activity, account: Account) = viewModelScope.launch {

@@ -28,7 +28,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import android.util.Log
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
+import okhttp3.Response
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -65,7 +67,7 @@ class YouTubeEngine(
     private val signedInCookie: () -> String? = { null },
 ) {
     private val http = HttpClient(OkHttp) {
-        engine { preconfigured = okHttp }
+        engine { preconfigured = okHttp.newBuilder().apply { interceptors().add(0, Interceptor(::readableError)) }.build() }
         install(ContentNegotiation) {
             json(Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true })
         }
@@ -302,8 +304,8 @@ class YouTubeEngine(
     suspend fun browseContinuationRaw(continuation: String): JsonObject =
         tube.browse(YouTubeClient.WEB_REMIX, continuation = continuation).json()
 
-    suspend fun nextRaw(videoId: String, playlistId: String? = null): JsonObject =
-        tube.next(YouTubeClient.WEB_REMIX, videoId = videoId, playlistId = playlistId).json()
+    suspend fun nextRaw(videoId: String, playlistId: String? = null, params: String? = null): JsonObject =
+        tube.next(YouTubeClient.WEB_REMIX, videoId = videoId, playlistId = playlistId, params = params).json()
 
     private suspend fun HttpResponse.json(): JsonObject = withContext(Dispatchers.Default) {
         RawJson.parseToJsonElement(bodyAsTextLimited(MAX_RESPONSE_BYTES)) as JsonObject
@@ -328,6 +330,15 @@ class YouTubeEngine(
         const val MAX_RESPONSE_BYTES = 4 * 1024 * 1024
         val RawJson = Json { ignoreUnknownKeys = true }
     }
+}
+
+/**
+ * Quand YouTube refuse une requête, Ktor croit la réponse tronquée (« Content-Length mismatch… received 0 bytes ») :
+ * le vrai code HTTP est perdu, et InnerTube ne fait pas ses nouveaux essais. Sans la taille annoncée, tout se passe bien.
+ */
+private fun readableError(chain: Interceptor.Chain): Response {
+    val response = chain.proceed(chain.request())
+    return if (response.isSuccessful) response else response.newBuilder().removeHeader("Content-Length").build()
 }
 
 private fun File.readOrNull(): String? = runCatching { takeIf { it.isFile }?.readText() }.getOrNull()

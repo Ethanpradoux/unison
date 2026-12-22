@@ -52,6 +52,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -124,7 +125,8 @@ fun Cover(url: String?, size: Dp, modifier: Modifier = Modifier, shape: Shape = 
             model = OfflineArt[url] ?: YtParser.resize(url, px),
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
+            // Les bandes noires de certaines miniatures sortent du cadre.
+            modifier = Modifier.fillMaxSize().then(if (YtParser.hasBlackBars(url)) Modifier.scale(4f / 3) else Modifier),
         )
     }
 }

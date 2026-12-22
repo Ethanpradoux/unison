@@ -2,9 +2,6 @@ package fr.lulu.unison.library
 
 import fr.lulu.unison.importer.ImportMatch
 import fr.lulu.unison.model.Track
-import fr.lulu.unison.youtube.ArtistItem
-import fr.lulu.unison.youtube.Section
-import fr.lulu.unison.youtube.SongItem
 import kotlin.math.pow
 
 /** Types d'endroits d'où l'on lance une écoute. */
@@ -30,6 +27,9 @@ data class PlayContext(
     val subtitle: String = "",
     val thumbnail: String = "",
 ) {
+    /** Une simple marque (« ~… »), qui n'est pas un endroit à montrer sur l'accueil. */
+    val isMark: Boolean get() = key.startsWith("~")
+
     /** Identifiant de la page (pid d'une playlist, browseId d'un album ou d'un artiste). */
     val id: String get() = key.substringAfter(':')
 
@@ -48,6 +48,18 @@ data class PlayContext(
 
         /** Marque des titres venus de la radio automatique : ni d'un contexte, ni lancés seuls. */
         const val RADIO = "~radio"
+
+        /** Marque des titres écoutés sur un autre appareil : on ne sait pas d'où ils ont été lancés. */
+        const val ELSEWHERE = "~device"
+
+        /**
+         * Le reste d'une file lancée sans endroit précis (mix, suggestions, résultats de recherche) : ces titres
+         * se sont enchaînés, personne ne les a lancés seuls.
+         */
+        val Queue = mark("queue", "")
+
+        /** File lancée d'un mix ou d'une rangée de suggestions : elle a un nom, mais pas de page. */
+        fun mark(name: String, title: String) = PlayContext("~$name", "queue", title)
     }
 }
 
@@ -67,7 +79,15 @@ object Frecency {
         return heat * 0.5.pow(age / HALF_LIFE_MS)
     }
 
-    fun bump(heat: Double, heatAt: Long, now: Long): Double = at(heat, heatAt, now) + 1.0
+    /** Un titre que la radio automatique a enchaîné dit moins de choses qu'un titre choisi. */
+    const val RADIO_GAIN = 0.3
+
+    /** Ce que perd un titre passé avant d'avoir été vraiment écouté. */
+    const val SKIP_COST = 0.5
+
+    fun bump(heat: Double, heatAt: Long, now: Long, gain: Double = 1.0): Double = at(heat, heatAt, now) + gain
+
+    fun skip(heat: Double, heatAt: Long, now: Long): Double = (at(heat, heatAt, now) - SKIP_COST).coerceAtLeast(0.0)
 
     /**
      * Nouvel état d'un contexte qu'on vient d'écouter : sa date avance toujours, sa chaleur seulement si la
@@ -114,7 +134,7 @@ object HomeRank {
         }
 
     /**
-     * Raccourcis du haut de l'accueil, hors Mix : les plus chauds, avec toujours les [recent] derniers écoutés,
+     * Raccourcis du haut de l'accueil : les plus chauds, avec toujours les [recent] derniers écoutés,
      * du plus récent au plus ancien. Sans assez d'écoutes, [cold] complète dans son ordre.
      */
     fun shortcuts(
@@ -122,7 +142,7 @@ object HomeRank {
         live: Map<String, PlayContext>,
         cold: List<PlayContext>,
         now: Long,
-        slots: Int = 7,
+        slots: Int = 6,
         recent: Int = 2,
     ): List<PlayContext> {
         val heard = valid(rows, live)
@@ -166,21 +186,6 @@ object HomeRank {
     }
 
     private val placeKinds = setOf(ContextKind.PLAYLIST, ContextKind.ALBUM, ContextKind.YT_PLAYLIST, ContextKind.ARTIST)
-
-    /**
-     * Graines de « Pour toi » : les titres les plus chauds (écoutés récemment et souvent), le plus chaud du
-     * contexte le plus chaud, puis [extra] (un favori au hasard).
-     */
-    fun seeds(history: List<HistoryRow>, rows: List<PlayContextRow>, extra: List<Track>, now: Long, hot: Int = 3, limit: Int = 5): List<Track> {
-        // Un fichier du téléphone n'a pas de page YouTube Music : il ne peut pas servir de départ.
-        val byHeat = history.filterNot { LocalTrackId.isLocal(it.track.trackId) }
-            .sortedByDescending { Frecency.at(it.heat, it.heatAt, now) }
-        val top = byHeat.take(hot)
-        val ctx = rows.maxByOrNull { Frecency.at(it.heat, it.heatAt, now) }?.key
-        val fromCtx = ctx?.let { k -> byHeat.firstOrNull { it.ctx == k && it !in top } }
-        return (top + listOfNotNull(fromCtx)).map { it.track.toTrack() }.plus(extra.filterNot { LocalTrackId.isLocal(it.id) })
-            .distinctBy { it.id }.take(limit)
-    }
 }
 
 /** Artistes suivis rangés selon ce qu'on écoute d'eux. */
@@ -227,37 +232,3 @@ object ArtistRank {
 }
 
 fun PlayContextRow.toContext() = PlayContext(key, kind, title, subtitle, thumbnail)
-
-/**
- * « À découvrir » tiré de ce qu'on écoute : pour chaque titre de départ, la page « Similaires » de YouTube Music
- * (titres proches, artistes similaires). On n'y garde que ce qu'on ne connaît pas encore.
- */
-object Discover {
-    /** Un titre de départ et sa page « Similaires ». */
-    data class Seed(val track: Track, val related: List<Section>)
-
-    /**
-     * [known] : titres déjà écoutés, en favoris ou déjà proposés ailleurs sur l'accueil ; [followed] : artistes
-     * suivis.
-     */
-    fun build(seeds: List<Seed>, known: Set<String>, followed: Set<String>, songsPerSeed: Int = 12): List<Section> {
-        val used = HashSet(known)
-        val out = mutableListOf<Section>()
-        // Un artiste proposé par plusieurs titres de départ passe devant.
-        val artists = LinkedHashMap<String, Pair<ArtistItem, Int>>()
-        for (seed in seeds) {
-            // La première rangée de titres est celle des titres proches ; les suivantes sont d'autres versions.
-            val songs = seed.related.firstOrNull { s -> s.items.isNotEmpty() && s.items.all { it is SongItem } }
-                ?.items?.filterIsInstance<SongItem>().orEmpty()
-                .filter { it.track.id != seed.track.id && used.add(it.track.id) }
-                .take(songsPerSeed)
-            if (songs.size >= 4) out += Section("Parce que tu écoutes ${seed.track.title}", songs)
-            seed.related.filter { s -> s.items.isNotEmpty() && s.items.all { it is ArtistItem } }.flatMap { it.items }
-                .filterIsInstance<ArtistItem>().filter { it.browseId !in followed }
-                .forEach { a -> artists[a.browseId] = a to ((artists[a.browseId]?.second ?: 0) + 1) }
-        }
-        val topArtists = artists.values.sortedByDescending { it.second }.map { it.first }.take(15)
-        if (topArtists.size >= 3) out += Section("Artistes à découvrir", topArtists)
-        return out
-    }
-}

@@ -5,6 +5,7 @@ import fr.lulu.unison.library.PlayContext
 import fr.lulu.unison.model.QueueItem
 import fr.lulu.unison.model.SessionSnapshot
 import fr.lulu.unison.youtube.ArtistItem
+import fr.lulu.unison.youtube.YtParser
 import java.text.Normalizer
 
 /** D'où vient ce qu'on écoute, affiché en haut du lecteur. [label] est vide si on ne le sait pas. [place] ou [session] : ce qu'ouvre un toucher. */
@@ -47,7 +48,7 @@ object ArtLayout {
     fun sharp(width: Int, height: Int) = minOf(width, height) >= MIN_PX && width <= height * 1.2f
 
     /** Miniature d'une vidéo YouTube : large et petite, on le sait sans la charger. */
-    fun isVideoThumbnail(url: String?) = url != null && "ytimg.com" in url
+    fun isVideoThumbnail(url: String?) = url != null && YtParser.isVideoThumbnail(url)
 
     /** Hauteur de la pochette bord à bord, en dp ; null si elle doit rester en carte. */
     fun fullHeight(width: Float, controlsTop: Float, sharp: Boolean): Float? {

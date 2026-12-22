@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -57,9 +58,9 @@ import fr.lulu.unison.youtube.ArtistItem
 
 /** Pochette générée pour les listes locales : un dégradé sombre et un pictogramme. */
 @Composable
-fun GeneratedCover(icon: Int, colors: List<Color>, size: Dp, modifier: Modifier = Modifier) {
+fun GeneratedCover(icon: Int, colors: List<Color>, size: Dp, modifier: Modifier = Modifier, shape: Shape = if (size > 100.dp) Radius.Art else Radius.Control) {
     Box(
-        modifier.size(size).clip(if (size > 100.dp) Radius.Art else Radius.Control).background(Brush.linearGradient(colors)),
+        modifier.size(size).clip(shape).background(Brush.linearGradient(colors)),
         contentAlignment = Alignment.Center,
     ) { Glyph(icon, tint = Color.White, size = size * 0.42f) }
 }

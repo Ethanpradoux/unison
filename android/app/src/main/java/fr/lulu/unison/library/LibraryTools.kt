@@ -156,29 +156,3 @@ object LibraryMix {
     private fun sameArtist(a: Track, b: Track) =
         a.artist.isNotBlank() && LibrarySearch.normalize(a.artist) == LibrarySearch.normalize(b.artist)
 }
-
-/**
- * « Pour toi » : des titres proches de ceux que l'utilisateur écoute le plus et de ses favoris (les radios
- * YouTube Music de ces titres), sans ce qu'il connaît déjà. On prend tour à tour dans chaque radio, pour que
- * chaque goût soit représenté.
- */
-object ForYou {
-    fun pick(radios: List<List<Track>>, known: Set<String>, limit: Int = 30): List<Track> {
-        val seen = HashSet<String>()
-        val out = mutableListOf<Track>()
-        val iterators = radios.map { it.iterator() }
-        while (out.size < limit && iterators.any { it.hasNext() }) {
-            for (it in iterators) {
-                while (it.hasNext()) {
-                    val t = it.next()
-                    val same = LibrarySearch.normalize("${t.title} ${t.artist}")
-                    if (t.id in known || !seen.add(t.id) || !seen.add(same)) continue
-                    out += t
-                    break
-                }
-                if (out.size >= limit) break
-            }
-        }
-        return out
-    }
-}

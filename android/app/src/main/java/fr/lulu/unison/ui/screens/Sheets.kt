@@ -53,6 +53,7 @@ import fr.lulu.unison.R
 import fr.lulu.unison.source.SourceTrackId
 import fr.lulu.unison.library.DownloadState
 import fr.lulu.unison.library.LocalTrackId
+import fr.lulu.unison.library.Recommend
 import fr.lulu.unison.model.Track
 import fr.lulu.unison.ui.components.DownloadBadge
 import fr.lulu.unison.ui.AppViewModel
@@ -144,6 +145,12 @@ fun TrackMenu(
                 if (excluded) R.drawable.ic_eye_line else R.drawable.ic_eye_off_line,
                 if (excluded) "Recommander à nouveau ce titre" else "Ne plus me recommander ce titre",
             ) { vm.toggleRecommendation(track.id); onDismiss() }
+            val hiddenArtists by vm.hiddenArtists.collectAsStateWithLifecycle()
+            val artistKey = Recommend.mainArtist(track)
+            if (artistKey.isNotEmpty()) SheetAction(
+                R.drawable.ic_user_line,
+                if (artistKey in hiddenArtists) "Recommander à nouveau cet artiste" else "Ne plus me recommander cet artiste",
+            ) { vm.toggleArtistRecommendation(track); onDismiss() }
             val fav = track.id in favorites
             SheetAction(if (fav) R.drawable.ic_heart_fill else R.drawable.ic_heart_line, if (fav) "Retirer des favoris" else "Ajouter aux favoris", tint = if (fav) Ink.Accent else Ink.Primary) {
                 vm.toggleFavorite(track); onDismiss()

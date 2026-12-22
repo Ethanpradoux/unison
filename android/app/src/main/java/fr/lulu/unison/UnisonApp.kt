@@ -52,8 +52,8 @@ import fr.lulu.unison.session.Cmd
 import fr.lulu.unison.update.UpdateManager
 import fr.lulu.unison.wrapped.WrappedLog
 import fr.lulu.unison.youtube.HomeCache
-import fr.lulu.unison.youtube.SectionsCache
-import fr.lulu.unison.youtube.TrackListCache
+import fr.lulu.unison.library.RecommendCache
+import fr.lulu.unison.library.ShownLog
 import fr.lulu.unison.youtube.MusicCatalog
 import fr.lulu.unison.youtube.YouTubeCatalog
 import fr.lulu.unison.youtube.YouTubeAccountStore
@@ -107,8 +107,9 @@ class AppGraph(private val app: Application) {
     )
     val catalog: MusicCatalog = YouTubeCatalog(youtube)
     val homeCache = HomeCache(File(app.cacheDir, "home.json"))
-    val forYouCache = TrackListCache(File(app.cacheDir, "for-you.json"))
-    val discoverCache = SectionsCache(File(app.cacheDir, "discover.json"))
+    val recommendCache = RecommendCache(File(app.cacheDir, "recommend.json"))
+    /** Suggestions déjà montrées, pour les renouveler. */
+    val shownLog = ShownLog(File(app.noBackupFilesDir, "shown.json"))
     /** Sources importées par l'utilisateur (aucune par défaut). */
     val sources = SourceRepository(File(app.filesDir, "sources.json"))
     /** Garde des flux des sources importées, posée sur le client HTTP du lecteur et des téléchargements. */
@@ -227,13 +228,23 @@ class AppGraph(private val app: Application) {
     private val hidden = kotlinx.coroutines.flow.MutableStateFlow(feedback.getStringSet("hidden", null).orEmpty().toSet())
     val hiddenRecommendations: kotlinx.coroutines.flow.StateFlow<Set<String>> = hidden
 
+    private val hiddenArtistNames = kotlinx.coroutines.flow.MutableStateFlow(feedback.getStringSet("hiddenArtists", null).orEmpty().toSet())
+    /** Artistes à ne plus recommander, par nom normalisé (voir [fr.lulu.unison.library.Recommend.artistKey]). */
+    val hiddenArtists: kotlinx.coroutines.flow.StateFlow<Set<String>> = hiddenArtistNames
+
+    fun toggleArtistRecommendation(key: String) {
+        val next = if (key in hiddenArtistNames.value) hiddenArtistNames.value - key else hiddenArtistNames.value + key
+        feedback.edit().putStringSet("hiddenArtists", next).apply()
+        hiddenArtistNames.value = next
+    }
+
     fun toggleRecommendation(id: String) {
         val next = if (id in hidden.value) hidden.value - id else hidden.value + id
         feedback.edit().putStringSet("hidden", next).apply()
         hidden.value = next
     }
 
-    private val autoQueue = AutoQueue(sessions, catalog, scope, subscriptions, { hidden.value }) { settings.value.preferMyArtists }
+    private val autoQueue = AutoQueue(sessions, catalog, scope, subscriptions, { hidden.value }, { hiddenArtistNames.value }) { settings.value.preferMyArtists }
 
     /** L'appareil visé pendant qu'on pilote, et si quelque chose empêcherait [SessionManager.control] d'agir. */
     private data class Gate(val target: String?, val blocked: Boolean)
@@ -327,22 +338,36 @@ class AppGraph(private val app: Application) {
         // Historique : chaque titre réellement lancé sur ce téléphone. Un titre sauté aussitôt (illisible), ou
         // jamais chargé (hors ligne et pas téléchargé), n'y entre pas.
         scope.launch {
+            // Titre entré dans l'historique mais pas encore assez écouté : un autre le remplace, il a été passé.
+            var pending: String? = null
             sessions.snapshot.map { it.anchor.item }.distinctUntilChangedBy { it?.uid }.collectLatest { item ->
+                val skipped = pending
+                pending = null
+                if (skipped != null && item != null) scope.launch(Dispatchers.IO) { library.recordSkip(skipped) }
                 // Un titre de blind test n'est pas une écoute : il n'entre ni dans l'historique ni dans le Wrapped.
                 if (item == null || item.addedBy == fr.lulu.unison.session.BlindLogic.BLIND_ADDER) return@collectLatest
                 val startedAt = System.currentTimeMillis()
                 delay(HISTORY_DELAY_MS)
                 val loaded = playback.state.value.loadedUid == item.uid
-                if (loaded && sessions.listenHere.value) scope.launch(Dispatchers.IO) {
-                    // Rattaché à la playlist ou à l'album d'où la file a été lancée ; la radio n'est rattachée à rien.
-                    val radio = item.addedBy == QueueItem.AUTO
-                    library.recordPlay(item.track, if (radio) null else nowPlaying.contextOf(item.track.id), radio)
+                val radio = item.addedBy == QueueItem.AUTO
+                if (loaded && sessions.listenHere.value) {
+                    // Jusqu'au bout même si on change de titre, et avant de pouvoir le compter comme passé.
+                    withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
+                        // Rattaché à la playlist ou à l'album d'où la file a été lancée ; la radio n'est rattachée à rien.
+                        library.recordPlay(item.track, if (radio) null else nowPlaying.contextOf(item.track.id), radio)
+                    }
+                    pending = item.track.id
                 }
                 // Wrapped : un titre sauté après quelques secondes n'est pas une écoute, il ne gonfle ni les comptes ni les tops.
                 val needed = WRAPPED_MIN_LISTEN_MS.coerceAtMost((item.track.durationMs / 2).coerceAtLeast(HISTORY_DELAY_MS))
                 delay((needed - HISTORY_DELAY_MS).coerceAtLeast(0))
+                val counted = pending != null
+                pending = null
                 if (playback.state.value.loadedUid == item.uid && sessions.listenHere.value) {
-                    withContext(Dispatchers.IO) { runCatching { wrapped.record(item.track, startedAt) } }
+                    withContext(Dispatchers.IO) {
+                        if (counted) library.recordListen(item.track.id, radio)
+                        runCatching { wrapped.record(item.track, startedAt) }
+                    }
                 }
             }
         }

@@ -70,7 +70,9 @@ import fr.lulu.unison.ui.theme.Ink
 import fr.lulu.unison.ui.theme.Radius
 import fr.lulu.unison.ui.theme.Space
 import fr.lulu.unison.ui.theme.Type
+import fr.lulu.unison.youtube.AlbumItem
 import fr.lulu.unison.youtube.ArtistItem
+import fr.lulu.unison.youtube.PlaylistItem
 import fr.lulu.unison.youtube.BrowseRef
 import fr.lulu.unison.youtube.Section
 import fr.lulu.unison.youtube.SongItem
@@ -78,12 +80,26 @@ import fr.lulu.unison.youtube.YtItem
 
 /** Carte d'un album, d'une playlist, d'un artiste ou d'un clip dans un carrousel. */
 @Composable
-fun ItemCard(item: YtItem, onClick: () -> Unit, modifier: Modifier = Modifier, width: Dp = 148.dp) {
+fun ItemCard(
+    item: YtItem,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    width: Dp = 148.dp,
+    onLong: (() -> Unit)? = null,
+    /** Lecture directe depuis la pochette, sans ouvrir la page. */
+    onPlay: (() -> Unit)? = null,
+) {
     Column(
-        modifier.width(width).pressable(onClick = onClick),
+        modifier.width(width).pressable(onLongClick = onLong, onClick = onClick),
         horizontalAlignment = if (item is ArtistItem) Alignment.CenterHorizontally else Alignment.Start,
     ) {
-        Cover(item.thumbnail, width, shape = if (item is ArtistItem) CircleShape else Radius.Item)
+        Box {
+            Cover(item.thumbnail, width, shape = if (item is ArtistItem) CircleShape else Radius.Item)
+            if (onPlay != null) IconBtn(
+                R.drawable.ic_play_fill, "Lire ${item.title}", onPlay, Modifier.align(Alignment.BottomEnd).padding(6.dp),
+                size = 38.dp, iconSize = 18.dp, tint = Color.White, background = Color.Black.copy(alpha = 0.6f),
+            )
+        }
         Spacer(Modifier.height(10.dp))
         Text(
             item.title, style = Type.Label, color = Ink.Primary, maxLines = if (item is ArtistItem) 1 else 2,
@@ -98,12 +114,50 @@ fun ItemCard(item: YtItem, onClick: () -> Unit, modifier: Modifier = Modifier, w
     }
 }
 
+/** Page d'un album ou d'une playlist, null pour le reste. */
+private val YtItem.collectionId: String?
+    get() = when (this) {
+        is AlbumItem -> browseId
+        is PlaylistItem -> browseId
+        else -> null
+    }
+
+/** Appui long sur la carte d'un album ou d'une playlist. */
+@Composable
+private fun CollectionMenu(item: YtItem, vm: AppViewModel, onDismiss: () -> Unit) {
+    val id = item.collectionId ?: return
+    val nav = LocalNav.current
+    val saved by vm.saved.collectAsStateWithLifecycle()
+    val kept = saved.any { it.browseId == id }
+    Sheet(onDismiss) {
+        Row(Modifier.padding(horizontal = 22.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Cover(item.thumbnail, 52.dp, shape = Radius.Control)
+            Spacer(Modifier.width(14.dp))
+            Column {
+                Text(item.title, style = Type.Title, color = Ink.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(item.subtitle, style = Type.Body, color = Ink.Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        SheetAction(R.drawable.ic_play_fill, "Lire") { vm.playCollection(id); onDismiss() }
+        SheetAction(R.drawable.ic_shuffle_line, "Lecture aléatoire") { vm.playCollection(id, shuffle = true); onDismiss() }
+        SheetAction(R.drawable.ic_queue_line, "Ajouter à la file") { vm.queueCollection(id); onDismiss() }
+        SheetAction(
+            if (kept) R.drawable.ic_library_fill else R.drawable.ic_library_line,
+            if (kept) "Retirer de la bibliothèque" else "Ajouter à la bibliothèque", tint = if (kept) Ink.Accent else Ink.Primary,
+        ) { vm.saveCollection(id); onDismiss() }
+        SheetAction(R.drawable.ic_right_line, "Ouvrir") { onDismiss(); nav.collection(id) }
+    }
+}
+
 /** Une section du catalogue : les titres en colonnes de quatre lignes, le reste en carrousel de cartes. */
 @Composable
 fun SectionBlock(section: Section, vm: AppViewModel) {
     val nav = LocalNav.current
-    val current by vm.snapshot.collectAsStateWithLifecycle()
-    val currentId = current.anchor.item?.track?.id
+    val current by vm.currentItem.collectAsStateWithLifecycle()
+    val playing by vm.playing.collectAsStateWithLifecycle()
+    val currentId = current?.track?.id
+    var menuFor by remember { mutableStateOf<YtItem?>(null) }
+    menuFor?.let { CollectionMenu(it, vm, onDismiss = { menuFor = null }) }
     val more = section.more
     SectionHeader(
         section.title,
@@ -124,7 +178,7 @@ fun SectionBlock(section: Section, vm: AppViewModel) {
                     onClick = { nav.open(item, vm, songs) },
                     modifier = Modifier.width(320.dp),
                     current = item.track.id == currentId,
-                    playing = current.anchor.playing,
+                    playing = playing,
                     onMore = { nav.trackMenu(item.track) },
                     trailing = { IconBtn(R.drawable.ic_more_line, "Plus d'options", { nav.trackMenu(item.track) }, size = 40.dp, iconSize = 20.dp, tint = Ink.Secondary) },
                 )
@@ -132,7 +186,14 @@ fun SectionBlock(section: Section, vm: AppViewModel) {
         }
     } else {
         LazyRow(contentPadding = PaddingValues(horizontal = Space.Gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            items(section.items, key = { it.key }) { item -> ItemCard(item, onClick = { nav.open(item, vm, section.items) }) }
+            items(section.items, key = { it.key }) { item ->
+                val id = item.collectionId
+                ItemCard(
+                    item, onClick = { nav.open(item, vm, section.items) },
+                    onLong = if (item is SongItem) ({ nav.trackMenu(item.track) }) else if (id != null) ({ menuFor = item }) else null,
+                    onPlay = id?.let { { vm.playCollection(it) } },
+                )
+            }
         }
     }
 }

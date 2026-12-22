@@ -73,6 +73,9 @@ interface WrappedDao {
     @Query("SELECT DISTINCT artist FROM play_event WHERE playedAt < :before")
     suspend fun artistsBefore(before: Long): List<String>
 
+    @Query("SELECT DISTINCT trackId FROM play_event")
+    suspend fun trackIds(): List<String>
+
     @Query("SELECT MIN(playedAt) FROM play_event")
     fun firstPlay(): Flow<Long?>
 
@@ -124,6 +127,9 @@ class WrappedLog(context: Context, private val device: String, private val zone:
         val ids = dao.insertAll(clean)
         return clean.filterIndexed { i, _ -> ids[i] != -1L }
     }
+
+    /** Tous les titres écoutés un jour, même sortis de l'historique, qui n'en garde que 500. */
+    suspend fun trackIds(): Set<String> = dao.trackIds().toHashSet()
 
     /** Nombre d'écoutes d'une période. */
     suspend fun count(period: WrappedPeriod): Int = dao.count(period.start(zone()), period.end(zone()))

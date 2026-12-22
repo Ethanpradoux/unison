@@ -1,5 +1,7 @@
 package fr.lulu.unison.ui.screens
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,8 +19,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -26,11 +31,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -40,7 +44,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.lulu.unison.R
 import fr.lulu.unison.library.ContextKind
 import fr.lulu.unison.library.HomeRank
+import fr.lulu.unison.artists.RadioMix
 import fr.lulu.unison.library.PlayContext
+import fr.lulu.unison.library.Recommend
 import fr.lulu.unison.library.RewindItem
 import fr.lulu.unison.model.Track
 import fr.lulu.unison.ui.AppViewModel
@@ -56,7 +62,6 @@ import fr.lulu.unison.ui.components.Notice
 import fr.lulu.unison.ui.components.RollingText
 import fr.lulu.unison.ui.components.SectionHeader
 import fr.lulu.unison.ui.components.SkeletonSection
-import fr.lulu.unison.ui.components.Spinner
 import fr.lulu.unison.ui.components.pressable
 import fr.lulu.unison.ui.theme.Ink
 import fr.lulu.unison.ui.theme.Radius
@@ -73,21 +78,19 @@ private fun greeting(): String = when (Calendar.getInstance().get(Calendar.HOUR_
     else -> "Bonsoir"
 }
 
-/** Raccourci de l'accueil : une pochette, un titre, et ce qu'il fait au toucher. */
-private class Shortcut(
-    val key: String,
-    val title: String,
-    val subtitle: String,
-    val onClick: () -> Unit,
-    val cover: @Composable () -> Unit,
-)
+/** Titre des mixes, selon l'heure. */
+private fun mixesTitle(): String = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
+    in 5..11 -> "Pour toi ce matin"
+    in 12..17 -> "Pour toi cet après-midi"
+    else -> "Pour toi ce soir"
+}
 
 /**
- * Accueil centré sur l'utilisateur : ses raccourcis (Mix, puis ce qu'il écoute en ce moment et souvent), ce qu'il
- * réécoute, une sélection « Pour toi » tirée de ses goûts, ses artistes, puis « À découvrir » : ce qui ressemble
- * à ce qu'il écoute. L'accueil générique de YouTube Music ne sert que sans écoutes (deux sections au plus quand
- * la bibliothèque est déjà fournie).
+ * Accueil centré sur l'utilisateur : ses raccourcis (ce qu'il écoute en ce moment et souvent), les grandes affiches
+ * de ses mixes, des titres à découvrir proches de ses artistes, ce qu'il réécoute, puis ses artistes. L'accueil
+ * générique de YouTube Music ne sert que tant qu'on ne sait rien de ses goûts.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(vm: AppViewModel) {
     val nav = LocalNav.current
@@ -96,20 +99,21 @@ fun HomeScreen(vm: AppViewModel) {
     val favorites by vm.favorites.collectAsStateWithLifecycle()
     val mostPlayed by vm.mostPlayed.collectAsStateWithLifecycle()
     val hidden by vm.hiddenRecommendations.collectAsStateWithLifecycle()
-    fun visible(sections: List<Section>) = sections.map { section ->
-        section.copy(items = section.items.filterNot { it is SongItem && it.track.id in hidden })
-    }.filter { it.items.isNotEmpty() }
-    val rawForYou by vm.forYou.collectAsStateWithLifecycle()
-    val forYou = rawForYou.filterNot { it.id in hidden }
+    val hiddenArtists by vm.hiddenArtists.collectAsStateWithLifecycle()
     val playlists by vm.playlists.collectAsStateWithLifecycle()
+    val saved by vm.saved.collectAsStateWithLifecycle()
     val mixing by vm.mixing.collectAsStateWithLifecycle()
     val session by vm.sessionSummary.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
     val artistFeed by vm.artistFeed.collectAsStateWithLifecycle()
-    val rawDiscover by vm.discover.collectAsStateWithLifecycle()
-    val discover = visible(rawDiscover)
+    val found by vm.recommendations.collectAsStateWithLifecycle()
+    val refreshing by vm.refreshing.collectAsStateWithLifecycle()
+    // Ce qu'on vient de masquer disparaît tout de suite, sans attendre la prochaine sélection.
+    fun wanted(t: Track) = t.id !in hidden && !Recommend.isHiddenArtist(t, hiddenArtists)
+    val discover = remember(found, hidden, hiddenArtists) { found.discover.filter { wanted(it.track) } }
+    val newArtists = remember(found, hiddenArtists) { found.artists.filterNot { Recommend.artistKey(it.title) in hiddenArtists } }
     val hello = remember { greeting() }
-    val haptics = LocalHapticFeedback.current
+    val forYou = remember { mixesTitle() }
 
     val ranked by vm.shortcuts.collectAsStateWithLifecycle()
     val rewind by vm.rewind.collectAsStateWithLifecycle()
@@ -121,25 +125,22 @@ fun HomeScreen(vm: AppViewModel) {
     val places = remember(ranked, visit) {
         HomeRank.keepOrder(placed.toList(), ranked.orEmpty()).also { placed.clear(); placed += it.map { c -> c.key } }
     }
-    val shortcuts = buildList {
-        add(Shortcut("mix", "Mix", if (mixing) "Préparation…" else "Ta bibliothèque mélangée", onClick = {
-            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-            vm.playMix()
-        }) { MixCover(mixing) })
-        places.forEach { ctx -> add(Shortcut(ctx.key, ctx.title, ctx.subtitle, onClick = { open(ctx, nav, vm, mostPlayed) }) { PlaceCover(ctx, TILE) }) }
+    // « Ton mix » mélange la bibliothèque : sans elle, il n'aurait rien à jouer.
+    val library = favorites.isNotEmpty() || playlists.any { it.count > 0 } || saved.isNotEmpty()
+    val mixCovers = remember(favorites, playlists, saved) {
+        val art = favorites.take(12).map { it.cover } + playlists.mapNotNull { it.cover } + saved.map { it.thumbnail }
+        art.filter { it.isNotBlank() }.distinct().let { if (it.size >= 4) it.take(4) else it.take(1) }
     }
-    // Bibliothèque déjà fournie : les suggestions génériques passent au second plan.
-    val personal = history.size >= 5 || favorites.size >= 3 || playlists.isNotEmpty()
+    val known = history.size >= 5 || favorites.size >= 3 || playlists.isNotEmpty()
+    val personal = known || !found.isEmpty
 
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = LocalBottomInset.current + 24.dp)) {
+    PullToRefreshBox(refreshing, vm::refreshHome, Modifier.fillMaxSize().background(HomeGlow).statusBarsPadding()) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBottomInset.current + 24.dp)) {
         item(key = "head", contentType = "head") {
             Row(Modifier.fillMaxWidth().padding(start = Space.Gutter, end = 6.dp, top = 14.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                profile?.let { Avatar(it.name, it.color, 42.dp, Modifier.pressable(scale = 0.92f, onClick = nav.settings)) }
+                profile?.let { Avatar(it.name, it.color, 38.dp, Modifier.pressable(scale = 0.92f, onClick = nav.settings)) }
                 Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(hello + ",", style = Type.Label, color = Ink.Secondary)
-                    Text(profile?.name.orEmpty(), style = Type.Heading, color = Ink.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                Text(hello, style = Type.Section, color = Ink.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Box(contentAlignment = Alignment.TopEnd) {
                     IconBtn(
                         if (session.shared) R.drawable.ic_group_fill else R.drawable.ic_group_line, "Écouter ensemble", nav.together,
@@ -159,17 +160,38 @@ fun HomeScreen(vm: AppViewModel) {
         item(key = "resume", contentType = "resume") { ResumeBanner(vm, Modifier.padding(horizontal = Space.Gutter, vertical = 4.dp)) }
         // Wrapped : celui du mois (ou de l'année) qui vient de se terminer, tant qu'on ne l'a pas ouvert.
         item(key = "wrapped", contentType = "wrapped") { WrappedBanner(vm, Modifier.padding(horizontal = Space.Gutter, vertical = 4.dp)) }
-        // Pas encore d'habitudes : « Mix » prend toute la largeur au lieu de laisser un trou à côté.
-        if (ranked != null && shortcuts.size == 1) {
-            item(key = "mix", contentType = "mix") { MixCard(mixing, onPlay = vm::playMix) }
-        } else {
+        if (places.isNotEmpty()) {
             item(key = "shortcuts", contentType = "shortcuts") {
                 Column(Modifier.padding(horizontal = Space.Gutter, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    shortcuts.chunked(2).forEach { row ->
+                    places.chunked(2).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            row.forEach { s -> ShortcutTile(s, Modifier.weight(1f)) }
-                            if (row.size == 1) Spacer(Modifier.weight(1f))
+                            row.forEach { ctx -> ShortcutTile(ctx, Modifier.weight(1f)) { open(ctx, nav, vm, mostPlayed) } }
                         }
+                    }
+                }
+            }
+        }
+
+        if (library || found.mixes.isNotEmpty()) {
+            item(key = "mixes", contentType = "mixes") {
+                SectionHeader(forYou)
+                LazyRow(state = rowState(found.mixes.map { it.key }, library), contentPadding = PaddingValues(horizontal = Space.Gutter), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (library) item(key = "mix") {
+                        MixPoster("Ton mix", if (discover.isEmpty()) "Tes titres, mélangés" else "Tes titres, et du neuf", mixCovers, busy = mixing) { vm.playMix(discoveries = true) }
+                    }
+                    items(found.mixes, key = { it.key }) { mix ->
+                        MixPoster(mix.title, mix.subtitle, remember(mix) { mix.covers }) { vm.playHomeMix(mix) }
+                    }
+                }
+            }
+        }
+
+        if (discover.size >= 3) {
+            item(key = "discover", contentType = "row") {
+                SectionHeader("À découvrir")
+                LazyRow(state = rowState(found.savedAt), contentPadding = PaddingValues(horizontal = Space.Gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    itemsIndexed(discover, key = { _, p -> p.track.id }) { i, pick ->
+                        DiscoveryCard(pick, onClick = { vm.playDiscovery(discover, i) }, onLong = { nav.trackMenu(pick.track) })
                     }
                 }
             }
@@ -189,11 +211,9 @@ fun HomeScreen(vm: AppViewModel) {
                 }
             }
         }
-        if (forYou.size >= 3) {
-            item(key = "for-you", contentType = "section") { SectionBlock(Section("Pour toi", forYou.map { SongItem(it) }), vm) }
-        }
-
         artistFeed?.let { feed ->
+            val releases = feed.releases.filter { RadioMix.isRecent(it) }
+            if (releases.isNotEmpty()) item(key = "mine-new", contentType = "section") { SectionBlock(Section("Sorties récentes", releases), vm) }
             item(key = "mine", contentType = "row") {
                 SectionHeader("Tes artistes")
                 LazyRow(contentPadding = PaddingValues(horizontal = Space.Gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -202,53 +222,52 @@ fun HomeScreen(vm: AppViewModel) {
                     }
                 }
             }
-            if (feed.releases.isNotEmpty()) item(key = "mine-new", contentType = "section") { SectionBlock(Section("Sorties de tes artistes", feed.releases), vm) }
-            val popular = feed.popular.filterNot { it.id in hidden }
-            if (popular.size >= 3) item(key = "mine-songs", contentType = "section") { SectionBlock(Section("Titres de tes artistes", popular.map { SongItem(it) }), vm) }
+        }
+        if (newArtists.size >= 3) {
+            item(key = "new-artists", contentType = "row") {
+                SectionHeader("Artistes à découvrir")
+                LazyRow(contentPadding = PaddingValues(horizontal = Space.Gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    items(newArtists, key = { it.browseId }) { a -> ItemCard(a.copy(subtitle = ""), onClick = { nav.artist(a.browseId) }, width = 112.dp) }
+                }
+            }
         }
 
-        if (personal && discover.isNotEmpty()) {
-            item(key = "discover", contentType = "head") { DiscoverHead() }
-            items(discover, key = { "d:" + it.title }, contentType = { "section" }) { section -> SectionBlock(section, vm) }
-        } else when (val h = home) {
+        // Rien de personnel à proposer (encore) : l'accueil de YouTube Music, en bref si la bibliothèque est fournie.
+        if (found.isEmpty) when (val h = home) {
             Load.Loading -> if (!personal) item(key = "loading") { Column { repeat(3) { SkeletonSection() } } }
             is Load.Failed -> if (!personal) item(key = "failed") {
                 Notice("YouTube Music ne répond pas", detail = h.message, icon = R.drawable.ic_wifi_line, action = "Réessayer", onAction = vm::loadHome)
             }
             is Load.Ready -> {
-                val sections = visible(h.value).let { if (personal) it.take(2) else it }
-                if (personal && sections.isNotEmpty()) item(key = "discover", contentType = "head") { DiscoverHead() }
+                val sections = h.value.map { sec -> sec.copy(items = sec.items.filterNot { it is SongItem && !wanted(it.track) }) }
+                    .filter { it.items.isNotEmpty() }.let { if (personal) it.take(2) else it }
                 items(sections, key = { "s:" + it.title }, contentType = { "section" }) { section -> SectionBlock(section, vm) }
             }
         }
     }
+    }
 }
 
-private val TILE = 56.dp
+/** Halo violet du haut de l'accueil, par-dessus le fond aux couleurs de la pochette en cours. */
+private val HomeGlow = Brush.verticalGradient(0f to Color(0xB34A2478), 0.5f to Color.Transparent)
+
+private val TILE = 50.dp
 
 @Composable
-private fun ShortcutTile(s: Shortcut, modifier: Modifier = Modifier) {
+private fun ShortcutTile(ctx: PlayContext, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
-        modifier.height(TILE).clip(Radius.Item).background(Ink.Fill).pressable(scale = 0.97f, onClick = s.onClick),
+        modifier.height(TILE).clip(Radius.Item).background(Ink.Fill).pressable(scale = 0.97f, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        s.cover()
+        PlaceCover(ctx, TILE)
         Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f).padding(end = 8.dp)) {
-            Text(s.title, style = Type.Label, color = Ink.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(s.subtitle, style = Type.Caption, color = Ink.Tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+        Text(ctx.title, style = Type.Label, color = Ink.Primary, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
     }
 }
 
-private val MixTileColors = listOf(Color(0xFF8B5CF6), Color(0xFFEC4899), Color(0xFF14B8A6))
-
+/** Position d'une rangée, remise au début quand sa sélection change ([keys]) : sinon elle s'ouvrirait au milieu. */
 @Composable
-private fun MixCover(mixing: Boolean) {
-    Box(Modifier.size(TILE).clip(Radius.Control).background(Brush.linearGradient(MixTileColors)), contentAlignment = Alignment.Center) {
-        if (mixing) Spinner(size = 22.dp, color = Color.White) else Glyph(R.drawable.ic_sparkles_fill, tint = Color.White, size = 24.dp)
-    }
-}
+private fun rowState(vararg keys: Any?) = rememberSaveable(*keys, saver = LazyListState.Saver) { LazyListState() }
 
 /** Session ouverte : rappel discret sous l'en-tête, qui mène à « Écouter ensemble ». */
 @Composable
@@ -272,11 +291,6 @@ private fun SessionPill(members: Int, hostName: String, isHost: Boolean, onClick
     }
 }
 
-@Composable
-private fun DiscoverHead() {
-    Text("À découvrir", style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(start = Space.Gutter, top = 30.dp))
-}
-
 /** Ouvre l'endroit d'un raccourci : sa page, ou la lecture directe pour « Les plus écoutés ». */
 private fun open(ctx: PlayContext, nav: Nav, vm: AppViewModel, mostPlayed: List<Track>) {
     when (ctx.kind) {
@@ -292,15 +306,19 @@ private fun open(ctx: PlayContext, nav: Nav, vm: AppViewModel, mostPlayed: List<
 /** Pochette d'un endroit : celle de l'album ou de la playlist, ronde pour un artiste, dessinée pour les listes de l'app. */
 @Composable
 private fun PlaceCover(ctx: PlayContext, size: Dp) {
+    // Dans une tuile, la pochette va jusqu'aux bords : c'est la tuile qui arrondit.
+    val tile = size == TILE
+    val shape = if (tile) RectangleShape else Radius.Item
+    val drawn = if (tile) RectangleShape else Radius.Art
     when (ctx.kind) {
-        ContextKind.FAVORITES -> GeneratedCover(R.drawable.ic_heart_fill, FavoritesColors, size)
-        ContextKind.MOST_PLAYED -> GeneratedCover(R.drawable.ic_sparkles_fill, HistoryColors, size)
-        ContextKind.DOWNLOADS -> GeneratedCover(R.drawable.ic_downloaded_fill, DownloadsColors, size)
+        ContextKind.FAVORITES -> GeneratedCover(R.drawable.ic_heart_fill, FavoritesColors, size, shape = drawn)
+        ContextKind.MOST_PLAYED -> GeneratedCover(R.drawable.ic_sparkles_fill, HistoryColors, size, shape = drawn)
+        ContextKind.DOWNLOADS -> GeneratedCover(R.drawable.ic_downloaded_fill, DownloadsColors, size, shape = drawn)
         ContextKind.PLAYLIST ->
-            if (ctx.thumbnail.isBlank()) GeneratedCover(R.drawable.ic_queue_line, PlaylistColors, size)
-            else Cover(ctx.thumbnail, size, shape = if (size == TILE) Radius.Control else Radius.Item)
-        ContextKind.ARTIST -> Cover(ctx.thumbnail, size, shape = CircleShape)
-        else -> Cover(ctx.thumbnail, size, shape = if (size == TILE) Radius.Control else Radius.Item)
+            if (ctx.thumbnail.isBlank()) GeneratedCover(R.drawable.ic_queue_line, PlaylistColors, size, shape = drawn)
+            else Cover(ctx.thumbnail, size, shape = shape)
+        ContextKind.ARTIST -> Cover(ctx.thumbnail, size, shape = if (tile) RectangleShape else CircleShape)
+        else -> Cover(ctx.thumbnail, size, shape = shape)
     }
 }
 

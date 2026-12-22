@@ -1,6 +1,7 @@
 package fr.lulu.unison.youtube
 
 import fr.lulu.unison.model.Track
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -11,6 +12,20 @@ enum class SearchFilter(val label: String, internal val params: String) {
     ALBUMS("Albums", "EgWKAQIYAWoKEAkQChAFEAMQBA%3D%3D"),
     ARTISTS("Artistes", "EgWKAQIgAWoKEAkQChAFEAMQBA%3D%3D"),
     PLAYLISTS("Playlists", "EgeKAQQoAEABagoQAxAEEAoQCRAF"),
+}
+
+/** Ce que YouTube Music propose autour d'un titre, avis par avis (voir [fr.lulu.unison.library.Recommend]). */
+data class Explored(
+    /** La radio ordinaire : un titre sur quatre y est du même artiste. */
+    val radio: List<Track> = emptyList(),
+    /** Ses variantes « Découverte » et « Trésors cachés ». */
+    val discovery: List<Track> = emptyList(),
+    val deepCuts: List<Track> = emptyList(),
+    /** Titres et artistes de la page « Similaires ». */
+    val similar: List<Track> = emptyList(),
+    val artists: List<ArtistItem> = emptyList(),
+) {
+    val isEmpty: Boolean get() = radio.isEmpty() && similar.isEmpty()
 }
 
 /** Le catalogue vu par l'application. */
@@ -25,8 +40,8 @@ interface MusicCatalog {
     suspend fun radio(videoId: String): List<Track>
     /** Un titre seul à partir de son identifiant (lien partagé). */
     suspend fun track(videoId: String): Track?
-    /** Onglet « Similaires » d'un titre : titres proches, playlists recommandées, artistes similaires. */
-    suspend fun related(videoId: String): List<Section> = emptyList()
+    /** Tous les avis de YouTube Music sur ce qui ressemble à [videoId]. */
+    suspend fun explore(videoId: String): Explored = Explored(radio = radio(videoId))
 }
 
 /**
@@ -69,10 +84,29 @@ class YouTubeCatalog(private val yt: YouTubeEngine) : MusicCatalog {
 
     override suspend fun radio(videoId: String): List<Track> = yt.nextRaw(videoId, "RDAMVM$videoId").let { parse { YtParser.radio(it, videoId) } }
 
-    override suspend fun related(videoId: String): List<Section> {
-        val id = yt.nextRaw(videoId).let { parse { YtParser.relatedId(it) } } ?: return emptyList()
-        return browse(id, null)
+    override suspend fun explore(videoId: String): Explored = coroutineScope {
+        val page = yt.nextRaw(videoId, "RDAMVM$videoId")
+        val variants = parse { YtParser.radioVariants(page) }
+        // Un avis qui manque n'empêche pas de se servir des autres.
+        fun variant(prefix: String) = async {
+            val v = variants.firstOrNull { it.playlistId.startsWith(prefix) } ?: return@async emptyList()
+            attempt { yt.nextRaw(videoId, v.playlistId, v.params).let { parse { YtParser.radio(it, videoId) } } }.orEmpty()
+        }
+        val discovery = variant(YtParser.DISCOVERY)
+        val deepCuts = variant(YtParser.DEEP_CUTS)
+        val related = async { parse { YtParser.relatedId(page) }?.let { id -> attempt { browse(id, null) } }.orEmpty() }
+        val sections = related.await()
+        Explored(
+            radio = parse { YtParser.radio(page, videoId) },
+            discovery = discovery.await(),
+            deepCuts = deepCuts.await(),
+            similar = YtParser.similarSongs(sections).filter { it.id != videoId },
+            artists = YtParser.similarArtists(sections),
+        )
     }
+
+    private suspend fun <T> attempt(block: suspend () -> T): T? =
+        try { block() } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
 
     override suspend fun track(videoId: String): Track? =
         yt.nextRaw(videoId).let { parse { YtParser.seed(it, videoId) } }

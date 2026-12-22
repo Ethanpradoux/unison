@@ -1,6 +1,7 @@
 import type { Track } from "./types";
 
-const normalize = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const normalize = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
+  .replace(/œ/g, "oe").replace(/æ/g, "ae").replace(/[‘’ʼ]/g, "'");
 
 // Keep the original positions so playback and removal target the right occurrence.
 export function matchingIndices(tracks: Track[], query: string): number[] {

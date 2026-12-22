@@ -40,6 +40,7 @@
   let results = $state<blind.Result[]>([]);
   let left = $state(0);
 
+  let generation = 0;
   let uid = "";
   let startedAt = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -75,6 +76,7 @@
   });
 
   onDestroy(() => {
+    generation++;
     stopTimers();
     unlisten?.();
     invoke("blind_end").catch(() => {});
@@ -100,8 +102,10 @@
       } catch (e) { player.toast(String(e)); }
       return;
     }
+    const token = ++generation;
     try { await invoke("blind_start"); }
     catch (e) { player.toast(String(e)); return; }
+    if (token !== generation) return;
     rounds = next;
     results = [];
     play(0);
@@ -109,13 +113,21 @@
 
   async function play(i: number) {
     stopTimers();
+    const token = ++generation;
     at = i;
     chosen = null;
     input = "";
     phase = "loading";
     uid = "";
-    try { uid = await invoke<string>("blind_clip", { track: rounds[i].track, offsetMs: rounds[i].offsetMs }); }
-    catch (e) { player.toast(String(e)); return quit(); }
+    try {
+      const clip = await invoke<string>("blind_clip", { track: rounds[i].track, offsetMs: rounds[i].offsetMs });
+      if (token !== generation) return;
+      uid = clip;
+    } catch (e) {
+      if (token !== generation) return;
+      player.toast(String(e));
+      return quit();
+    }
     timer = setTimeout(() => {
       player.toast("Extrait illisible, manche sautée");
       advance();
@@ -158,6 +170,7 @@
   }
 
   function quit() {
+    generation++;
     stopTimers();
     phase = "setup";
     invoke("blind_end");

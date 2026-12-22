@@ -45,6 +45,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -71,6 +72,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import fr.lulu.unison.importer.ImportUi
 import fr.lulu.unison.library.Recommend
 import fr.lulu.unison.R
 import fr.lulu.unison.data.AvatarColors
@@ -78,6 +80,7 @@ import fr.lulu.unison.onboarding.Onboarding
 import fr.lulu.unison.onboarding.OnboardingFlow
 import fr.lulu.unison.onboarding.OnboardingStep
 import fr.lulu.unison.ui.AppViewModel
+import fr.lulu.unison.ui.LocalBottomInset
 import fr.lulu.unison.ui.LocalReduceMotion
 import fr.lulu.unison.ui.Load
 import fr.lulu.unison.ui.OnboardingViewModel
@@ -123,7 +126,7 @@ fun OnboardingScreen(flow: OnboardingFlow, onb: OnboardingViewModel, vm: AppView
     Box(Modifier.fillMaxSize().background(Ink.Canvas).pointerInput(Unit) {}) {
         AuroraBackground(Night)
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (step != OnboardingStep.WELCOME && step != OnboardingStep.DONE) StepBar(flow, step, onb::next)
+            if (step != OnboardingStep.WELCOME && step != OnboardingStep.DONE) StepBar(flow, step, onb::skip)
             AnimatedContent(
                 step to account,
                 Modifier.weight(1f).widthIn(max = ContentWidth).fillMaxWidth(),
@@ -139,7 +142,8 @@ fun OnboardingScreen(flow: OnboardingFlow, onb: OnboardingViewModel, vm: AppView
                     OnboardingStep.WELCOME -> if (signingIn) AccountStep(vm, onBack = { account = false }, onSignedIn = { account = false; onb.signedIn() })
                     else WelcomeStep(vm, onStart = onb::next, onAccount = { account = true })
                     OnboardingStep.PROFILE -> ProfileStep(vm, onb::next)
-                    OnboardingStep.ARTISTS -> ArtistsStep(onb)
+                    OnboardingStep.IMPORT -> ImportStep(vm, onb::next)
+                    OnboardingStep.ARTISTS -> ArtistsStep(vm, onb)
                     OnboardingStep.DONE -> DoneStep(vm, onb)
                 }
             }
@@ -288,10 +292,106 @@ private fun ProfileStep(vm: AppViewModel, onNext: () -> Unit) {
 private fun FieldLabel(text: String) =
     Text(text, style = Type.Label, color = Ink.Secondary, modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 24.dp, bottom = 10.dp))
 
+// --- Import ---
+
+private enum class ImportFrom { YOUTUBE, LINK, FILE }
+
+/** Reprendre ses playlists : une source, puis l'écran d'import habituel. Rien n'oblige à attendre la fin. */
+@Composable
+private fun ImportStep(vm: AppViewModel, onNext: () -> Unit) {
+    val state by vm.importState.collectAsStateWithLifecycle()
+    var from by rememberSaveable { mutableStateOf<ImportFrom?>(null) }
+    val running = state is ImportUi.Fetching || state is ImportUi.Running
+    // Retour : d'abord quitter ce qui est commencé, puis la source, puis l'écran. Un import lancé n'est pas arrêté.
+    BackHandler(!running && state != ImportUi.Reading && (state != ImportUi.Idle || from != null)) {
+        when (state) {
+            ImportUi.Idle -> from = null
+            is ImportUi.Ready -> vm.cancelImport()
+            is ImportUi.Interrupted -> onNext()
+            else -> vm.dismissImport()
+        }
+    }
+    CompositionLocalProvider(LocalBottomInset provides 0.dp) {
+        Column(Modifier.fillMaxSize()) {
+            ImportFlow(vm, onDone = { from = null; onNext() }, Modifier.weight(1f)) { pickFile ->
+                when (from) {
+                    null -> Sources(onPick = { from = it }, onNext)
+                    ImportFrom.YOUTUBE -> SourceStep("Connecter YouTube Music", "Tes playlists et tes titres aimés, copiés tels quels. Tu choisis lesquels.") {
+                        YouTubeImportAction(vm) {
+                            Text(MICROG_MISSING, style = Type.Body, color = Ink.Secondary)
+                            Spacer(Modifier.height(16.dp))
+                            GlassButton("Utiliser plutôt un lien", { from = ImportFrom.LINK }, Modifier.fillMaxWidth())
+                        }
+                    }
+                    ImportFrom.LINK -> SourceStep("Colle ton lien", "Une playlist publique YouTube Music ou Deezer, ou un profil Deezer public.") { LinkImportAction(vm) }
+                    ImportFrom.FILE -> SourceStep(
+                        "Importer un fichier",
+                        "Pour Spotify, Apple Music et les autres : exporte ta bibliothèque en CSV avec TuneMyMusic, Exportify ou Soundiiz. Favoris, playlists et artistes sont repris.",
+                    ) { PrimaryButton("Choisir le fichier", pickFile, Modifier.fillMaxWidth()) }
+                }
+            }
+            if (running) PrimaryButton("Continuer pendant l'import", onNext, Modifier.fillMaxWidth().padding(horizontal = Space.Gutter, vertical = 12.dp))
+        }
+    }
+}
+
+@Composable
+private fun Sources(onPick: (ImportFrom) -> Unit, onNext: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(horizontal = Space.Gutter)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Heading("Tu as déjà des playlists ?", "Unison les reprend, et tu choisis lesquelles.")
+            Spacer(Modifier.height(20.dp))
+            SourceCard(R.drawable.ic_music_line, Color(0xFFE5344A), "YouTube Music", "Playlists et titres aimés de ton compte") { onPick(ImportFrom.YOUTUBE) }
+            SourceCard(R.drawable.ic_link_line, Color(0xFF7A4BE0), "Un lien", "Playlist YouTube Music ou Deezer") { onPick(ImportFrom.LINK) }
+            SourceCard(R.drawable.ic_import_line, Color(0xFF2F7FD8), "Un fichier CSV", "Spotify, Apple Music et les autres") { onPick(ImportFrom.FILE) }
+        }
+        GlassButton("Continuer sans importer", onNext, Modifier.fillMaxWidth().padding(vertical = 12.dp))
+    }
+}
+
+@Composable
+private fun SourceCard(icon: Int, tint: Color, title: String, detail: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 12.dp).pressable(scale = 0.98f, onClick = onClick).clip(Radius.Panel).background(Ink.FillHover).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(44.dp).clip(Radius.Item).background(tint), contentAlignment = Alignment.Center) { Glyph(icon, tint = Color.White, size = 24.dp) }
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text(title, style = Type.Heading, color = Ink.Primary)
+            Text(detail, style = Type.Body, color = Ink.Secondary)
+        }
+        Glyph(R.drawable.ic_right_line, tint = Ink.Tertiary, size = 20.dp)
+    }
+}
+
+@Composable
+private fun SourceStep(title: String, detail: String, action: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.Gutter)) {
+        Heading(title, detail)
+        Spacer(Modifier.height(24.dp))
+        action()
+    }
+}
+
+/** L'import continue pendant qu'on choisit ses artistes. */
+@Composable
+private fun ImportLine(state: ImportUi) {
+    val (text, fraction) = when (state) {
+        is ImportUi.Fetching -> "Import en cours · ${state.done} playlist${if (state.done > 1) "s" else ""} sur ${state.total}" to state.done.toFloat() / state.total.coerceAtLeast(1)
+        is ImportUi.Running -> "Import en cours · ${state.done} titres sur ${state.total}" to state.done.toFloat() / state.total.coerceAtLeast(1)
+        else -> return
+    }
+    Text(text, style = Type.Caption, color = Ink.Secondary, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+    Box(Modifier.fillMaxWidth().height(3.dp).clip(Radius.Pill).background(Ink.FillStrong)) {
+        Box(Modifier.fillMaxWidth(fraction.coerceIn(0.02f, 1f)).height(3.dp).clip(Radius.Pill).background(Ink.Accent))
+    }
+}
+
 // --- Artistes ---
 
 @Composable
-private fun ArtistsStep(onb: OnboardingViewModel) {
+private fun ArtistsStep(vm: AppViewModel, onb: OnboardingViewModel) {
+    val importing by vm.importState.collectAsStateWithLifecycle()
     val loading by onb.loading.collectAsStateWithLifecycle()
     val grid by onb.grid.collectAsStateWithLifecycle()
     val picks by onb.picks.collectAsStateWithLifecycle()
@@ -300,7 +400,7 @@ private fun ArtistsStep(onb: OnboardingViewModel) {
     var query by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(query) { onb.search(query) }
     val chosen = remember(picks) { picks.mapTo(HashSet()) { it.browseId } }
-    val missing = Onboarding.ENOUGH_ARTISTS - picks.size - followed.size
+    val missing = Onboarding.ENOUGH_ARTISTS - (followed + chosen).size
 
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = Space.Gutter)) {
@@ -313,6 +413,7 @@ private fun ArtistsStep(onb: OnboardingViewModel) {
                 },
             )
             InputField(query, { query = it.take(80) }, "Chercher un artiste", R.drawable.ic_search_line, ImeAction.Search, onSubmit = {}, modifier = Modifier.padding(top = 14.dp))
+            ImportLine(importing)
         }
         Box(Modifier.weight(1f)) {
             val found = results

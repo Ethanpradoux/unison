@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import fr.lulu.unison.UnisonApp
+import fr.lulu.unison.importer.ImportArtists
 import fr.lulu.unison.library.SubscriptionRow
 import fr.lulu.unison.onboarding.Onboarding
 import fr.lulu.unison.onboarding.OnboardingFlow
@@ -89,6 +90,8 @@ class OnboardingViewModel(app: Application, private val saved: SavedStateHandle)
         setPicks(emptyList())
         _grid.value = emptyList()
         similar.clear()
+        setChecked(emptySet())
+        setRefused(emptySet())
         clearSearch()
         go(flow.steps.first())
         saved[FLOW] = flow.name
@@ -101,6 +104,12 @@ class OnboardingViewModel(app: Application, private val saved: SavedStateHandle)
         val following = steps.getOrNull(steps.indexOf(_step.value) + 1) ?: return close()
         if (_step.value == OnboardingStep.ARTISTS) follow()
         go(following)
+    }
+
+    /** « Passer » : aux artistes, ceux qui étaient cochés ne sont pas suivis. */
+    fun skip() {
+        if (_step.value == OnboardingStep.ARTISTS) setPicks(emptyList())
+        next()
     }
 
     /** Écran précédent. Depuis la fin ou le premier écran d'une version courte, on sort. */
@@ -145,6 +154,7 @@ class OnboardingViewModel(app: Application, private val saved: SavedStateHandle)
         viewModelScope.launch {
             try {
                 _followed.value = graph.library.allSubscriptions().mapTo(HashSet()) { it.browseId }
+                offerImported()
                 val charts = withTimeoutOrNull(CHARTS_MS) { graph.catalog.chartArtists(listOf(Onboarding.LOCAL_CHART) + Onboarding.WORLD_CHARTS) } ?: return@launch
                 val artists = Onboarding.starters(charts.first(), charts.drop(1)).filter { it.browseId !in _followed.value }
                 _grid.update { g -> (g + artists).distinctBy { it.browseId }.take(GRID_MAX) }
@@ -155,8 +165,10 @@ class OnboardingViewModel(app: Application, private val saved: SavedStateHandle)
     fun toggle(artist: ArtistItem) {
         if (_picks.value.any { it.browseId == artist.browseId }) {
             setPicks(_picks.value.filterNot { it.browseId == artist.browseId })
+            setRefused(refused + artist.browseId)
             return
         }
+        setRefused(refused - artist.browseId)
         setPicks(_picks.value + artist)
         // Trouvé par la recherche : il rejoint le début de la grille, où l'on revient.
         if (_grid.value.none { it.browseId == artist.browseId }) _grid.update { listOf(artist) + it }
@@ -194,6 +206,49 @@ class OnboardingViewModel(app: Application, private val saved: SavedStateHandle)
         }
     }
 
+    // --- Artistes de l'import ---
+
+    private val imported = MutableStateFlow<List<ArtistItem>>(emptyList())
+    private val foundByName = HashMap<String, ArtistItem>()
+    /** Cochés d'office, et décochés à la main. */
+    private var checked: Set<String> = saved.get<ArrayList<String>>(CHECKED).orEmpty().toSet()
+    private var refused: Set<String> = saved.get<ArrayList<String>>(REFUSED).orEmpty().toSet()
+
+    init {
+        viewModelScope.launch {
+            graph.importer.artistCounts.collect { counts ->
+                val names = ImportArtists.top(counts, Onboarding.IMPORTED)
+                graph.subscriptions.findArtists(names.filter { it !in foundByName }).forEach { (name, a) -> if (a != null) foundByName[name] = a }
+                imported.value = names.mapNotNull { foundByName[it] }.distinctBy { it.browseId }
+                offerImported()
+            }
+        }
+        // Un fichier peut contenir des artistes suivis : l'import les suit lui-même, inutile de les proposer.
+        viewModelScope.launch {
+            graph.library.subscriptions.collect { rows ->
+                if (!choosing()) return@collect
+                _followed.value = rows.mapTo(HashSet()) { it.browseId }
+                _grid.update { g -> g.filter { a -> a.browseId !in _followed.value || _picks.value.any { it.browseId == a.browseId } } }
+            }
+        }
+    }
+
+    private fun choosing() = _gate.value is OnboardingGate.Open && _step.value != OnboardingStep.DONE
+
+    /** En tête de la grille, les premiers déjà cochés. */
+    private fun offerImported() {
+        val fresh = imported.value.filter { it.browseId !in _followed.value }
+        if (fresh.isEmpty() || !choosing()) return
+        _grid.update { g -> (fresh + g).distinctBy { it.browseId } }
+        val more = Onboarding.precheck(fresh, _picks.value.mapTo(HashSet()) { it.browseId }, checked, refused)
+        if (more.isEmpty()) return
+        setChecked(checked + more.map { it.browseId })
+        setPicks(_picks.value + more)
+    }
+
+    private fun setChecked(ids: Set<String>) { checked = ids; saved[CHECKED] = ArrayList(ids) }
+    private fun setRefused(ids: Set<String>) { refused = ids; saved[REFUSED] = ArrayList(ids) }
+
     // Reprise après la mort de l'app : la grille n'est pas gardée, seulement les choix.
     init { if (_gate.value is OnboardingGate.Open) loadArtists() }
 
@@ -218,6 +273,8 @@ class OnboardingViewModel(app: Application, private val saved: SavedStateHandle)
         const val FLOW = "onboarding_flow"
         const val STEP = "onboarding_step"
         const val PICKS = "onboarding_picks"
+        const val CHECKED = "onboarding_checked"
+        const val REFUSED = "onboarding_refused"
         const val GRID_MAX = 60
         const val CHARTS_MS = 15_000L
     }

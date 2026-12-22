@@ -3,7 +3,7 @@ package fr.lulu.unison.onboarding
 import fr.lulu.unison.youtube.ArtistItem
 
 /** Les écrans de la présentation, dans l'ordre. */
-enum class OnboardingStep { WELCOME, PROFILE, ARTISTS, DONE }
+enum class OnboardingStep { WELCOME, PROFILE, IMPORT, ARTISTS, DONE }
 
 /** La présentation entière au premier lancement, ou seulement le choix des artistes depuis l'accueil. */
 enum class OnboardingFlow(val steps: List<OnboardingStep>) {
@@ -21,6 +21,9 @@ object Onboarding {
     private const val ENOUGH_FAVORITES = 3
     private const val SIMILAR = 2
     private const val LOCAL_EVERY = 4
+    /** Artistes tirés d'un import : proposés, et cochés d'avance. */
+    const val IMPORTED = 12
+    private const val PRECHECKED = 6
 
     /** Le classement de l'utilisateur, puis ceux qui servent à trouver les artistes connus partout. */
     const val LOCAL_CHART = "FR"
@@ -64,6 +67,14 @@ object Onboarding {
             }
         }.distinctBy { it.browseId }
     }
+
+    /**
+     * Les artistes de l'import à cocher maintenant : les premiers de [imported], six en tout avec ceux déjà cochés
+     * d'office ([checked]). Jamais ceux qu'on a décochés ([refused]), même quand l'import avance.
+     */
+    fun precheck(imported: List<ArtistItem>, picks: Set<String>, checked: Set<String>, refused: Set<String>): List<ArtistItem> =
+        imported.take(PRECHECKED).filter { it.browseId !in picks && it.browseId !in checked && it.browseId !in refused }
+            .take((PRECHECKED - checked.size).coerceAtLeast(0))
 
     /** [grid] avec deux artistes proches juste après [picked] ; aucun n'y figure deux fois. */
     fun insertSimilar(grid: List<ArtistItem>, picked: String, similar: List<ArtistItem>, exclude: Set<String> = emptySet()): List<ArtistItem> {

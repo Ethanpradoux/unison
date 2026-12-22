@@ -1,5 +1,6 @@
 package fr.lulu.unison
 
+import fr.lulu.unison.importer.ImportArtists
 import fr.lulu.unison.importer.Csv
 import fr.lulu.unison.importer.ImportEntry
 import fr.lulu.unison.importer.ImportMatch
@@ -243,5 +244,31 @@ class ImportMatchAlbumTest {
             Track("orig", "Tell Ur Girlfriend", "Lay Bankz", "After 7"),
         )
         assertEquals("orig", ImportMatch.best(e, results)?.id)
+    }
+}
+
+class ImportArtistsTest {
+    private fun top(vararg artists: String, limit: Int = 12) = ImportArtists.top(ImportArtists.add(emptyMap(), artists.toList()), limit)
+
+    @Test fun mostFrequentArtistsFirst() {
+        assertEquals(listOf("Angèle", "Orelsan"), top("Orelsan", "Angèle", "ANGÈLE", "Stromae", "Orelsan", "Angele", limit = 2))
+    }
+
+    @Test fun featuringCountsForBoth() {
+        assertEquals(listOf("Daft Punk", "Justice", "Pharrell Williams"), top("Daft Punk", "Daft Punk feat. Pharrell Williams", "Daft Punk", "Justice", "Justice"))
+    }
+
+    @Test fun duosStayTogether() {
+        // Jamais l'un sans l'autre : c'est un groupe, pas deux artistes.
+        assertEquals(listOf("Simon & Garfunkel", "Adele"), top("Simon & Garfunkel", "Simon & Garfunkel", "Adele"))
+    }
+
+    @Test fun compilationsAreNobody() {
+        assertEquals(listOf("Adele"), top("Various Artists", "Various Artists", "", "Adele"))
+    }
+
+    @Test fun severalPlaylistsAddUp() {
+        val counts = ImportArtists.add(ImportArtists.add(emptyMap(), listOf("A1", "B2")), listOf("B2"))
+        assertEquals(listOf("B2", "A1"), ImportArtists.top(counts, 12))
     }
 }

@@ -590,6 +590,22 @@ private fun Toast(message: String?, reduce: Boolean, onDismiss: () -> Unit) {
     }
 }
 
+/**
+ * Va à [tab]. Depuis une page ouverte dans cet onglet (artiste, réglages…), on revient à sa première page ; depuis un
+ * autre onglet, on le retrouve comme on l'avait laissé. L'accueil, lui, s'ouvre toujours sur sa première page.
+ */
+private fun NavHostController.openTab(tab: Tab) {
+    fun open(t: Tab) = runCatching { getBackStackEntry(t.route) }.isSuccess
+    if (open(tab)) {
+        // Les pages quittées ne sont gardées que si elles appartiennent à un autre onglet, pour les y retrouver.
+        popBackStack(tab.route, inclusive = false, saveState = Tab.entries.any { it != tab && it != Tab.Home && open(it) })
+    } else navigate(tab.route) {
+        popUpTo(Tab.Home.route) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
 /** Barre d'onglets : une pastille glisse en ressort sous l'onglet choisi, dont l'icône rebondit. */
 @Composable
 private fun BottomBar(navController: NavHostController, backdrop: Backdrop) {
@@ -631,11 +647,7 @@ private fun BottomBar(navController: NavHostController, backdrop: Backdrop) {
                     Modifier.weight(1f).pressable(scale = 0.92f) {
                         if (!isSelected) {
                             haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                            navController.navigate(tab.route) {
-                                popUpTo(Tab.Home.route) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
+                            navController.openTab(tab)
                         }
                     },
                     horizontalAlignment = Alignment.CenterHorizontally,

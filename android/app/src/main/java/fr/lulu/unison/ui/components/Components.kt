@@ -287,14 +287,15 @@ fun SelectionCheck(checked: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-private val SWIPE_THRESHOLD = 80.dp
+internal val SWIPE_THRESHOLD = 80.dp
 
 /**
- * Glisser vers la droite : la ligne suit le doigt, résiste passé [threshold] (avec un cran haptique), puis
+ * Glisser sur le côté : la ligne suit le doigt, résiste passé [threshold] (avec un cran haptique), puis
  * revient en ressort ; l'action part si le geste finit au-delà du seuil. Aussi proposée à TalkBack.
+ * [direction] : 1 vers la droite, -1 vers la gauche.
  */
 @Composable
-private fun Modifier.swipeToAct(offset: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>, threshold: Float, label: String, onAct: () -> Unit): Modifier {
+internal fun Modifier.swipeToAct(offset: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>, threshold: Float, label: String, onAct: () -> Unit, direction: Int = 1): Modifier {
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val act by rememberUpdatedState(onAct)
@@ -302,22 +303,23 @@ private fun Modifier.swipeToAct(offset: Animatable<Float, androidx.compose.anima
     return this
         .semantics { customActions = listOf(CustomAccessibilityAction(label) { act(); true }) }
         .graphicsLayer { translationX = offset.value }
-        .pointerInput(threshold) {
+        .pointerInput(threshold, direction) {
             var crossed = false
             detectHorizontalDragGestures(
                 onDragStart = { crossed = false },
                 onDragEnd = {
                     scope.launch {
-                        if (offset.value >= threshold) act()
+                        if (offset.value * direction >= threshold) act()
                         offset.animateTo(0f, back)
                     }
                 },
                 onDragCancel = { scope.launch { offset.animateTo(0f, back) } },
             ) { change, dx ->
-                val x = offset.value
-                val next = (x + dx * if (x > threshold) 0.3f else 1f).coerceAtLeast(0f)
-                if (next > 0f || dx > 0f) change.consume()
-                scope.launch { offset.snapTo(next) }
+                val x = offset.value * direction
+                val step = dx * direction
+                val next = (x + step * if (x > threshold) 0.3f else 1f).coerceAtLeast(0f)
+                if (next > 0f || step > 0f) change.consume()
+                scope.launch { offset.snapTo(next * direction) }
                 val over = next >= threshold
                 if (over != crossed) {
                     crossed = over

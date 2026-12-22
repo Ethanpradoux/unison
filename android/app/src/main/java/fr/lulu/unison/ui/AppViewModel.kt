@@ -46,6 +46,7 @@ import fr.lulu.unison.model.JoinInfo
 import fr.lulu.unison.playback.SleepTimer
 import fr.lulu.unison.model.QueueItem
 import fr.lulu.unison.model.Track
+import fr.lulu.unison.onboarding.Onboarding
 import fr.lulu.unison.model.TransportKind
 import fr.lulu.unison.session.Cmd
 import fr.lulu.unison.source.ManifestSource
@@ -633,6 +634,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val subscriptions = graph.subscriptions
     val subscribedIds: StateFlow<Set<String>> = subscriptions.ids
     val subscribed: StateFlow<List<SubscriptionRow>> = subscriptions.list.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** L'accueil manque de goûts à deviner : il propose de choisir des artistes. Null tant que la base n'est pas lue. */
+    val needsTaste: StateFlow<Boolean?> = combine(subscriptions.list, library.history, library.favorites) { followed, history, favorites ->
+        Onboarding.needsTaste(followed.size, history.size, favorites.size)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val _artistFeed = MutableStateFlow<ArtistFeed?>(null)
     /** Section « Tes artistes » de l'accueil ; null tant qu'elle n'est pas chargée (ou sans abonnement). */

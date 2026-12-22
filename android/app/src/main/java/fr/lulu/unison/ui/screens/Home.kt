@@ -49,6 +49,7 @@ import fr.lulu.unison.library.PlayContext
 import fr.lulu.unison.library.Recommend
 import fr.lulu.unison.library.RewindItem
 import fr.lulu.unison.model.Track
+import fr.lulu.unison.onboarding.OnboardingFlow
 import fr.lulu.unison.ui.AppViewModel
 import fr.lulu.unison.ui.Load
 import fr.lulu.unison.ui.LocalBottomInset
@@ -59,6 +60,7 @@ import fr.lulu.unison.ui.components.Cover
 import fr.lulu.unison.ui.components.Glyph
 import fr.lulu.unison.ui.components.IconBtn
 import fr.lulu.unison.ui.components.Notice
+import fr.lulu.unison.ui.components.PrimaryButton
 import fr.lulu.unison.ui.components.RollingText
 import fr.lulu.unison.ui.components.SectionHeader
 import fr.lulu.unison.ui.components.SkeletonSection
@@ -108,6 +110,7 @@ fun HomeScreen(vm: AppViewModel) {
     val artistFeed by vm.artistFeed.collectAsStateWithLifecycle()
     val found by vm.recommendations.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
+    val needsTaste by vm.needsTaste.collectAsStateWithLifecycle()
     // Ce qu'on vient de masquer disparaît tout de suite, sans attendre la prochaine sélection.
     fun wanted(t: Track) = t.id !in hidden && !Recommend.isHiddenArtist(t, hiddenArtists)
     val discover = remember(found, hidden, hiddenArtists) { found.discover.filter { wanted(it.track) } }
@@ -171,6 +174,8 @@ fun HomeScreen(vm: AppViewModel) {
                 }
             }
         }
+
+        if (needsTaste == true) item(key = "taste", contentType = "taste") { TasteCard { nav.onboarding(OnboardingFlow.SHORT) } }
 
         if (library || found.mixes.isNotEmpty()) {
             item(key = "mixes", contentType = "mixes") {
@@ -252,6 +257,19 @@ fun HomeScreen(vm: AppViewModel) {
 private val HomeGlow = Brush.verticalGradient(0f to Color(0xB34A2478), 0.5f to Color.Transparent)
 
 private val TILE = 50.dp
+
+/** Pas assez d'écoutes, de favoris ni d'artistes suivis : quelques artistes suffisent à préparer des mixes. */
+@Composable
+private fun TasteCard(onClick: () -> Unit) {
+    Column(
+        Modifier.padding(horizontal = Space.Gutter, vertical = 10.dp).fillMaxWidth().clip(Radius.Panel)
+            .background(Brush.linearGradient(listOf(Color(0xFF4A2478), Color(0xFF2B3F86)))).padding(18.dp),
+    ) {
+        Text("Choisis tes artistes", style = Type.Heading, color = Ink.Primary)
+        Text("Trois suffisent pour préparer tes mixes et tes découvertes.", style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(top = 4.dp, bottom = 16.dp))
+        PrimaryButton("Choisir", onClick, Modifier.fillMaxWidth())
+    }
+}
 
 @Composable
 private fun ShortcutTile(ctx: PlayContext, modifier: Modifier = Modifier, onClick: () -> Unit) {

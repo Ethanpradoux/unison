@@ -303,9 +303,12 @@ object Recommend {
     private val RETRY_PAUSES_MS = listOf(0L, 3_000L, 12_000L)
 
     /** « Proche d'Angèle », « Proche de Justice ». */
-    fun reason(artist: String): String {
+    fun reason(artist: String): String = "Proche " + of(artist)
+
+    /** « d'Angèle », « de Justice ». */
+    fun of(artist: String): String {
         val first = Normalizer.normalize(artist.trim().take(1), Normalizer.Form.NFD).take(1).lowercase()
-        return if (first.isNotEmpty() && first in "aeiou") "Proche d'$artist" else "Proche de $artist"
+        return if (first.isNotEmpty() && first in "aeiou") "d'$artist" else "de $artist"
     }
 
     /** Faut-il refaire la sélection ? Trop vieille, tirée de bien moins de goûts qu'on n'en connaît, ou la moitié a changé. */

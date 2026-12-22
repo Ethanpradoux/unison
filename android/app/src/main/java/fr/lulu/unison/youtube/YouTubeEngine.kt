@@ -19,7 +19,12 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.compression.ContentEncoding
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -27,6 +32,11 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import android.util.Log
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -301,6 +311,29 @@ class YouTubeEngine(
     /** [signedIn] : avec la session de l'utilisateur, pour lire ses propres playlists. */
     suspend fun browseRaw(browseId: String, params: String? = null, signedIn: Boolean = false): JsonObject =
         tubeFor(signedIn).browse(YouTubeClient.WEB_REMIX, browseId = browseId, params = params, setLogin = signedIn).json()
+
+    /**
+     * Les classements d'un pays (« US », « DE »…). Le pays se choisit dans `formData`, qu'InnerTubeX ne sait pas
+     * envoyer ; changer celui de la connexion ne suffit pas, YouTube suit alors l'adresse IP.
+     */
+    suspend fun chartsRaw(country: String): JsonObject = http.post("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false") {
+        val client = YouTubeClient.WEB_REMIX
+        contentType(ContentType.Application.Json)
+        header("Origin", "https://music.youtube.com")
+        header("User-Agent", client.userAgent)
+        setBody(buildJsonObject {
+            putJsonObject("context") {
+                putJsonObject("client") {
+                    put("clientName", client.clientName)
+                    put("clientVersion", client.clientVersion)
+                    put("hl", tube.locale.hl)
+                    put("gl", tube.locale.gl)
+                }
+            }
+            put("browseId", "FEmusic_charts")
+            putJsonObject("formData") { putJsonArray("selectedValues") { add(country) } }
+        })
+    }.json()
 
     suspend fun browseContinuationRaw(continuation: String, signedIn: Boolean = false): JsonObject =
         tubeFor(signedIn).browse(YouTubeClient.WEB_REMIX, continuation = continuation, setLogin = signedIn).json()

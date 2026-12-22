@@ -197,4 +197,12 @@ class RecommendTest {
         assertTrue(YtParser.similarSongs(sections).size >= 10)
         assertTrue(YtParser.similarArtists(sections).size >= 5)
     }
+
+    @Test
+    fun reasonElidesBeforeAVowel() {
+        assertEquals("Proche d'Angèle", Recommend.reason("Angèle"))
+        assertEquals("Proche d'Étienne Daho", Recommend.reason("Étienne Daho"))
+        assertEquals("Proche de Justice", Recommend.reason("Justice"))
+        assertEquals("Proche de 50 Cent", Recommend.reason("50 Cent"))
+    }
 }

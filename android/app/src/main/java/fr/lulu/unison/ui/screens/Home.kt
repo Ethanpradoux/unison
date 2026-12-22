@@ -31,6 +31,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -103,7 +106,6 @@ fun HomeScreen(vm: AppViewModel) {
     val session by vm.sessionSummary.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
     val artistFeed by vm.artistFeed.collectAsStateWithLifecycle()
-    val followed by vm.subscribedIds.collectAsStateWithLifecycle()
     val found by vm.recommendations.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     // Ce qu'on vient de masquer disparaît tout de suite, sans attendre la prochaine sélection.
@@ -132,16 +134,13 @@ fun HomeScreen(vm: AppViewModel) {
     val known = history.size >= 5 || favorites.size >= 3 || playlists.isNotEmpty()
     val personal = known || !found.isEmpty
 
-    PullToRefreshBox(refreshing, vm::refreshHome, Modifier.fillMaxSize().statusBarsPadding()) {
+    PullToRefreshBox(refreshing, vm::refreshHome, Modifier.fillMaxSize().background(HomeGlow).statusBarsPadding()) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBottomInset.current + 24.dp)) {
         item(key = "head", contentType = "head") {
             Row(Modifier.fillMaxWidth().padding(start = Space.Gutter, end = 6.dp, top = 14.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                profile?.let { Avatar(it.name, it.color, 42.dp, Modifier.pressable(scale = 0.92f, onClick = nav.settings)) }
+                profile?.let { Avatar(it.name, it.color, 38.dp, Modifier.pressable(scale = 0.92f, onClick = nav.settings)) }
                 Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(hello + ",", style = Type.Label, color = Ink.Secondary)
-                    Text(profile?.name.orEmpty(), style = Type.Heading, color = Ink.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                Text(hello, style = Type.Section, color = Ink.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Box(contentAlignment = Alignment.TopEnd) {
                     IconBtn(
                         if (session.shared) R.drawable.ic_group_fill else R.drawable.ic_group_line, "Écouter ensemble", nav.together,
@@ -173,30 +172,12 @@ fun HomeScreen(vm: AppViewModel) {
             }
         }
 
-        // Premier lancement : quelques artistes suffisent pour proposer autre chose que des compilations.
-        if (!known) {
-            val artists = (home as? Load.Ready)?.value.orEmpty().flatMap { it.items }.filterIsInstance<ArtistItem>().distinctBy { it.browseId }
-            if (artists.size >= 6) item(key = "start", contentType = "start") {
-                val chosen = artists.count { it.browseId in followed }
-                SectionHeader("Choisis tes artistes", action = "Importer", onAction = nav.import)
-                Text(
-                    if (chosen < 3) "Touche au moins trois artistes que tu aimes pour préparer ton accueil." else "C'est noté. Tu peux continuer : plus il y en a, mieux c'est.",
-                    style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(start = Space.Gutter, end = Space.Gutter, bottom = 14.dp),
-                )
-                LazyRow(contentPadding = PaddingValues(horizontal = Space.Gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    items(artists, key = { it.browseId }) { a ->
-                        ArtistChoice(a, a.browseId in followed, onToggle = { vm.toggleSubscription(a.browseId, a.title, a.thumbnail) })
-                    }
-                }
-            }
-        }
-
         if (library || found.mixes.isNotEmpty()) {
             item(key = "mixes", contentType = "mixes") {
                 SectionHeader(forYou)
                 LazyRow(state = rowState(found.mixes.map { it.key }, library), contentPadding = PaddingValues(horizontal = Space.Gutter), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (library) item(key = "mix") {
-                        MixPoster("Ton mix", if (discover.isEmpty()) "Ta bibliothèque, mélangée" else "Ta bibliothèque et du neuf", mixCovers, busy = mixing) { vm.playMix(discoveries = true) }
+                        MixPoster("Ton mix", if (discover.isEmpty()) "Tes titres, mélangés" else "Tes titres, et du neuf", mixCovers, busy = mixing) { vm.playMix(discoveries = true) }
                     }
                     items(found.mixes, key = { it.key }) { mix ->
                         MixPoster(mix.title, mix.subtitle, remember(mix) { mix.covers }) { vm.playHomeMix(mix) }
@@ -267,7 +248,10 @@ fun HomeScreen(vm: AppViewModel) {
     }
 }
 
-private val TILE = 56.dp
+/** Halo violet du haut de l'accueil, par-dessus le fond aux couleurs de la pochette en cours. */
+private val HomeGlow = Brush.verticalGradient(0f to Color(0xB34A2478), 0.5f to Color.Transparent)
+
+private val TILE = 50.dp
 
 @Composable
 private fun ShortcutTile(ctx: PlayContext, modifier: Modifier = Modifier, onClick: () -> Unit) {
@@ -322,15 +306,19 @@ private fun open(ctx: PlayContext, nav: Nav, vm: AppViewModel, mostPlayed: List<
 /** Pochette d'un endroit : celle de l'album ou de la playlist, ronde pour un artiste, dessinée pour les listes de l'app. */
 @Composable
 private fun PlaceCover(ctx: PlayContext, size: Dp) {
+    // Dans une tuile, la pochette va jusqu'aux bords : c'est la tuile qui arrondit.
+    val tile = size == TILE
+    val shape = if (tile) RectangleShape else Radius.Item
+    val drawn = if (tile) RectangleShape else Radius.Art
     when (ctx.kind) {
-        ContextKind.FAVORITES -> GeneratedCover(R.drawable.ic_heart_fill, FavoritesColors, size)
-        ContextKind.MOST_PLAYED -> GeneratedCover(R.drawable.ic_sparkles_fill, HistoryColors, size)
-        ContextKind.DOWNLOADS -> GeneratedCover(R.drawable.ic_downloaded_fill, DownloadsColors, size)
+        ContextKind.FAVORITES -> GeneratedCover(R.drawable.ic_heart_fill, FavoritesColors, size, shape = drawn)
+        ContextKind.MOST_PLAYED -> GeneratedCover(R.drawable.ic_sparkles_fill, HistoryColors, size, shape = drawn)
+        ContextKind.DOWNLOADS -> GeneratedCover(R.drawable.ic_downloaded_fill, DownloadsColors, size, shape = drawn)
         ContextKind.PLAYLIST ->
-            if (ctx.thumbnail.isBlank()) GeneratedCover(R.drawable.ic_queue_line, PlaylistColors, size)
-            else Cover(ctx.thumbnail, size, shape = if (size == TILE) Radius.Control else Radius.Item)
-        ContextKind.ARTIST -> Cover(ctx.thumbnail, size, shape = CircleShape)
-        else -> Cover(ctx.thumbnail, size, shape = if (size == TILE) Radius.Control else Radius.Item)
+            if (ctx.thumbnail.isBlank()) GeneratedCover(R.drawable.ic_queue_line, PlaylistColors, size, shape = drawn)
+            else Cover(ctx.thumbnail, size, shape = shape)
+        ContextKind.ARTIST -> Cover(ctx.thumbnail, size, shape = if (tile) RectangleShape else CircleShape)
+        else -> Cover(ctx.thumbnail, size, shape = shape)
     }
 }
 

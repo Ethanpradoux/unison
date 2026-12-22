@@ -1,5 +1,6 @@
 package fr.lulu.unison.library
 
+import java.text.Normalizer
 import fr.lulu.unison.youtube.YtParser
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.Semaphore
@@ -300,6 +301,12 @@ object Recommend {
     }
 
     private val RETRY_PAUSES_MS = listOf(0L, 3_000L, 12_000L)
+
+    /** « Proche d'Angèle », « Proche de Justice ». */
+    fun reason(artist: String): String {
+        val first = Normalizer.normalize(artist.trim().take(1), Normalizer.Form.NFD).take(1).lowercase()
+        return if (first.isNotEmpty() && first in "aeiou") "Proche d'$artist" else "Proche de $artist"
+    }
 
     /** Faut-il refaire la sélection ? Trop vieille, tirée de bien moins de goûts qu'on n'en connaît, ou la moitié a changé. */
     fun isStale(old: Recommendations?, seeds: List<String>, now: Long, ttlMs: Long): Boolean {

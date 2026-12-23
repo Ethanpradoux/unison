@@ -8,6 +8,8 @@ const KEY: &str = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30";
 const CLIENT_VERSION: &str = "1.20250310.01.00";
 const UA: &str = "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0";
 const MAX_BODY: usize = 4 * 1024 * 1024;
+/// Garde-fou pour une playlist : 20 000 titres.
+const MAX_PAGES: usize = 200;
 
 #[derive(Debug, thiserror::Error)]
 pub enum NetError {
@@ -158,8 +160,18 @@ impl InnerTube {
         Ok(out.into_iter().filter(|s| !s.title.trim().is_empty() && seen.insert(s.title.clone())).collect())
     }
 
+    /// Un album ou une playlist, avec tous ses titres.
     pub async fn collection(&self, browse_id: &str) -> Result<CollectionPage> {
-        Ok(parser::collection(&self.browse_raw(browse_id, None).await?, browse_id))
+        let root = self.browse_raw(browse_id, None).await?;
+        let page = parser::collection(&root, browse_id);
+        let next = if page.is_album { None } else { parser::collection_continuation(&root) };
+        let fetch = |token: String| async move {
+            match self.browse_continuation_raw(&token).await {
+                Ok(v) => Ok(v),
+                Err(_) => self.browse_continuation_raw(&token).await,
+            }
+        };
+        Ok(complete(page, next, fetch).await)
     }
 
     pub async fn artist(&self, browse_id: &str) -> Result<ArtistPage> {
@@ -190,6 +202,27 @@ impl InnerTube {
     }
 }
 
+/// Ajoute à `page` les morceaux suivants. Un morceau qui manque laisse la liste incomplète, et le dit.
+async fn complete<F, Fut>(mut page: CollectionPage, mut next: Option<String>, fetch: F) -> CollectionPage
+where
+    F: Fn(String) -> Fut,
+    Fut: Future<Output = Result<Value>>,
+{
+    for _ in 0..MAX_PAGES {
+        let Some(token) = next.take() else { break };
+        let Ok(root) = fetch(token.clone()).await else {
+            page.info = format!("{}{}liste incomplète (connexion)", page.info, if page.info.is_empty() { "" } else { " · " });
+            break;
+        };
+        let (tracks, after) = parser::tracks_page(&root);
+        // Une suite vide ou qui renvoie à elle-même ne mène nulle part.
+        next = after.filter(|t| *t != token && !tracks.is_empty());
+        let cover = &page.thumbnail;
+        page.tracks.extend(tracks.into_iter().map(|t| if t.cover.is_empty() { Track { cover: cover.clone(), ..t } } else { t }));
+    }
+    page
+}
+
 fn urlenc(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
@@ -197,4 +230,36 @@ fn urlenc(s: &str) -> String {
             _ => format!("%{b:02X}"),
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn page(ids: &[&str], next: Option<&str>) -> Value {
+        let mut items: Vec<Value> = ids
+            .iter()
+            .map(|id| json!({"musicResponsiveListItemRenderer": {"playlistItemData": {"videoId": id}, "flexColumns": [{"x": {"text": {"runs": [{"text": id}]}}}]}}))
+            .collect();
+        if let Some(t) = next {
+            items.push(json!({"continuationItemRenderer": {"continuationEndpoint": {"continuationCommand": {"token": t}}}}));
+        }
+        json!({"appendContinuationItemsAction": {"continuationItems": items}})
+    }
+
+    #[tokio::test]
+    async fn a_long_playlist_is_read_to_its_end() {
+        let start = parser::collection(&json!({}), "VLx");
+        let full = complete(start.clone(), Some("1".into()), |t| async move { Ok(match t.as_str() {
+            "1" => page(&["a", "b"], Some("2")),
+            "2" => page(&["c"], Some("2")),
+            _ => panic!("page redemandée : {t}"),
+        }) })
+        .await;
+        assert_eq!(full.tracks.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["a", "b", "c"]);
+        assert_eq!(full.info, "");
+        let cut = complete(start, Some("1".into()), |t| async move { if t == "1" { Ok(page(&["a"], Some("2"))) } else { Err(NetError::Other("coupé".into())) } }).await;
+        assert_eq!(cut.tracks.len(), 1);
+        assert!(cut.info.contains("incomplète"));
+    }
 }

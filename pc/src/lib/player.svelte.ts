@@ -1,5 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import * as api from "./api";
+import { downloadable } from "./format";
 import { joinsQueue } from "./queue";
 import type { Cmd, Lyrics, PlayContext, SleepStatus, Snapshot, TogetherStatus, Track, UiEvent } from "./types";
 
@@ -257,6 +258,14 @@ class PlayerStore {
   addToQueue(t: Track) {
     this.toast("Ajouté à la file");
     return this.cmd({ t: "add", track: t });
+  }
+
+  /** Enregistre les titres qui peuvent l'être, et dit combien. */
+  download(tracks: Track[]) {
+    const kept = tracks.filter((t) => downloadable(t.id));
+    if (!kept.length) return this.toast("Ces titres ne peuvent pas être téléchargés");
+    api.downloadTracks(kept);
+    this.toast(kept.length === 1 ? "Téléchargement lancé" : `Téléchargement de ${kept.length} titres`);
   }
 
   setVolume(v: number) {

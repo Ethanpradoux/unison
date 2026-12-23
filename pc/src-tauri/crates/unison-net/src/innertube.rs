@@ -6,7 +6,8 @@ use unison_core::model::Track;
 const BASE: &str = "https://music.youtube.com/youtubei/v1";
 const KEY: &str = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30";
 const CLIENT_VERSION: &str = "1.20250310.01.00";
-const UA: &str = "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0";
+/// Navigateur annoncé à YouTube.
+pub const UA: &str = "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0";
 const MAX_BODY: usize = 4 * 1024 * 1024;
 /// Garde-fou pour une playlist : 20 000 titres.
 const MAX_PAGES: usize = 200;

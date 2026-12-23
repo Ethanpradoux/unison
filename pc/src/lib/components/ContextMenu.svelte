@@ -37,7 +37,7 @@
         {/each}
       </div>
     {/if}
-    {#if downloadable(t.id)}<button onclick={() => run(() => { api.downloadTracks([t]); player.toast("Téléchargement lancé"); })}><Download size={17} />Télécharger</button>{/if}
+    {#if downloadable(t.id)}<button onclick={() => run(() => player.download([t]))}><Download size={17} />Télécharger</button>{/if}
     {#if onYouTube(t.id)}<button onclick={() => menu.copyLink()}><Link size={17} />Copier le lien</button>{/if}
     {#if menu.extra.length}<div class="sep"></div>{/if}
     {#each menu.extra as x}

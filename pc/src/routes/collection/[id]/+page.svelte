@@ -76,7 +76,7 @@
           {#if data.isAlbum && data.tracks.length}
             <PlaylistButton tracks={data.tracks} album={data.title} />
           {/if}
-          <button class="icon-btn" onclick={() => { api.downloadTracks(data!.tracks); player.toast(`Téléchargement de ${data!.tracks.length} titres`); }} aria-label="Télécharger"><Download size={20} /></button>
+          <button class="icon-btn" onclick={() => player.download(data!.tracks)} aria-label="Télécharger"><Download size={20} /></button>
           <button class="icon-btn" onclick={() => { player.cmd({ t: "addMany", tracks: data!.tracks }); player.toast("Ajouté à la file"); }} aria-label="Ajouter à la file"><ListPlus size={20} /></button>
         </div>
       </div>

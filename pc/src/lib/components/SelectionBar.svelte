@@ -56,7 +56,7 @@
     <button class="icon-btn" onclick={() => run((t) => player.cmd({ t: "addMany", tracks: t }), (n) => `${titres(n)} dans la file`)} aria-label="Ajouter à la file" title="Ajouter à la file"><ListPlus size={18} /></button>
     <button class="icon-btn" onclick={() => run(async (t) => { await api.addFavorites(t); await player.refreshFavorites(); }, (n) => `${titres(n)} dans les favoris`)} aria-label="Ajouter aux favoris" title="Ajouter aux favoris"><Heart size={18} /></button>
     <PlaylistButton tracks={selection.tracks()} onchoose={() => selection.clear()} above />
-    <button class="icon-btn" onclick={() => run((t) => api.downloadTracks(t), (n) => `Téléchargement de ${titres(n)}`)} aria-label="Télécharger" title="Télécharger"><Download size={18} /></button>
+    <button class="icon-btn" onclick={() => run((t) => player.download(t))} aria-label="Télécharger" title="Télécharger"><Download size={18} /></button>
     {#if removal}
       <button class="icon-btn danger" onclick={remove} aria-label={removal.label} title={removal.label}><Trash2 size={18} /></button>
     {/if}

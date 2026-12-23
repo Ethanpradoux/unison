@@ -324,7 +324,7 @@ async fn request(v: Value) -> ResultValue {
             if t.id.contains('/') {
                 return Err("Identifiant invalide".into());
             }
-            let path = files.dir.join(format!("{}.lyrics", t.id));
+            let path = unison_session::files::path(&files.dir, &t.id, "lyrics");
             if let Ok(bytes) = std::fs::read(&path) {
                 if let Ok(data) = serde_json::from_slice(&bytes) {
                     return Ok(data);
@@ -488,13 +488,11 @@ async fn request(v: Value) -> ResultValue {
                     db.upsert_download(&t, 2, 0, 0, 0)?;
                 }
             } else if op == "delete" {
-                let _ = std::fs::remove_file(files.dir.join(format!("{}.lyrics", t.id)));
+                unison_session::files::remove(&files.dir, &t.id, "lyrics");
                 files.remove(&t.id);
                 db.delete_download(&t.id)?
             } else {
-                if t.id.starts_with("local:")
-                    || (t.id.starts_with("src:") && !t.id.starts_with("src:saavn::"))
-                {
+                if !unison_session::files::downloadable(&t.id) {
                     return Err("Téléchargement indisponible pour cette source".into());
                 }
                 let id = t.id.clone();
@@ -511,12 +509,13 @@ async fn request(v: Value) -> ResultValue {
                             let _ = progress_db.upsert_download(&song, 1, p.bytes, p.total, 140);
                         }
                         if p.state == 3 {
-                            let path = folder.join(format!("{}.lyrics", song.id));
+                            let audio = unison_session::files::path(&folder, &song.id, "m4a");
+                            let path = unison_session::files::path(&folder, &song.id, "lyrics");
                             let t = song.clone();
                             let repo = LyricsRepository::new(http.clone());
                             tokio::spawn(async move {
                                 if let Some(data) = repo.lyrics_for(&t).await {
-                                    if path.with_extension("m4a").exists() {
+                                    if audio.exists() {
                                         let _ = std::fs::write(
                                             path,
                                             serde_json::to_vec(&data).unwrap_or_default(),
@@ -530,7 +529,6 @@ async fn request(v: Value) -> ResultValue {
                     c.resolver.clone(),
                     (c.saavn.clone(), c.saavn_kbps()),
                     c.yt.clone(),
-                    c.yt.http().clone(),
                     t,
                 );
             }

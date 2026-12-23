@@ -554,14 +554,13 @@ pub fn download_tracks(app: tauri::AppHandle, s: State<'_, AppState>, tracks: Ve
 pub fn start_downloads(app: &tauri::AppHandle, s: &AppState, tracks: Vec<Track>) {
     let mut jobs = s.jobs.lock().unwrap();
     jobs.retain(|_, job| !job.inner().is_finished());
-    // Un fichier de l'ordinateur est déjà disponible hors ligne.
-    for t in tracks.into_iter().filter(|t| !t.id.starts_with(unison_library::local::PREFIX)) {
+    for t in tracks.into_iter().filter(|t| unison_session::files::downloadable(&t.id)) {
         // Déjà en cours : une deuxième tâche écrirait dans le même fichier.
         if jobs.contains_key(&t.id) {
             continue;
         }
         let (handle, id) = (app.clone(), t.id.clone());
-        s.downloads.enqueue(|task| { jobs.insert(id, tauri::async_runtime::spawn(task)); }, move |progress| { use tauri::Emitter; let _ = handle.emit("downloads", progress); }, s.lib.clone(), s.ctl.resolver.clone(), (s.ctl.saavn.clone(), s.ctl.saavn_kbps()), s.ctl.yt.clone(), s.ctl.yt.http().clone(), t);
+        s.downloads.enqueue(|task| { jobs.insert(id, tauri::async_runtime::spawn(task)); }, move |progress| { use tauri::Emitter; let _ = handle.emit("downloads", progress); }, s.lib.clone(), s.ctl.resolver.clone(), (s.ctl.saavn.clone(), s.ctl.saavn_kbps()), s.ctl.yt.clone(), t);
     }
 }
 

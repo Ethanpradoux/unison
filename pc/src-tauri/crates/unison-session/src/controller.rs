@@ -228,7 +228,7 @@ impl Controller {
         let (saavn2, prefs2) = (saavn.clone(), saavn_prefs.clone());
         let opener: Opener = Arc::new(move |id| {
             let downloaded = |id: &str| {
-                let p = dl_dir.as_ref()?.join(format!("{id}.m4a"));
+                let p = crate::files::path(dl_dir.as_ref()?, id, "m4a");
                 std::fs::File::open(p).ok().map(|f| Box::new(FileSource(f)) as _)
             };
             let http = |info: unison_net::addon::StreamInfo| HttpSource::open(info.url.to_string(), info.headers, None);

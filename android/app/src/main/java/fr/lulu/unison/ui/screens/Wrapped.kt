@@ -258,6 +258,8 @@ private fun Story(w: Wrapped, vm: AppViewModel) {
         Modifier.fillMaxSize().pointerInput(last) {
             detectTapGestures(
                 onPress = { paused = true; tryAwaitRelease(); paused = false },
+                // Maintenir met en pause : sans ceci, relâcher compterait comme un appui et changerait de page.
+                onLongPress = {},
                 onTap = { at -> if (at.x < size.width * 0.3f) index = (index - 1).coerceAtLeast(0) else index = (index + 1).coerceAtMost(last) },
             )
         },

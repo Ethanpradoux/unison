@@ -10,7 +10,10 @@ import fr.lulu.unison.offline.DownloadStatus
 import fr.lulu.unison.offline.Downloads
 import fr.lulu.unison.offline.OfflineSkipper
 import fr.lulu.unison.offline.OfflineSkipper.Decision
+import fr.lulu.unison.source.SourceIds
+import fr.lulu.unison.source.StreamInfo
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -29,6 +32,19 @@ class DownloadStateTest {
         assertEquals(DownloadState.FAILED, Downloads.stateOf(Download.STATE_FAILED, Download.STOP_REASON_NONE))
         assertNull(Downloads.stateOf(Download.STATE_REMOVING, Download.STOP_REASON_NONE))
         assertNull(Downloads.stateOf(Download.STATE_RESTARTING, Download.STOP_REASON_NONE))
+    }
+
+    @Test fun aResumedDownloadNeverMixesTwoFiles() {
+        fun yt(itag: Int) = StreamInfo("https://a", expiresAtMs = 0, sourceId = SourceIds.YOUTUBE, cacheKey = "", itag = itag)
+        fun saavn(kbps: Int) = StreamInfo("https://a", expiresAtMs = 0, sourceId = "saavn", cacheKey = "", codec = "aac", bitrateKbps = kbps)
+        val started = row(DownloadState.PAUSED, 10, 100)
+        assertTrue("format pas encore noté", Downloads.sameFile(started, yt(251)))
+        assertTrue(Downloads.sameFile(started.copy(itag = 251), yt(251)))
+        assertFalse("autre qualité", Downloads.sameFile(started.copy(itag = 251), yt(140)))
+        val other = started.copy(sourceId = "saavn", codec = "aac", bitrateKbps = 320)
+        assertTrue(Downloads.sameFile(other, saavn(320)))
+        assertFalse(Downloads.sameFile(other, saavn(160)))
+        assertFalse("autre source", Downloads.sameFile(other, yt(251)))
     }
 
     @Test fun progressPrefersLiveValueThenBytes() {

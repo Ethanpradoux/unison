@@ -242,6 +242,20 @@ class SessionLogicTest {
         assertEquals((1 until 120).map { "t$it" }, s.ids())
     }
 
+    @Test fun aLongRadioDoesNotGrowTheRoundForever() {
+        val chosen = (1..60).map { t("c$it") }
+        var s = solo.run(Cmd.PlayTracks(chosen))
+        repeat(59) { s = logic.ended(s, s.anchor.item!!.uid) }
+        repeat(300) { i ->
+            s = s.run(Cmd.AddTracks(listOf(t("r$i")), auto = true))
+            s = logic.ended(s, s.anchor.item!!.uid)
+        }
+        assertEquals(60 + SessionLogic.MAX_HISTORY, s.round.size)
+        // « Répéter la file » rejoue tous les titres choisis, dans l'ordre.
+        s = logic.ended(s.run(Cmd.SetRepeat(RepeatMode.ALL)), s.anchor.item!!.uid)
+        assertEquals(chosen.map { it.id }, (listOf(s.anchor.item!!) + s.queue).take(60).map { it.track.id })
+    }
+
     @Test fun repeatAllLeavesOutWhatPlayedBeforeThePlaylist() {
         // Un titre écouté avant de lancer la playlist reste dans l'historique (« précédent »), pas dans la boucle.
         var s = solo.run(Cmd.AddTrack(t("x")), Cmd.PlayTracks(listOf(t("a"), t("b"))), Cmd.SetRepeat(RepeatMode.ALL), Cmd.Skip)

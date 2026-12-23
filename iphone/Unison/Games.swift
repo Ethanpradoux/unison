@@ -1,9 +1,15 @@
 import SwiftUI
 
 struct SharedGame: Decodable {
-    struct Config: Decodable { var teams: Bool? }
+    struct Config: Decodable { var teams: Bool?; var challenge: String? }
     var config: Config?
-    struct Score: Decodable { let name: String; let points: Int }
+    struct Score: Decodable {
+        let name, memberId: String
+        let points: Int
+        let history: [Bool]
+        var lives: Int { max(0, 3 - history.filter { !$0 }.count) }
+    }
+    let deadlineMs, roundStartMs, blitzUsedMs: Int
     struct Round: Decodable {
         let choices: [String]
         let correct: Int
@@ -22,6 +28,14 @@ struct BlindSetup: View {
     let songs: [Track]
     @State private var mode = "Titres"
     @State private var preparing = false
+    private var challenge: String {
+        switch mode {
+        case "Blitz": "blitz"
+        case "Pixel": "pixel"
+        case "Survie": "survival"
+        default: ""
+        }
+    }
     private var artists: Bool { mode == "Artistes" }
     private var expert: Bool { mode == "Expert" || mode == "Paroles + Expert" }
     @State private var teams = false
@@ -59,16 +73,23 @@ struct BlindSetup: View {
             return
         }
         var seen = Set<String>()
-        let pool = songs.shuffled().filter {
-            (!shared || !$0.id.hasPrefix("local:")) && seen.insert(artists ? $0.artist : $0.title).inserted
+        var covers = Set<String>()
+        func label(_ song: Track) -> String {
+            if mode == "Pixel" { return (song.album ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+            return artists ? song.artist : song.title
+        }
+        let pool = songs.shuffled().filter { song in
+            if shared && song.id.hasPrefix("local:") { return false }
+            if mode == "Pixel" && (label(song).isEmpty || song.cover.isEmpty || !covers.insert(song.cover).inserted) { return false }
+            return seen.insert(label(song).lowercased()).inserted
         }
         guard pool.count >= 4 else {
             music.error = "Il faut au moins quatre réponses différentes."
             return
         }
-        let answers = pool.map { artists ? $0.artist : $0.title }
-        rounds = pool.prefix(count).map { track in
-            let correct = artists ? track.artist : track.title
+        let answers = pool.map(label)
+        rounds = pool.prefix(mode == "Blitz" ? 50 : count).map { track in
+            let correct = label(track)
             let options = ([correct] + answers.filter { $0 != correct }.shuffled().prefix(3)).shuffled()
             return SharedGame.Round(choices: options, correct: options.firstIndex(of: correct) ?? 0, track: track)
         }
@@ -83,8 +104,13 @@ struct BlindSetup: View {
             rounds = prepared
         }
         guard shared == music.playback.shared else { return }
-        if shared {
-            let config: [String: Any] = ["rounds":rounds.count,"clipSeconds":seconds,"artistOnly":artists,"expert":expert,"faster":faster,"teams":teams,"impostor":mode == "Imposteur"]
+        if shared || !challenge.isEmpty {
+            let config: [String: Any] = [
+                "rounds": rounds.count, "clipSeconds": mode == "Blitz" ? 10 : seconds,
+                "artistOnly": artists, "expert": expert, "challenge": challenge,
+                "faster": challenge.isEmpty && faster, "teams": shared && teams,
+                "impostor": mode == "Imposteur"
+            ]
             let payload: [[String:Any]] = rounds.map { ["choices":$0.choices,"correct":$0.correct,"track":$0.track.payload,"offsetMs":$0.offsetMs ?? ($0.track.durationMs / 3),"prompt":$0.prompt ?? ""] }
             Task {
                 let started: Bool? = await music.read("sharedBlind", ["config":config,"rounds":payload])
@@ -99,16 +125,21 @@ struct BlindSetup: View {
     }
     var body: some View {
         Form {
-            Stepper("\(count) manches maximum", value: $count, in: 1...50)
-            Stepper("\(seconds) secondes", value: $seconds, in: 10...45, step: 5)
+            if mode != "Blitz" {
+                Stepper("\(count) manches maximum", value: $count, in: 1...50)
+                Stepper("\(seconds) secondes", value: $seconds, in: 10...45, step: 5)
+            }
             Picker("Mode", selection: $mode) {
-                ForEach(["Titres", "Artistes", "Expert", "Paroles", "Paroles + Expert", "Imposteur"], id: \.self) { Text($0) }
+                ForEach(["Titres", "Artistes", "Expert", "Paroles", "Paroles + Expert", "Imposteur", "Blitz", "Pixel", "Survie"], id: \.self) { Text($0) }
             }
             if mode == "Paroles + Expert" { Text("Écris le mot manquant sans proposition de réponse.") }
             if mode == "Paroles" { Text("Complète le dernier mot. Les titres sans paroles exploitables sont ignorés.") }
             if mode == "Imposteur" { Text("Au moins trois joueurs au casque. Discutez puis votez pour la personne qui entend un autre morceau.") }
             if music.playback.shared { Toggle("Deux équipes", isOn: $teams) }
-            Toggle("Accélérer à chaque manche", isOn: $faster)
+            if challenge.isEmpty { Toggle("Accélérer à chaque manche", isOn: $faster) }
+            if mode == "Blitz" { Text("30 secondes de jeu, 5 secondes maximum par titre.") }
+            if mode == "Pixel" { Text("Devine l’album avec sa pochette de moins en moins pixelisée. Il faut quatre albums avec des pochettes différentes.") }
+            if mode == "Survie" { Text("Trois vies. Une erreur ou un délai dépassé coûte une vie. Les manches raccourcissent.") }
             if preparing { ProgressView("Préparation…") }
             Button(music.playback.shared ? "Lancer en groupe" : "Jouer en solo") { preparing = true }
         }.disabled(preparing).task(id: preparing) {
@@ -183,6 +214,36 @@ struct SoloRound: View {
     }
 }
 
+private struct ChallengeHint: View {
+    let game: SharedGame
+    let cover: String
+    let offset: Int
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.2)) { clock in
+            let now = Int(clock.date.timeIntervalSince1970 * 1000) + offset
+            let elapsed = max(0, now - game.roundStartMs)
+            let duration = max(1, game.deadlineMs - game.roundStartMs)
+            let left = max(0, duration - elapsed)
+            if game.config?.challenge == "blitz" {
+                Text("Blitz · \(max(0, 30999 - game.blitzUsedMs - elapsed) / 1000) s")
+            }
+            if game.config?.challenge == "pixel" {
+                let pixels = CGFloat(6 << min(4, elapsed * 5 / duration))
+                AsyncImage(url: URL(string: cover)) { image in
+                    let art = image.resizable().frame(width: pixels, height: pixels)
+                    if let bitmap = ImageRenderer(content: art).uiImage {
+                        Image(uiImage: bitmap).interpolation(.none).resizable()
+                    }
+                } placeholder: { ProgressView() }
+                .frame(width: 144, height: 144)
+                Text("Quel album ?")
+            }
+            ProgressView(value: Double(left), total: Double(duration))
+        }
+    }
+}
+
 struct SharedRound: View {
     @Environment(Music.self) var music
     @State private var text = ""
@@ -192,14 +253,22 @@ struct SharedRound: View {
             if let game = music.playback.blind {
                 if game.phase != "DONE", game.rounds.indices.contains(game.round) {
                     let round = game.rounds[game.round]
+                    let lives = game.scores.first { $0.memberId == music.playback.myId }?.lives ?? 3
+                    let survival = game.config?.challenge == "survival"
                     Section("Manche \(game.round + 1)") {
-                        if let prompt = round.prompt { Text(prompt).font(.headline) }
+                        if survival { Text(lives == 0 ? "Éliminé · spectateur" : "♥ \(lives)") }
+                        if game.phase == "GUESS", music.playback.playing, !(game.config?.challenge ?? "").isEmpty {
+                            ChallengeHint(game: game, cover: round.track.cover, offset: music.playback.clockOffset ?? 0)
+                        }
+                        if let prompt = round.prompt, !prompt.isEmpty { Text(prompt).font(.headline) }
                         if game.phase == "REVEAL" {
-                            if round.prompt != nil && round.choices.indices.contains(round.correct) {
+                            if !(round.prompt ?? "").isEmpty && round.choices.indices.contains(round.correct) {
                                 Text(round.choices[round.correct]).bold()
                             }
+                            if game.config?.challenge == "pixel" { Text(round.track.album ?? "").bold() }
                             Text(round.track.title + " · " + round.track.artist)
                         } else if !music.playback.playing { Text("Prépare-toi…") }
+                        else if survival && lives == 0 { Text("Partie en cours") }
                         else if submitted == game.round { Text("Réponse envoyée") }
                         else if round.choices.isEmpty {
                             TextField((round.prompt ?? "").isEmpty ? "Titre" : "Mot manquant", text: $text)
@@ -220,11 +289,11 @@ struct SharedRound: View {
                 }
                 if game.config?.teams == true { TeamScores(scores: game.scores) }
                 Section("Classement") {
-                    ForEach(game.scores.sorted { $0.points > $1.points }, id: \.name) { score in
+                    ForEach(game.scores.sorted { $0.points > $1.points }, id: \.memberId) { score in
                         LabeledContent(score.name, value: "\(score.points)")
                     }
                 }
-                if !music.invite.isEmpty { Button("Terminer") { music.update("endShared") } }
+                if !music.invite.isEmpty || !music.playback.shared { Button("Terminer") { music.update("endShared") } }
             } else { Text("Aucune partie en cours") }
         }.navigationTitle("Blind Test")
     }

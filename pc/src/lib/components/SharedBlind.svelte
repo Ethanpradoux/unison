@@ -4,7 +4,7 @@
   import { Trophy, Users } from "@lucide/svelte";
   import { player } from "../player.svelte";
   import { togetherLeave } from "../api";
-  import { duration } from "../blind";
+  import PixelCover from "./PixelCover.svelte";
   import type { SharedGame, BlindScore } from "../types";
   import Cover from "./Cover.svelte";
 
@@ -14,13 +14,15 @@
   let input = $state("");
   let field = $state<HTMLInputElement>();
   let pending = $state<number | null>(null);
-  const hosting = $derived(player.together.state === "hosting");
+  const hosting = $derived(player.together.state === "hosting" || player.together.state === "idle");
   const round = $derived(game.rounds[game.round]);
   const mine = $derived(game.guesses.find(g => g.memberId === me));
   const guessing = $derived(game.phase === "GUESS");
-  const ready = $derived(guessing && now >= game.roundStartMs && now < game.deadlineMs);
+  const lives = $derived(3 - (game.scores.find(s => s.memberId === me)?.history.filter(ok => !ok).length ?? 0));
+  const out = $derived(game.config.challenge === "survival" && lives <= 0);
+  const ready = $derived(!out && guessing && now >= game.roundStartMs && now < game.deadlineMs);
   const remaining = $derived(Math.max(0, game.deadlineMs - now));
-  const clip = $derived(duration(game.config.clipSeconds, game.round, game.config.faster));
+  const clip = $derived(game.deadlineMs - game.roundStartMs);
   const average = (s: BlindScore) => s.correct ? Math.floor(s.correctTimeMs / s.correct) : Infinity;
   const ranking = $derived([...game.scores].sort((a,b) =>
     b.points - a.points || b.correct - a.correct || average(a) - average(b)));
@@ -61,7 +63,8 @@
     if (!game.config.expert && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && /^[1-9]$/.test(e.key) && Number(e.key) <= (round?.choices.length ?? 0)) answer(Number(e.key)-1);
   }
   async function leave() {
-    if (game.phase !== "DONE" && !confirm(hosting ? "Arrêter la partie pour tout le monde ?" : "Quitter la session ?")) return;
+    const question = !hosting ? "Quitter la session ?" : player.shared ? "Arrêter la partie pour tout le monde ?" : "Arrêter la partie ?";
+    if (game.phase !== "DONE" && !confirm(question)) return;
     if (hosting) await invoke("shared_blind_end");
     else await togetherLeave();
   }
@@ -70,7 +73,7 @@
 <svelte:window onkeydown={key} />
 <div class="arena">
   <header>
-    <strong><Users size={18} /> Ensemble · {player.snap.members.length}</strong>
+    <strong><Users size={18} /> {player.shared ? "Ensemble · " + player.snap.members.length : "Solo"}</strong>
     <span>{game.phase === "DONE" ? "Résultats" : `Manche ${game.round + 1} / ${game.rounds.length}`}</span>
     <button class="btn" onclick={leave}>{hosting ? game.phase === "DONE" ? "Terminer" : "Arrêter" : "Quitter la session"}</button>
   </header>
@@ -95,9 +98,12 @@
           <h2>Prêt à jouer ?</h2>
           <strong class="number">{Math.ceil((game.roundStartMs-now)/1000)}</strong>
         {:else}
+          {#if game.config.challenge === "survival"}<b>{out ? "Éliminé · spectateur" : "♥ " + lives}</b>{/if}
+          {#if game.config.challenge === "blitz"}<b>Blitz · {Math.max(0, Math.ceil((30000 - game.blitzUsedMs - clip + remaining) / 1000))} s</b>{/if}
+          {#if game.config.challenge === "pixel"}<PixelCover src={round.track.cover} progress={1 - remaining / clip} />{/if}
           <strong class="number">{Math.ceil(remaining/1000)}</strong>
           <progress value={remaining} max={clip}></progress>
-          <h1>{round.prompt || (game.config.artistOnly ? "Qui chante ?" : "Quel est ce titre ?")}</h1>
+          <h1>{game.config.challenge === "pixel" ? "Quel album ?" : round.prompt || (game.config.artistOnly ? "Qui chante ?" : "Quel est ce titre ?")}</h1>
           {#if game.config.expert}
             <form onsubmit={e => { e.preventDefault(); answer(-1); }}>
               <input bind:this={field} bind:value={input} maxlength="256" placeholder={round.prompt ? "Mot manquant" : "Titre"} aria-label={round.prompt ? "Mot manquant" : "Titre"} autocomplete="off" disabled={!ready || !!mine} />
@@ -115,6 +121,7 @@
         {/if}
       {:else}
         <Cover src={round.track.cover} size={160} radius={18} />
+        {#if game.config.challenge === "pixel"}<h2>{round.track.album}</h2>{/if}
         <h1>{round.track.title}</h1><p>{round.track.artist}</p>
         {#if round.prompt}<h2>{round.choices[round.correct]}</h2>{/if}
         <h2>{mine?.points ? `+${mine.points} pts` : mine ? "Raté" : "Temps écoulé"}</h2>

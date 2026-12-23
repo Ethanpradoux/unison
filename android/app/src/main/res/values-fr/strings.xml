@@ -1281,4 +1281,12 @@
     <string name="use_a_link_instead">Utiliser plutôt un lien</string>
     <string name="import_your_playlists_and_listen_to">Importe tes playlists, et écoute les titres que YouTube réserve aux comptes majeurs. La connexion passe par microG RE : Unison ne voit jamais ton mot de passe.</string>
     <string name="mb_from_its_official_page">%1$s Mo, depuis sa page officielle</string>
+    <string name="blitz">Blitz</string>
+    <string name="pixel">Pixel</string>
+    <string name="survival">Survie</string>
+    <string name="blitz_info">30 secondes de jeu, 5 secondes maximum par titre.</string>
+    <string name="pixel_info">Devine l’album à mesure que sa pochette se précise. Il faut quatre albums avec des pochettes différentes.</string>
+    <string name="survival_info">Trois vies. Une erreur ou un délai dépassé coûte une vie. Les manches raccourcissent.</string>
+    <string name="which_album">Quel album ?</string>
+    <string name="spectator_out">Éliminé · spectateur</string>
 </resources>

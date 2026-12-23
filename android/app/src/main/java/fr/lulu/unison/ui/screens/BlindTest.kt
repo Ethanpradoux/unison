@@ -36,6 +36,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.keepScreenOn
@@ -105,13 +107,21 @@ fun BlindSetupSheet(tracks: List<Track>, vm: AppViewModel, onDismiss: () -> Unit
         var death by remember { mutableStateOf(false) }
         var teams by remember { mutableStateOf(false) }
         val artists = mode == BlindMode.Artists
-        val pool = remember(playable, artists) {
-            if (artists) playable.filter { it.artist.isNotBlank() }.distinctBy { it.artist.trim().lowercase() } else playable
+        val blitz = mode == BlindMode.Blitz
+        val survival = mode == BlindMode.Survival
+        val challenge = blitz || survival || mode == BlindMode.Pixel
+        val pool = remember(playable, mode, tracks, snap.shared) {
+            if (mode == BlindMode.Pixel) BlindLogic.albums(playable)
+            else if (blitz) BlindLogic.playable(if (snap.shared) tracks.filterNot { LocalTrackId.isLocal(it.id) } else tracks, 10000L)
+            else if (artists) playable.filter { it.artist.isNotBlank() }.distinctBy { it.artist.trim().lowercase() } else playable
         }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
             Text(stringResource(R.string.blind_test), style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(top = 6.dp))
             Text(
                 when (mode) {
+                    BlindMode.Blitz -> stringResource(R.string.blitz_info)
+                    BlindMode.Pixel -> stringResource(R.string.pixel_info)
+                    BlindMode.Survival -> stringResource(R.string.survival_info)
                     BlindMode.LyricsExpert -> stringResource(R.string.type_the_missing_word_with_no_choices)
                     BlindMode.Lyrics -> stringResource(R.string.complete_the_last_word_tracks_without)
                     BlindMode.Impostor -> stringResource(R.string.for_three_or_more_players_wearing)
@@ -125,19 +135,21 @@ fun BlindSetupSheet(tracks: List<Track>, vm: AppViewModel, onDismiss: () -> Unit
                 BlindMode.entries.forEach { m -> Chip(stringResource(m.label), mode == m, { mode = m }) }
             }
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip(stringResource(R.string.n_2_s_per_round), faster, { faster = !faster })
-                if (!snap.shared) Chip(stringResource(R.string.sudden_death), death, { death = !death })
+                if (!challenge) Chip(stringResource(R.string.n_2_s_per_round), faster, { faster = !faster })
+                if (!snap.shared && !challenge) Chip(stringResource(R.string.sudden_death), death, { death = !death })
                 if (snap.members.size >= 4) Chip(stringResource(R.string.two_teams), teams, { teams = !teams })
             }
             if (teams && snap.members.size >= 4) Text(stringResource(R.string.teams_alternate_by_order_of_arrival_and), style = Type.Caption, color = Ink.Secondary)
             if (artists && pool.size < 4) Text(stringResource(R.string.you_need_four_different_artists), style = Type.Caption, color = Ink.Danger)
-            Text(stringResource(R.string.rounds), style = Type.Label, color = Ink.Tertiary, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                (roundChoices.filter { it < pool.size } + minOf(pool.size, 1000)).distinct().forEach { n -> Chip(if (n == pool.size) stringResource(R.string.all, n) else "$n", minOf(rounds, pool.size) == n, { rounds = n }) }
-            }
-            Text(stringResource(R.string.clip_length), style = Type.Label, color = Ink.Tertiary, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(10, 20, 30).forEach { s -> Chip("$s s", clip == s, { clip = s }) }
+            if (!blitz) {
+                Text(stringResource(R.string.rounds), style = Type.Label, color = Ink.Tertiary, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    (roundChoices.filter { it < pool.size } + minOf(pool.size, 1000)).distinct().forEach { n -> Chip(if (n == pool.size) stringResource(R.string.all, n) else "$n", minOf(rounds, pool.size) == n, { rounds = n }) }
+                }
+                Text(stringResource(R.string.clip_length), style = Type.Label, color = Ink.Tertiary, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(10, 20, 30).forEach { s -> Chip("$s s", clip == s, { clip = s }) }
+                }
             }
             Spacer(Modifier.height(14.dp))
             Text(
@@ -149,14 +161,20 @@ fun BlindSetupSheet(tracks: List<Track>, vm: AppViewModel, onDismiss: () -> Unit
                 if (showInvite) GlassButton(stringResource(R.string.invite), { onDismiss(); nav.together() }, Modifier.weight(1f), icon = R.drawable.ic_qrcode_line)
                 PrimaryButton(
                     stringResource(R.string.start), { vm.startBlindTest(pool, BlindConfig(
-                        rounds = minOf(rounds, pool.size), clipSeconds = clip, artistOnly = artists, expert = mode == BlindMode.Expert || mode == BlindMode.LyricsExpert,
+                        rounds = minOf(rounds, pool.size), clipSeconds = if (blitz) 10 else clip, artistOnly = artists, expert = mode == BlindMode.Expert || mode == BlindMode.LyricsExpert,
                         lyrics = mode == BlindMode.Lyrics || mode == BlindMode.LyricsExpert, impostor = mode == BlindMode.Impostor,
-                        faster = faster, suddenDeath = death && !snap.shared, teams = teams && snap.members.size >= 4,
+                        challenge = when (mode) {
+                            BlindMode.Blitz -> "blitz"
+                            BlindMode.Pixel -> "pixel"
+                            BlindMode.Survival -> "survival"
+                            else -> ""
+                        },
+                        faster = !challenge && faster, suddenDeath = death && !snap.shared && !challenge, teams = teams && snap.members.size >= 4,
                     )); onDismiss() },
                     Modifier.weight(1f), icon = R.drawable.ic_play_fill, enabled = pool.size >= 4,
                 )
             }
-            if (playable.size < 4) {
+            if (!blitz && playable.size < 4) {
                 Text(stringResource(R.string.you_need_4_different_tracks_that_are), style = Type.Caption, color = Ink.Danger, modifier = Modifier.padding(top = 8.dp))
             }
         }
@@ -165,6 +183,7 @@ fun BlindSetupSheet(tracks: List<Track>, vm: AppViewModel, onDismiss: () -> Unit
 
 /** Modes de jeu proposés, dans l'ordre d'affichage. */
 private enum class BlindMode(@param:StringRes val label: Int) {
+    Blitz(R.string.blitz), Pixel(R.string.pixel), Survival(R.string.survival),
     Titles(R.string.tracks), Artists(R.string.artists), Expert(R.string.expert),
     Lyrics(R.string.lyrics), LyricsExpert(R.string.lyrics_expert), Impostor(R.string.impostor),
 }
@@ -291,14 +310,32 @@ private fun GuessPhase(game: BlindGame, me: String, now: Long, memberCount: Int,
         Spacer(Modifier.height(6.dp))
         Text("${(left + 999) / 1000} s", style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.align(Alignment.End))
         Spacer(Modifier.weight(1f))
-        Glyph(R.drawable.ic_headphone_fill, tint = Ink.Accent, size = 56.dp, modifier = Modifier.align(Alignment.CenterHorizontally))
+        when (game.config.challenge) {
+            "blitz" -> Text("Blitz · ${(30_000 - game.blitzUsedMs - total + left + 999) / 1000} s", color = Ink.Primary)
+            "survival" -> Text(if (game.out(me)) stringResource(R.string.spectator_out) else "♥ ${game.lives(me)}", color = Ink.Primary)
+            "pixel" -> {
+                val pixels = 6 shl ((total - left) * 5 / total).toInt().coerceAtMost(4)
+                val shader = remember(pixels) {
+                    android.graphics.RuntimeShader("""
+                        uniform shader art;
+                        uniform float stepSize;
+                        half4 main(float2 p) { return art.eval((floor(p / stepSize) + 0.5) * stepSize); }
+                    """.trimIndent())
+                }
+                Cover(round.track.cover, 128.dp, Modifier.align(Alignment.CenterHorizontally).graphicsLayer {
+                    shader.setFloatUniform("stepSize", size.width / pixels)
+                    renderEffect = android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "art").asComposeRenderEffect()
+                })
+            }
+            else -> Glyph(R.drawable.ic_headphone_fill, tint = Ink.Accent, size = 56.dp, modifier = Modifier.align(Alignment.CenterHorizontally))
+        }
         Text(
-            WireText.localized(round.prompt).ifEmpty { if (game.config.artistOnly) stringResource(R.string.whos_singing) else stringResource(R.string.whats_this_track) }, style = if (round.prompt.isEmpty()) Type.Hero else Type.Heading, color = Ink.Primary, textAlign = TextAlign.Center,
+            if (game.config.challenge == "pixel") stringResource(R.string.which_album) else WireText.localized(round.prompt).ifEmpty { if (game.config.artistOnly) stringResource(R.string.whos_singing) else stringResource(R.string.whats_this_track) }, style = if (round.prompt.isEmpty()) Type.Hero else Type.Heading, color = Ink.Primary, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
         )
         if (notice != null) Text(notice, style = Type.Body, color = Ink.Danger, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
         Text(
-            if (mine == null) stringResource(R.string.answer_fast_points_drop_over_time)
+            if (game.out(me)) "" else if (mine == null) stringResource(R.string.answer_fast_points_drop_over_time)
             else stringResource(R.string.answer_sent_have_answered, game.guesses.size, memberCount),
             style = Type.Body, color = Ink.Secondary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
         )
@@ -308,7 +345,7 @@ private fun GuessPhase(game: BlindGame, me: String, now: Long, memberCount: Int,
             Column(Modifier.imePadding()) {
                 OutlinedTextField(
                     value = input, onValueChange = { input = it.take(256) }, singleLine = true,
-                    enabled = mine == null, modifier = Modifier.fillMaxWidth(),
+                    enabled = mine == null && !game.out(me), modifier = Modifier.fillMaxWidth(),
                     textStyle = Type.Body.copy(color = Ink.Primary), label = { Text(if (round.prompt.isEmpty()) stringResource(R.string.track_title) else stringResource(R.string.missing_word)) },
                 )
                 PrimaryButton(stringResource(R.string.submit), { onText(input) }, Modifier.fillMaxWidth(), enabled = mine == null && input.isNotBlank())
@@ -318,7 +355,7 @@ private fun GuessPhase(game: BlindGame, me: String, now: Long, memberCount: Int,
                 ChoiceButton(
                     label = label, letter = 'A' + i,
                     background = if (mine?.choice == i) Ink.Accent.copy(alpha = 0.35f) else Ink.Fill,
-                    enabled = mine == null,
+                    enabled = mine == null && !game.out(me),
                 ) { onAnswer(i) }
                 Spacer(Modifier.height(10.dp))
             }
@@ -335,6 +372,7 @@ private fun RevealPhase(game: BlindGame, me: String, now: Long) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(8.dp))
         if (round.prompt.isNotEmpty()) Text(round.choices.getOrNull(round.correct).orEmpty(), style = Type.Heading, color = Good)
+        if (game.config.challenge == "pixel") Text(round.track.album, style = Type.Heading, color = Good)
         Cover(round.track.cover, 200.dp, shape = Radius.Art)
         Text(round.track.title, style = Type.Heading, color = Ink.Primary, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(round.track.artist, style = Type.Title, color = Ink.Secondary, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -356,7 +394,7 @@ private fun RevealPhase(game: BlindGame, me: String, now: Long) {
         Spacer(Modifier.height(14.dp))
         val seconds = ((game.deadlineMs - now).coerceAtLeast(0) + 999) / 1000
         Text(
-            if (game.isLast || game.eliminated) stringResource(R.string.leaderboard_in_s, seconds) else stringResource(R.string.next_round_in_s, seconds),
+            if (game.isLast || game.eliminated || game.blitzUsedMs >= 30_000 || (game.config.challenge == "survival" && game.scores.all { game.out(it.memberId) })) stringResource(R.string.leaderboard_in_s, seconds) else stringResource(R.string.next_round_in_s, seconds),
             style = Type.Caption, color = Ink.Tertiary,
         )
         Spacer(Modifier.height(20.dp))

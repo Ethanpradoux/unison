@@ -252,7 +252,7 @@ async fn request(v: Value) -> ResultValue {
             } else {
                 (c.snapshot_for_ui(), c.host_now())
             };
-            json!({"remote":remote.target(),"item":s.anchor.item,"playing":s.anchor.playing,"position":s.anchor.position_at(now).max(0),"queue":s.queue,"shuffle":s.shuffle,"mode":s.repeat,"shared":s.shared(),"members":s.members,"blind":s.blind,"autoplay":s.autoplay})
+            json!({"remote":remote.target(),"item":s.anchor.item,"playing":s.anchor.playing,"position":s.anchor.position_at(now).max(0),"queue":s.queue,"shuffle":s.shuffle,"mode":s.repeat,"shared":s.shared(),"members":s.members,"blind":s.blind,"myId":c.me().id,"clockOffset":now-system_now(),"autoplay":s.autoplay})
         }
         "cmd" => social::route(remote, c, serde_json::from_value(v)?)?,
         "manifest" => {

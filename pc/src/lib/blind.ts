@@ -128,3 +128,25 @@ function withoutParentheses(bare: string) {
 
 export const duration = (seconds: number, index: number, faster: boolean) =>
   (faster ? Math.max(3, seconds - index * 2) : seconds) * 1000;
+
+export function albums(tracks: Track[]) {
+  const covers = new Set<string>();
+  const names = new Set<string>();
+  return tracks.filter(t => {
+    const name = t.album?.trim().toLowerCase();
+    if (!name || !t.cover?.trim() || covers.has(t.cover) || names.has(name)) return false;
+    covers.add(t.cover);
+    names.add(name);
+    return true;
+  });
+}
+
+export function pixelRounds(tracks: Track[], count: number): Round[] {
+  const all = albums(tracks);
+  if (all.length < MIN_TRACKS) return [];
+  return shuffle(all, Math.random).slice(0, count).map(track => {
+    const others = shuffle(all.filter(t => t !== track), Math.random).slice(0, CHOICES - 1);
+    const options = shuffle([...others, track], Math.random);
+    return { track, choices: options.map(t => t.album.trim()), correct: options.indexOf(track), offsetMs: 0 };
+  });
+}

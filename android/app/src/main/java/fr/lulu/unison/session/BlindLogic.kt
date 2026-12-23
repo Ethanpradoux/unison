@@ -29,21 +29,22 @@ class BlindLogic(
 ) {
     /** Lance une partie avec des titres tirés de [tracks]. Sans effet s'il y en a trop peu pour jouer. */
     fun start(s: SessionSnapshot, tracks: List<Track>, config: BlindConfig, prepared: List<BlindRound> = emptyList()): SessionSnapshot {
-        val pool = shuffle(playable(tracks, config.clipMs)).take(MAX_POOL)
+        val candidates = playable(tracks, config.clipMs)
+        val pool = shuffle(if (config.challenge == "pixel") albums(candidates) else candidates).take(MAX_POOL)
         if (config.lyrics && prepared.isEmpty()) return s
         if (!config.lyrics && pool.size < MIN_TRACKS) return s
         if (config.impostor && (s.members.size < 3 || config.rounds < 2 || config.expert || config.lyrics)) return s
-        val picked = pool.take(config.rounds.coerceIn(1, pool.size))
+        val picked = if (config.challenge == "blitz") List(50) { pool[it % pool.size] } else pool.take(config.rounds.coerceIn(1, pool.size))
         val rounds = if (config.lyrics) prepared else picked.map { round(it, pool, config) }
         if (config.impostor && rounds.distinctBy { it.track.id }.size < 2) return s
         if (config.artistOnly && (pool.any { it.artist.isBlank() } ||
                 pool.distinctBy { it.artist.trim().lowercase() }.size < CHOICES)) return s
         val startAt = now() + FIRST_DELAY_MS
         val game = BlindGame(
-            config = config,
+            config = if (config.challenge == "survival") config.copy(faster = true) else config,
             rounds = rounds,
             roundStartMs = startAt,
-            deadlineMs = startAt + config.clipMs,
+            deadlineMs = startAt + if (config.challenge == "blitz") 5000L else config.clipMs,
             scores = withMembers(emptyList(), s.members),
             resume = s.anchor.item?.let { s.anchor.copy(positionMs = s.anchor.positionAt(now()), hostTimeMs = now(), playing = false) },
         )
@@ -55,7 +56,7 @@ class BlindLogic(
         val g = s.blind ?: return s
         val r = g.current ?: return s
         val t = now()
-        if (g.phase != BlindPhase.GUESS || round != g.round) return s
+        if (g.out(by) || g.phase != BlindPhase.GUESS || round != g.round) return s
         if (t < g.roundStartMs || t >= g.deadlineMs) return s
         val choice = if (g.config.expert) {
             if (text.isNullOrBlank() || text.length > 256) return s
@@ -95,7 +96,7 @@ class BlindLogic(
 
     private fun allAnswered(s: SessionSnapshot): Boolean {
         val g = s.blind ?: return false
-        return s.members.isNotEmpty() && s.members.all { g.guessOf(it.id) != null }
+        return s.members.isNotEmpty() && s.members.all { g.out(it.id) || g.guessOf(it.id) != null }
     }
 
     private fun reveal(s: SessionSnapshot): SessionSnapshot {
@@ -103,18 +104,25 @@ class BlindLogic(
         val r = g.current ?: return s
         val scored = g.guesses.map { if (it.choice == r.correct) it.copy(points = points(it.elapsedMs, g.durationMs)) else it }
         val scores = withMembers(g.scores, s.members).map { sc ->
+            if (g.out(sc.memberId)) return@map sc
             val won = scored.firstOrNull { it.memberId == sc.memberId && it.choice == r.correct }
             if (won == null) sc.copy(history = sc.history + false)
             else sc.copy(points = sc.points + won.points, correct = sc.correct + 1, correctTimeMs = sc.correctTimeMs + won.elapsedMs, history = sc.history + true)
         }
-        val game = g.copy(phase = BlindPhase.REVEAL, deadlineMs = now() + REVEAL_MS, guesses = scored, scores = scores)
+        val blitz = g.config.challenge == "blitz"
+        val t = now()
+        val game = g.copy(
+            phase = BlindPhase.REVEAL, deadlineMs = t + if (blitz) 800L else REVEAL_MS,
+            blitzUsedMs = if (blitz) g.blitzUsedMs + (t - g.roundStartMs).coerceIn(1L, g.durationMs) else 0,
+            guesses = scored, scores = scores,
+        )
         return s.copy(blind = game, version = s.version + 1)
     }
 
     private fun next(s: SessionSnapshot): SessionSnapshot {
         val g = s.blind ?: return s
         val scores = withMembers(g.scores, s.members)
-        if (g.isLast || g.eliminated || (g.config.impostor && s.members.size < 3)) {
+        if (g.isLast || g.eliminated || g.blitzUsedMs >= 30_000 || s.members.all { g.out(it.id) } || (g.config.impostor && s.members.size < 3)) {
             return s.copy(
                 blind = g.copy(phase = BlindPhase.DONE, deadlineMs = 0, scores = scores),
                 anchor = PlayAnchor(),
@@ -122,12 +130,12 @@ class BlindLogic(
             )
         }
         val i = g.round + 1
-        val startAt = now() + BETWEEN_DELAY_MS
+        val startAt = now() + if (g.config.challenge == "blitz") 1000L else BETWEEN_DELAY_MS
         val game = g.copy(
             round = i,
             phase = BlindPhase.GUESS,
             roundStartMs = startAt,
-            deadlineMs = startAt + g.config.duration(i),
+            deadlineMs = startAt + if (g.config.challenge == "blitz") g.durationMs else g.config.duration(i),
             guesses = emptyList(),
             scores = scores,
         )
@@ -158,6 +166,10 @@ class BlindLogic(
     private fun round(track: Track, pool: List<Track>, config: BlindConfig): BlindRound {
         // Des propositions d'autres artistes d'abord : elles se confondent moins avec la bonne.
         val (sameArtist, others) = shuffle(pool.filter { key(it) != key(track) }).partition { it.artist.equals(track.artist, ignoreCase = true) }
+        if (config.challenge == "pixel") {
+            val options = shuffle((others + sameArtist).take(3) + track)
+            return BlindRound(track, options.map { it.album.trim() }, options.indexOf(track), offsetFor(track, config))
+        }
         val choices = if (config.artistOnly) {
             others.map { it.artist.trim() }.filter { it.isNotEmpty() && !it.equals(track.artist.trim(), true) }
                 .distinctBy { it.lowercase() }.take(CHOICES - 1).toMutableList()
@@ -216,6 +228,9 @@ class BlindLogic(
 
         /** Titre + artiste, sans casse ni espaces autour : deux titres identiques ne forment qu'une proposition. */
         fun key(t: Track) = t.title.trim().lowercase() + "\u0000" + t.artist.trim().lowercase()
+
+        fun albums(tracks: List<Track>) = tracks.filter { it.album.isNotBlank() && it.cover.isNotBlank() }
+            .distinctBy { it.cover }.distinctBy { it.album.trim().lowercase() }
 
         fun playable(tracks: List<Track>, clipMs: Long) = tracks.filter {
             it.title.isNotBlank() && (it.durationMs <= 0 || it.durationMs >= clipMs + REVEAL_MS)

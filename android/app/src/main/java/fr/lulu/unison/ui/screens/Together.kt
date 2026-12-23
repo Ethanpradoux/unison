@@ -42,7 +42,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,7 +71,6 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import fr.lulu.unison.R
-import fr.lulu.unison.apkshare.ApkSharer
 import fr.lulu.unison.model.JoinInfo
 import fr.lulu.unison.model.TransportKind
 import fr.lulu.unison.session.LinkStatus
@@ -117,7 +115,6 @@ fun TogetherScreen(vm: AppViewModel, onShare: (TransportKind) -> Unit, onScan: (
     val listenHere by vm.listenHere.collectAsStateWithLifecycle()
     val driftMs by vm.driftMs.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var pickingBlind by remember { mutableStateOf(false) }
     var blindTracks by remember { mutableStateOf<List<fr.lulu.unison.model.Track>?>(null) }
 
@@ -146,7 +143,7 @@ fun TogetherScreen(vm: AppViewModel, onShare: (TransportKind) -> Unit, onScan: (
                     Text("Rejoindre", style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
                     ChoiceCard(R.drawable.ic_scan_line, "Scanner un QR code", "Vise le code affiché sur le téléphone de l'hôte. Ta file reviendra quand tu quitteras la session.", onClick = onScan)
                     Spacer(Modifier.height(22.dp))
-                    GlassButton("Envoyer Unison à un ami", { scope.launch { ApkSharer.share(context) } }, Modifier.fillMaxWidth(), icon = R.drawable.ic_share_line)
+                    GlassButton("Envoyer Unison à un ami", { vm.shareApp(context) }, Modifier.fillMaxWidth(), icon = R.drawable.ic_share_line)
                 }
 
                 else -> {
@@ -247,7 +244,7 @@ fun TogetherScreen(vm: AppViewModel, onShare: (TransportKind) -> Unit, onScan: (
 
                     Spacer(Modifier.height(22.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (vm.isHost) GlassButton("Partager l'app", { scope.launch { ApkSharer.share(context) } }, Modifier.weight(1f), icon = R.drawable.ic_share_line)
+                        if (vm.isHost) GlassButton("Partager l'app", { vm.shareApp(context) }, Modifier.weight(1f), icon = R.drawable.ic_share_line)
                         GlassButton(
                             if (vm.isHost) "Fermer" else "Quitter", { vm.leave() }, Modifier.weight(1f),
                             icon = R.drawable.ic_exit_line, tint = Ink.Danger,

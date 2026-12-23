@@ -11,6 +11,7 @@ import android.app.Activity
 import android.accounts.OperationCanceledException
 import android.accounts.Account
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import fr.lulu.unison.BuildConfig
@@ -33,6 +34,7 @@ import fr.lulu.unison.library.HomeReplay
 import fr.lulu.unison.library.Replay
 import fr.lulu.unison.library.ArtistFeedCache
 import fr.lulu.unison.library.ExploreCache
+import fr.lulu.unison.apkshare.ApkSharer
 import fr.lulu.unison.library.PlayContext
 import fr.lulu.unison.library.RewindItem
 import fr.lulu.unison.youtube.Explored
@@ -713,6 +715,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    fun shareApp(context: Context) {
+        viewModelScope.launch { if (!ApkSharer.share(context)) toast("Pas assez de place sur le téléphone pour préparer l'envoi") }
+    }
+
     // --- Mes fichiers ---
 
     /** Fichiers audio du téléphone ajoutés par l'utilisateur. */
@@ -981,13 +987,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     fun queueCollection(browseId: String) { withCollection(browseId, whole = true) { addAllToQueue(it.tracks) } }
+    fun downloadCollection(browseId: String) { withCollection(browseId, whole = true) { download(it.tracks) } }
     fun saveCollection(browseId: String) = withCollection(browseId) { toggleSaved(browseId, it) }
 
     /** [whole] : une longue playlist est chargée jusqu'au bout, dans la limite de [WHOLE_MAX_MS]. */
     private fun withCollection(browseId: String, whole: Boolean = false, act: (CollectionPage) -> Unit) = viewModelScope.launch {
         var page = collection(browseId)
         if (whole && (page as? Load.Ready)?.value?.continuation != null) {
-    fun downloadCollection(browseId: String) { withCollection(browseId, whole = true) { download(it.tracks) } }
             toast("Chargement de la playlist…")
             withTimeoutOrNull(WHOLE_MAX_MS) { collectionPages(browseId).collect { page = it } }
         }
@@ -1061,16 +1067,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return catching(fetch).fold({ map[key] = it; Load.Ready(it) }, { Load.Failed(OFFLINE) })
     }
 
+    /** Comme [runCatching], sans prendre pour une panne une demande annulée (recherche remplacée, page quittée). */
+    private suspend fun <T> catching(block: suspend () -> T): Result<T> =
+        try { Result.success(block()) } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
+
     // --- Recherche ---
 
     // --- Bibliothèque : recherche dans ses titres et « Mix » ---
 
     private val _libraryQuery = MutableStateFlow("")
     val libraryQuery: StateFlow<String> = _libraryQuery.asStateFlow()
-    /** Comme [runCatching], sans prendre pour une panne une demande annulée (recherche remplacée, page quittée). */
-    private suspend fun <T> catching(block: suspend () -> T): Result<T> =
-        try { Result.success(block()) } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
-
 
     /** Titres de la bibliothèque qui correspondent à [libraryQuery] ; null tant que rien n'est cherché. */
     val libraryHits: StateFlow<List<LibraryHit>?> = _libraryQuery
@@ -1383,6 +1389,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // En dernier : tous les champs ci-dessus doivent exister avant le premier chargement.
     init {
         if (!BuildConfig.DEBUG) { updates.clean(); updates.check() }
+        viewModelScope.launch(Dispatchers.IO) { ApkSharer.clean(getApplication()) }
         loadHome()
         // Titres enregistrés avec « 1,8 M lectures » pour artiste : réparés une fois en ligne.
         viewModelScope.launch {

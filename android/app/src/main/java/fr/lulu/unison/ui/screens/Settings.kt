@@ -32,7 +32,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,7 +44,6 @@ import fr.lulu.unison.BuildConfig
 import fr.lulu.unison.R
 import fr.lulu.unison.wrapped.WrappedPeriod
 import fr.lulu.unison.wrapped.WrappedStats
-import fr.lulu.unison.apkshare.ApkSharer
 import fr.lulu.unison.data.AvatarColors
 import fr.lulu.unison.onboarding.OnboardingFlow
 import fr.lulu.unison.ui.AppViewModel
@@ -438,7 +436,6 @@ private fun AppearancePage(vm: AppViewModel) {
 private fun AboutPage(vm: AppViewModel) {
     val nav = LocalNav.current
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val update by vm.updateState.collectAsStateWithLifecycle()
     val devMode by vm.devMode.collectAsStateWithLifecycle()
     var taps by remember { mutableIntStateOf(0) }
@@ -472,7 +469,7 @@ private fun AboutPage(vm: AppViewModel) {
             GlassButton("Vérifier", { vm.updates.check(manual = true) }, enabled = update !is UpdateState.Checking)
         }
         Divider()
-        GlassButton("Envoyer Unison à un ami", { scope.launch { ApkSharer.share(context) } }, Modifier.fillMaxWidth(), icon = R.drawable.ic_share_line)
+        GlassButton("Envoyer Unison à un ami", { vm.shareApp(context) }, Modifier.fillMaxWidth(), icon = R.drawable.ic_share_line)
         Spacer(Modifier.height(10.dp))
         GlassButton("Revoir la présentation", { nav.onboarding(OnboardingFlow.FULL) }, Modifier.fillMaxWidth(), icon = R.drawable.ic_sparkles_line)
     }

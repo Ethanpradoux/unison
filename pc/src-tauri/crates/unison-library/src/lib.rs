@@ -299,7 +299,18 @@ impl Library {
 
     // ---- historique ----
 
-    /// Note une écoute : historique du titre et chaleur du contexte d'où on l'a lancé.
+    /// Note un titre assez écouté pour compter dans le Wrapped ; `played_at` est le moment où il a commencé.
+    pub fn record_listen(&self, t: &Track, played_at: i64) -> Result<()> {
+        self.edited(self.with(|c| {
+            c.execute(
+                "INSERT INTO play_event (trackId, title, artist, album, cover, durationMs, playedAt) VALUES (?,?,?,?,?,?,?)",
+                params![t.id, t.title, t.artist, t.album, t.cover, t.duration_ms, played_at],
+            )?;
+            Ok(())
+        }))
+    }
+
+    /// Note un titre entendu : historique du titre et chaleur du contexte d'où on l'a lancé.
     pub fn record_play(&self, t: &Track, ctx: Option<&PlayContext>, radio: bool) -> Result<()> {
         self.edited(self.record_play_inner(t, ctx, radio))
     }
@@ -308,10 +319,6 @@ impl Library {
         let now = now();
         let key = if radio { Some(frecency::RADIO.to_string()) } else { ctx.map(|c| c.key.clone()) };
         self.with_tx(|c| {
-            c.execute(
-                "INSERT INTO play_event (trackId, title, artist, album, cover, durationMs, playedAt) VALUES (?,?,?,?,?,?,?)",
-                params![t.id, t.title, t.artist, t.album, t.cover, t.duration_ms, now],
-            )?;
             let old: Option<(i64, f64, i64)> = c
                 .query_row("SELECT plays, heat, heatAt FROM history WHERE trackId = ?", [&t.id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
                 .optional()?;

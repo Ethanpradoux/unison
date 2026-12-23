@@ -93,3 +93,29 @@ fn seek_while_loading_is_kept() {
     let p = position(&c);
     assert!((29_900..30_200).contains(&p), "position {p}");
 }
+
+/// Un titre passé tout de suite n'est pas une écoute ; un titre écouté compte une fois, au bon endroit.
+#[test]
+fn only_heard_tracks_are_counted() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (c, d) = start(&rt, "listen");
+    std::fs::write(d.0.join("go"), "").unwrap();
+    for id in ["a", "b"] {
+        wav(&d.0.join(format!("{id}.wav")), 60);
+    }
+    // Durée annoncée courte : la moitié suffit pour le Wrapped.
+    c.dispatch(Cmd::PlayAll { tracks: vec![t("local:a", 60), t("local:b", 6)], index: 0, shuffle: false });
+    assert!(wait(|| position(&c) > 300, 5));
+    // Un saut n'est pas de la musique entendue.
+    c.dispatch(Cmd::Seek { position_ms: 40_000 });
+    assert!(wait(|| position(&c) > 40_300, 5));
+    c.dispatch(Cmd::Skip);
+    assert!(wait(|| !c.lib.history(10).unwrap().is_empty(), 10), "titre écouté absent");
+    let ids: Vec<String> = c.lib.history(10).unwrap().into_iter().map(|h| h.track.id).collect();
+    assert_eq!(ids, ["local:b"]);
+    assert!(c.lib.play_events().unwrap().is_empty(), "compté trop tôt dans le Wrapped");
+    assert!(wait(|| !c.lib.play_events().unwrap().is_empty(), 10), "absent du Wrapped");
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(c.lib.play_events().unwrap().len(), 1);
+    assert_eq!(c.lib.history(10).unwrap()[0].plays, 1);
+}

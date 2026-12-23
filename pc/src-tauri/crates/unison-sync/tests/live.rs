@@ -50,7 +50,7 @@ async fn two_devices_end_up_with_the_same_library() {
     let pc = device("pc", &rest, &token);
 
     phone.library.add_favorites(&[track("a")]).unwrap();
-    phone.library.record_play(&track("a"), None, false).unwrap();
+    phone.library.record_listen(&track("a"), 1).unwrap();
     let road = phone.library.create_playlist("Route").unwrap();
     phone.library.append_to_playlist(road, &[track("a"), track("b")]).unwrap();
     pc.library.add_favorites(&[track("c")]).unwrap();

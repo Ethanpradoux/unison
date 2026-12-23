@@ -32,6 +32,9 @@ data class WrappedPeriod(val year: Int, val month: Int? = null) {
 
     val label: String get() = if (month == null) "$year" else "${MONTHS[month - 1]} $year"
 
+    /** « en novembre 2026 » ou « en 2026 ». */
+    val during: String get() = "en $label"
+
     /** « novembre » ou « 2026 » : le nom court, pour les titres. */
     val short: String get() = if (month == null) "$year" else MONTHS[month - 1]
 
@@ -40,6 +43,9 @@ data class WrappedPeriod(val year: Int, val month: Int? = null) {
             "janvier", "février", "mars", "avril", "mai", "juin",
             "juillet", "août", "septembre", "octobre", "novembre", "décembre",
         )
+
+        /** « 1er mars », « 2 mars ». */
+        fun day(d: LocalDate): String = "${if (d.dayOfMonth == 1) "1er" else "${d.dayOfMonth}"} ${MONTHS[d.monthValue - 1]}"
 
         fun parse(key: String): WrappedPeriod? {
             val parts = key.split('-')
@@ -93,7 +99,7 @@ enum class Persona(val title: String, val tagline: String) {
     NightOwl("L'Oiseau de nuit", "La musique, c'est mieux quand la ville dort."),
     EarlyBird("Le Lève-tôt", "Le matin appartient à ceux qui ont déjà leur playlist."),
     Explorer("L'Explorateur", "Tu ne t'arrêtes jamais : toujours un nouvel artiste à découvrir."),
-    Marathon("Le Marathonien", "Pas un jour sans musique. Les écouteurs sont ta seconde peau."),
+    Marathon("Le Marathonien", "Des jours et des jours d'affilée en musique. Les écouteurs sont ta seconde peau."),
     Balanced("L'Équilibriste", "Un peu de tout, au bon moment. Un goût sûr."),
 }
 

@@ -69,7 +69,7 @@ fun SearchScreen(vm: AppViewModel) {
     val nav = LocalNav.current
     val ui by vm.search.collectAsStateWithLifecycle()
     val snap by vm.snapshot.collectAsStateWithLifecycle()
-    val source by vm.activeSource.collectAsStateWithLifecycle()
+    val sources by vm.sources.collectAsStateWithLifecycle()
     val recent by vm.recentSearches.collectAsStateWithLifecycle()
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -101,9 +101,9 @@ fun SearchScreen(vm: AppViewModel) {
             if (ui.query.isNotEmpty()) IconBtn(R.drawable.ic_close_line, "Effacer", { vm.setQuery(""); runCatching { requester.requestFocus() } }, size = 42.dp, iconSize = 18.dp, tint = Ink.Secondary)
         }
         LazyRow(Modifier.padding(top = 12.dp, bottom = 6.dp), contentPadding = PaddingValues(horizontal = Space.Gutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(SearchFilter.entries) { f -> Chip(f.label, selected = ui.filter == f && !ui.inSource, onClick = { vm.setFilter(f) }) }
-            // Source importée choisie : ses titres, cherchés directement chez elle.
-            source?.let { s -> item(key = "source") { Chip(s.name, selected = ui.inSource, onClick = vm::searchInSource) } }
+            items(SearchFilter.entries) { f -> Chip(f.label, selected = ui.filter == f && ui.sourceId == null, onClick = { vm.setFilter(f) }) }
+            // Sources importées activées : leurs titres, cherchés directement chez elles.
+            items(sources.filter { it.enabled }, key = { "source:${it.id}" }) { s -> Chip(s.name, selected = ui.sourceId == s.id, onClick = { vm.searchInSource(s.id) }) }
         }
 
         val bottom = LocalBottomInset.current + 16.dp

@@ -39,6 +39,8 @@ data class SourceConfig(
     /** La source a une adresse `/stream` ; sinon les flux viennent des lignes de recherche. */
     val streamEndpoint: Boolean = true,
     val addedAt: Long = 0,
+    /** Désactivée : gardée avec ses réglages, mais jamais contactée. */
+    val enabled: Boolean = true,
 ) {
     companion object {
         /** Identifiant de configuration : « s » + 10 caractères hexadécimaux de l'empreinte de l'adresse. */
@@ -50,7 +52,7 @@ data class SourceConfig(
 }
 
 /**
- * Sources importées, gardées dans un fichier JSON privé de l'application (pas de sauvegarde Android :
+ * Sources importées, dans l'ordre où les interroger, gardées dans un fichier JSON privé de l'application (pas de sauvegarde Android :
  * `allowBackup` est désactivé). Ne contient aucun secret.
  */
 class SourceRepository(private val file: File?) {
@@ -59,9 +61,27 @@ class SourceRepository(private val file: File?) {
 
     fun get(id: String): SourceConfig? = _sources.value.firstOrNull { it.id == id }
 
-    /** Ajoute la source, ou remplace celle de même identifiant (même adresse). */
+    /** Ajoute la source en dernier, ou remplace à sa place celle de même identifiant (même adresse). */
     fun put(config: SourceConfig) {
-        _sources.update { list -> list.filterNot { it.id == config.id } + config }
+        _sources.update { list -> if (list.any { it.id == config.id }) list.map { if (it.id == config.id) config else it } else list + config }
+        save()
+    }
+
+    /** Range les sources dans l'ordre de [ids] ; une source qui n'y est pas garde sa place à la fin. */
+    fun reorder(ids: List<String>) {
+        _sources.update { list -> list.sortedBy { s -> ids.indexOf(s.id).takeIf { it >= 0 } ?: Int.MAX_VALUE } }
+        save()
+    }
+
+    /**
+     * Reprend le choix des versions où une seule source servait : [active] passe en tête, les autres la suivent. Si
+     * c'était YouTube Music, les sources ajoutées ne servaient pas : elles restent désactivées.
+     */
+    fun adoptActive(active: String) {
+        _sources.update { list ->
+            list.sortedBy { it.addedAt }.sortedByDescending { it.id == active }
+                .map { it.copy(enabled = active != SourceIds.YOUTUBE) }
+        }
         save()
     }
 

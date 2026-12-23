@@ -2,7 +2,6 @@
 //! enchaîne les titres sans coupure et prolonge la file avec la radio.
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use unison_audio::source::{Link, Renew};
 use unison_audio::{Engine, Event as AudioEvent, FileSource, HttpSource, Opener, Sink};
@@ -18,7 +17,6 @@ use unison_core::sync_policy::{self, SyncAction};
 use unison_library::Library;
 use unison_net::innertube::InnerTube;
 use unison_net::resolve::Resolver;
-use unison_net::saavn::{self, Saavn};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -82,30 +80,6 @@ const SEEK_TOLERANCE_MS: i64 = 50;
 
 /// Attente avant de redemander la radio après un échec (connexion coupée).
 const RADIO_RETRY: std::time::Duration = std::time::Duration::from_secs(10);
-
-/// Temps accordé à JioSaavn avant de lire le titre sur YouTube Music.
-const SAAVN_BUDGET: std::time::Duration = std::time::Duration::from_secs(6);
-
-/// Réglages de JioSaavn, lus par le moteur audio à chaque titre ouvert.
-#[derive(Default)]
-pub struct SaavnPrefs {
-    /// Lire les titres depuis JioSaavn quand il les a.
-    preferred: AtomicBool,
-    data_saver: AtomicBool,
-    /// En écoute partagée, tout le monde doit jouer le même enregistrement : pas de substitution.
-    shared: AtomicBool,
-}
-
-impl SaavnPrefs {
-    fn kbps(&self) -> u32 {
-        if self.data_saver.load(Ordering::Relaxed) { saavn::LOW_KBPS } else { saavn::BEST_KBPS }
-    }
-
-    fn substitute(&self) -> bool {
-        let on = |b: &AtomicBool| b.load(Ordering::Relaxed);
-        on(&self.preferred) && !on(&self.data_saver) && !on(&self.shared)
-    }
-}
 
 /// Le même titre sur YouTube Music, d'après son nom, son artiste et sa durée : le secours d'une source en échec,
 /// pour la lecture comme pour les téléchargements.
@@ -175,8 +149,6 @@ pub struct Controller {
     pub yt: InnerTube,
     pub resolver: Resolver,
     local_files: Arc<std::sync::OnceLock<LocalLookup>>,
-    pub saavn: Saavn,
-    saavn_prefs: Arc<SaavnPrefs>,
     pub lib: Arc<Library>,
     pub rt: tokio::runtime::Handle,
     meta: Arc<Mutex<HashMap<String, Track>>>,
@@ -223,9 +195,6 @@ impl Controller {
         let (meta2, yt2, sources, addon) = (meta.clone(), yt.clone(), cfg.sources.clone(), unison_net::addon::AddonClient::new(yt.http().clone()));
         let local_files: Arc<std::sync::OnceLock<LocalLookup>> = Default::default();
         let local2 = local_files.clone();
-        let saavn = Saavn::new(yt.http().clone());
-        let saavn_prefs: Arc<SaavnPrefs> = Default::default();
-        let (saavn2, prefs2) = (saavn.clone(), saavn_prefs.clone());
         let opener: Opener = Arc::new(move |id| {
             let downloaded = |id: &str| {
                 let p = crate::files::path(dl_dir.as_ref()?, id, "m4a");
@@ -246,11 +215,7 @@ impl Controller {
                     if let Some(file) = downloaded(&id) {
                         return Ok(file);
                     }
-                    let info = if cfg_id == saavn::ID {
-                        h2.block_on(saavn2.stream(tid, prefs2.kbps())).ok()
-                    } else {
-                        sources(cfg_id).and_then(|base| h2.block_on(addon.stream(&base, tid)).ok())
-                    };
+                    let info = sources(cfg_id).and_then(|base| h2.block_on(addon.stream(&base, tid)).ok());
                     // Un fichier peut avoir disparu du serveur alors que la recherche le propose encore.
                     if let Some(src) = info.and_then(|i| http(i).ok()) {
                         return Ok(Box::new(src) as _);
@@ -266,14 +231,6 @@ impl Controller {
                 if let Some(file) = downloaded(&id) {
                     return Ok(file);
                 }
-                if prefs2.substitute() {
-                    let track = meta2.lock().unwrap().get(&id).cloned();
-                    let info = track.and_then(|t| h2.block_on(async { tokio::time::timeout(SAAVN_BUDGET, saavn2.find(&t, prefs2.kbps())).await }).ok().flatten());
-                    // Absent, trop lent ou illisible : YouTube Music prend le relais.
-                    if let Some(src) = info.and_then(|i| http(i).ok()) {
-                        return Ok(Box::new(src) as _);
-                    }
-                }
             }
             let s = match h2.block_on(r2.resolve(&id)) {
                 Ok(s) => s,
@@ -285,12 +242,6 @@ impl Controller {
                             .and_then(|path| std::fs::File::open(path).ok())
                         {
                             return Ok(Box::new(FileSource(file)) as _);
-                        }
-                        let info = h2.block_on(async {
-                            tokio::time::timeout(SAAVN_BUDGET, saavn2.find(&t, prefs2.kbps())).await
-                        }).ok().flatten();
-                        if let Some(src) = info.and_then(|i| http(i).ok()) {
-                            return Ok(Box::new(src) as _);
                         }
                         h2.block_on(async {
                             tokio::time::timeout(std::time::Duration::from_secs(12), r2.public_alternative(&yt2, &t)).await
@@ -360,8 +311,6 @@ impl Controller {
             yt,
             resolver,
             local_files,
-            saavn,
-            saavn_prefs,
             lib,
             rt: rt.clone(),
             meta,
@@ -645,17 +594,6 @@ impl Controller {
         self.publish(snap);
     }
 
-    /// `preferred` : lire les titres depuis JioSaavn quand il les a.
-    pub fn set_saavn(&self, preferred: bool, data_saver: bool) {
-        self.saavn_prefs.preferred.store(preferred, Ordering::Relaxed);
-        self.saavn_prefs.data_saver.store(data_saver, Ordering::Relaxed);
-    }
-
-    /// Débit demandé à JioSaavn.
-    pub fn saavn_kbps(&self) -> u32 {
-        self.saavn_prefs.kbps()
-    }
-
     // ---- commandes ----
 
     /// Retire des titres à suivre, ou toute la file sans `uids` ; rend de quoi annuler, d'un coup, avec [`Self::undo_removal`].
@@ -839,7 +777,6 @@ impl Controller {
         let host_now = Self::host_now_locked(&st);
         let uid = item.uid.clone();
         let shared = snap.shared();
-        self.saavn_prefs.shared.store(shared || !matches!(st.role, Role::Solo), Ordering::Relaxed);
         if st.cur.as_ref().map(|c| &c.1) != Some(&uid) {
             let start = if shared { snap.anchor.position_at(host_now).max(0) } else { snap.anchor.position_ms.max(0) };
             if let Some((tok, u)) = st.preloaded.clone().filter(|(_, u)| *u == uid) {

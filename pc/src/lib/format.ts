@@ -37,7 +37,7 @@ export function onYouTube(id: string): boolean {
   return !id.includes(":");
 }
 
-/** Vrai si le titre peut être enregistré : pas un fichier déjà sur le disque, ni celui d'une source ajoutée. */
+/** Vrai si le titre peut être enregistré : pas un fichier déjà sur le disque, ni celui d'une source ajoutée. Un titre de l'ancienne source JioSaavn s'enregistre depuis YouTube Music. */
 export function downloadable(id: string): boolean {
   return onYouTube(id) || id.startsWith("src:saavn::");
 }

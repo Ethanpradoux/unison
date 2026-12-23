@@ -52,7 +52,7 @@ export const fr = {
     items: [
       { k: 'offline', t: 'Hors ligne', d: 'Télécharge un titre, un album ou une playlist entière. Tout se lit en mode avion, avec la pochette et les paroles.' },
       { k: 'files', t: 'Tes propres fichiers', d: 'MP3, FLAC, M4A, OGG : coche les dossiers de ton téléphone et ils rejoignent ta bibliothèque, sans copie.' },
-      { k: 'sources', t: 'Plusieurs sources', d: 'YouTube Music par défaut, JioSaavn intégré en AAC jusqu’à 320 kb/s, ou une source à toi ajoutée depuis son manifeste.' },
+      { k: 'sources', t: 'Plusieurs sources', d: 'YouTube Music par défaut, et tes propres sources ajoutées depuis leur manifeste, interrogées dans l’ordre que tu choisis.' },
       { k: 'wrapped', t: 'Un Wrapped chaque mois', d: 'Tes minutes, tes artistes et tes heures d’écoute racontés en stories, avec un quiz à envoyer à tes amis.' },
       { k: 'blind', t: 'Blind test', d: 'Sur n’importe quelle playlist, seul ou en session : chacun répond depuis son téléphone, les plus rapides marquent le plus.' },
       { k: 'gapless', t: 'Lecture sans coupure', d: 'Le titre suivant se prépare pendant que l’autre joue. Avec un minuteur de sommeil, un Bass Booster et une radio automatique.' },
@@ -63,6 +63,7 @@ export const fr = {
       airplane: 'Mode avion',
       folder: 'Musique',
       source: 'Source de lecture',
+      mySource: 'Ma source',
       minutes: 'minutes écoutées en novembre',
       topArtist: 'Ton artiste numéro un',
       question: 'Quel est ce titre ?',

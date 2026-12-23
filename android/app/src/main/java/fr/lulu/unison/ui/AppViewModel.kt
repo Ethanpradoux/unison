@@ -64,7 +64,6 @@ import fr.lulu.unison.session.Cmd
 import fr.lulu.unison.source.ManifestSource
 import fr.lulu.unison.source.SourceConfig
 import fr.lulu.unison.source.SourceHealth
-import fr.lulu.unison.source.SourceIds
 import fr.lulu.unison.youtube.ArtistPage
 import fr.lulu.unison.youtube.CollectionPage
 import fr.lulu.unison.youtube.MAX_PAGES
@@ -94,6 +93,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -164,8 +164,8 @@ data class SearchUi(
     val submitted: Boolean = false,
     val suggestions: List<String> = emptyList(),
     val results: Load<List<YtItem>>? = null,
-    /** Recherche dans la source importée choisie plutôt que dans YouTube Music. */
-    val inSource: Boolean = false,
+    /** Source importée où chercher, plutôt que dans YouTube Music. */
+    val sourceId: String? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -1216,35 +1216,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun clearRecentSearches() = viewModelScope.launch { graph.prefs.clearRecentSearches() }
 
     fun setFilter(f: SearchFilter) {
-        if (_search.value.filter == f && !_search.value.inSource) return
-        _search.value = _search.value.copy(filter = f, inSource = false)
+        if (_search.value.filter == f && _search.value.sourceId == null) return
+        _search.value = _search.value.copy(filter = f, sourceId = null)
         if (_search.value.submitted) { _search.value = _search.value.copy(results = Load.Loading); runSearch() }
     }
 
-    /** Cherche dans la source importée choisie (titres seulement). */
-    fun searchInSource() {
-        if (_search.value.inSource) return
-        _search.value = _search.value.copy(inSource = true)
+    /** Cherche dans la source importée [id] (titres seulement). */
+    fun searchInSource(id: String) {
+        if (_search.value.sourceId == id) return
+        _search.value = _search.value.copy(sourceId = id)
         if (_search.value.submitted) { _search.value = _search.value.copy(results = Load.Loading); runSearch() }
     }
-
-    /** Source importée choisie dans les réglages, s'il y en a une. */
-    val activeSource: StateFlow<SourceConfig?> = kotlinx.coroutines.flow.combine(settings, graph.sources.sources) { s, list ->
-        list.firstOrNull { it.id == s.activeSource }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private fun runSearch() {
         searchJob?.cancel()
         val (q, f) = _search.value.let { it.query to it.filter }
-        val source = activeSource.value?.takeIf { _search.value.inSource }
-        if (source == null && _search.value.inSource) _search.value = _search.value.copy(inSource = false)
+        val source = _search.value.sourceId?.let(graph.sources::get)?.takeIf { it.enabled }
+        if (source == null && _search.value.sourceId != null) _search.value = _search.value.copy(sourceId = null)
         searchJob = viewModelScope.launch {
             val r: Load<List<YtItem>> = if (source != null) {
                 catching { graph.resolver.searchIn(source.id, q).map { SongItem(it) } }
                     .fold({ Load.Ready(it) }, { Load.Failed("La source « ${source.name} » ne répond pas. Réessaie plus tard.") })
             } else catching { catalog.search(q, f) }.fold({ Load.Ready(it) }, { Load.Failed(OFFLINE) })
             val now = _search.value
-            if (now.query == q && now.filter == f && now.inSource == (source != null)) _search.value = now.copy(results = r)
+            if (now.query == q && now.filter == f && now.sourceId == source?.id) _search.value = now.copy(results = r)
         }
     }
 
@@ -1365,16 +1360,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Sources importées (aucune par défaut). */
     val sources: StateFlow<List<SourceConfig>> = graph.sources.sources
 
-    /** Choisit d'où vient le son : [SourceIds.YOUTUBE], [SourceIds.SAAVN] ou une source importée. */
-    fun setActiveSource(id: String) = viewModelScope.launch {
-        if (id != SourceIds.YOUTUBE && id != SourceIds.SAAVN && graph.sources.get(id) == null) return@launch
-        graph.prefs.setActiveSource(id)
+    fun setSourceEnabled(id: String, on: Boolean) {
+        graph.sourceHub.setEnabled(id, on)
+        if (on) checkSource(id)
     }
 
-    /** Retire la source ; si c'était celle choisie, YouTube Music reprend la main. */
-    fun removeSource(id: String) = viewModelScope.launch {
-        val name = graph.sources.get(id)?.name ?: return@launch
-        if (settings.value.activeSource == id) graph.prefs.setActiveSource(SourceIds.YOUTUBE)
+    /** Range les sources dans l'ordre de [ids] : la première est interrogée d'abord. */
+    fun reorderSources(ids: List<String>) = graph.sources.reorder(ids)
+
+    fun removeSource(id: String) {
+        val name = graph.sources.get(id)?.name ?: return
         graph.sourceHub.remove(id)
         _sourceHealth.value -= id
         toast("Source « $name » retirée")
@@ -1386,11 +1381,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Dernier test de santé de chaque source importée. */
     val sourceHealth: StateFlow<Map<String, SourceHealth>> = _sourceHealth.asStateFlow()
 
-    /** Teste JioSaavn et toutes les sources importées (à l'ouverture des réglages). */
-    fun refreshSourceHealth() {
-        viewModelScope.launch { _sourceHealth.value += SourceIds.SAAVN to graph.saavn.health() }
-        sources.value.forEach { s ->
-            viewModelScope.launch { _sourceHealth.value += s.id to graph.sourceHub.health(s.id) }
+    /** Teste les sources activées (à l'ouverture des réglages). */
+    fun refreshSourceHealth() = sources.value.filter { it.enabled }.forEach { checkSource(it.id) }
+
+    private fun checkSource(id: String) {
+        viewModelScope.launch {
+            val health = graph.sourceHub.health(id)
+            _sourceHealth.update { it + (id to health) }
         }
     }
 
@@ -1413,13 +1410,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Enregistre la source vérifiée et la choisit comme source des flux. */
+    /** Enregistre la source vérifiée, activée et en dernier dans l'ordre. */
     fun confirmSource() {
         val c = (_addSource.value as? AddSourceUi.Confirm)?.inspection ?: return
         if (c.health != SourceHealth.Ok) return
         graph.sourceHub.add(c.config)
         _sourceHealth.value += c.config.id to c.health
-        viewModelScope.launch { graph.prefs.setActiveSource(c.config.id) }
         _addSource.value = AddSourceUi.Idle
         toast("Source « ${c.config.name} » ajoutée")
     }

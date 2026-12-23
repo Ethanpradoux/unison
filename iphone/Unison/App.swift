@@ -367,8 +367,7 @@ struct Search: View {
                 Text("Albums").tag(1)
                 Text("Artistes").tag(2)
                 Text("Playlists").tag(3)
-                Text("JioSaavn").tag(4)
-                ForEach(music.sources.indices, id: \.self) { i in Text(music.sources[i].name).tag(i+5) }
+                ForEach(music.sources.indices, id: \.self) { i in Text(music.sources[i].name).tag(i+4) }
             }.pickerStyle(.menu)
             Results(items: results)
         }
@@ -377,11 +376,11 @@ struct Search: View {
             guard !query.isEmpty else { results = []; return }
             do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
             results = []
-            if filter >= 5 {
-                guard music.sources.indices.contains(filter-5) else { filter = 0; return }
-                let params = ["arg":query,"id":music.sources[filter-5].id]
+            if filter >= 4 {
+                guard music.sources.indices.contains(filter-4) else { filter = 0; return }
+                let params = ["arg":query,"id":music.sources[filter-4].id]
                 if let found: [ResultItem] = await music.read("addon", params) { results = found }
-            } else if let found: [ResultItem] = await music.read(filter == 4 ? "saavn" : "search", ["arg": query, "pid": filter]) {
+            } else if let found: [ResultItem] = await music.read("search", ["arg": query, "pid": filter]) {
                 results = found
             }
         }

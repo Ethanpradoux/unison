@@ -216,7 +216,6 @@ struct Failure: Decodable, Error { let error: String }
     func configureAudio() {
         let defaults = UserDefaults.standard
         update("bass", ["pid": defaults.integer(forKey: "bass")])
-        update("source", ["pid": defaults.integer(forKey: "source"),"lite": defaults.bool(forKey:"lite")])
     }
     var loading = true
     func loadHome() async {

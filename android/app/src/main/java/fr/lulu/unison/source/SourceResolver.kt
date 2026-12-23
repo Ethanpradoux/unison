@@ -12,7 +12,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 
 /** D'où vient le son d'un titre : le lecteur et les téléchargements ne connaissent que cette interface. */
@@ -20,11 +23,14 @@ interface StreamResolver {
     /** Flux de [ref] ; lève [StreamUnavailableException] quand aucune source ne peut le jouer. */
     suspend fun resolve(ref: TrackRef, request: StreamRequest = StreamRequest.Best, purpose: Purpose = Purpose.PLAY): StreamInfo
 
+    /** Sources importées à interroger, dans l'ordre. */
+    val ranking: List<String> get() = emptyList()
+
     /** Oublie le flux connu de [id] (adresse expirée) ; la prochaine résolution le redemande. */
     fun invalidate(id: String)
 
     /**
-     * Lecture : cherche [ref] dans la source importée choisie pendant que YouTube Music le joue déjà, avec plus de
+     * Lecture : cherche [ref] dans les sources importées activées pendant que YouTube Music le joue déjà, avec plus de
      * temps que [resolve] n'en laisse. Flux de la source, ou null s'il n'y a rien de mieux à jouer.
      */
     suspend fun upgrade(ref: TrackRef, request: StreamRequest): StreamInfo? = null
@@ -35,7 +41,7 @@ interface StreamResolver {
     /**
      * Le flux de [id] venu d'une source importée ([sourceId], ou celle qui a servi le dernier flux) ne se lit pas :
      * réponse HTTP [httpCode] du serveur audio, ou autre panne. Le titre ne lui est plus demandé pendant un moment
-     * (toute la source après une 429 ou une 5xx) et se lit sur YouTube Music si le repli est permis.
+     * (toute la source après une 429 ou une 5xx) et se lit ailleurs : autre source, ou YouTube Music si le repli est permis.
      * Vrai quand la prochaine résolution de [id] ira donc ailleurs.
      */
     fun reject(id: String, sourceId: String? = null, httpCode: Int? = null): Boolean = false
@@ -45,9 +51,9 @@ interface StreamResolver {
 
 /** Ce que la résolution lit des réglages, à chaque titre. */
 data class ResolverSettings(
-    /** [SourceIds.YOUTUBE] ou l'identifiant de la source importée choisie. */
-    val activeSource: String = SourceIds.YOUTUBE,
-    /** Un titre que la source choisie n'a pas (ou ne peut pas donner) se lit sur YouTube Music. */
+    /** Sources importées activées, dans l'ordre où les interroger. Aucune : tout vient de YouTube Music. */
+    val sources: List<String> = emptyList(),
+    /** Un titre qu'aucune source n'a (ou ne peut donner) se lit sur YouTube Music. */
     val fallbackToYouTube: Boolean = true,
 )
 
@@ -58,10 +64,12 @@ class ImportedSource(val source: MusicSource, val allowDownloads: Boolean)
  * Choisit la source de chaque flux.
  *
  * - Titre d'une source importée (`src:…`) : cette source ; si elle n'est plus là, ne l'a plus ou ne répond pas,
- *   le même enregistrement est cherché sur YouTube Music (titre, artiste, durée).
- * - Titre YouTube Music, avec une source importée choisie : la lecture part sur YouTube Music sans attendre, et
- *   [upgrade] cherche en parallèle le même enregistrement dans la source ([TrackMatcher]) ; le lecteur bascule
- *   dessus une fois trouvé, en le désignant par [TrackRef.via]. Sans repli autorisé, la source est attendue.
+ *   le même enregistrement est cherché dans les autres sources, puis sur YouTube Music (titre, artiste, durée).
+ * - Titre YouTube Music, avec des sources importées activées : la lecture part sur YouTube Music sans attendre, et
+ *   [upgrade] cherche en parallèle le même enregistrement dans les sources ([TrackMatcher]) ; le lecteur bascule
+ *   dessus une fois trouvé, en le désignant par [TrackRef.via]. Sans repli autorisé, les sources sont attendues.
+ * - Les sources sont interrogées dans l'ordre choisi : la suivante dès que l'une échoue ou n'a pas le titre, ou au
+ *   bout de [HEDGE_MS] sans réponse, la première trouvée l'emportant alors.
  * - Écoute à plusieurs : les titres YouTube restent sur YouTube pour que tous les téléphones jouent exactement
  *   le même enregistrement (la synchronisation en dépend) ; un titre d'une source importée y est d'abord cherché
  *   sur YouTube Music, et ne vient de la source que s'il n'y est pas.
@@ -93,6 +101,10 @@ class SourceResolver(
     private val rejected = ConcurrentHashMap<String, Long>()
     /** Source dont le serveur audio est saturé (429, 5xx) → fin de la pause. */
     private val cooling = ConcurrentHashMap<String, Long>()
+    /** Titres de suite pour lesquels une source était en panne ou muette. */
+    private val failures = ConcurrentHashMap<String, Set<String>>()
+
+    override val ranking get() = settings().sources
 
     override suspend fun resolve(ref: TrackRef, request: StreamRequest, purpose: StreamResolver.Purpose): StreamInfo {
         val s = settings()
@@ -108,9 +120,14 @@ class SourceResolver(
                 attempt(budget) { matchIn(youtube, SourceIds.YOUTUBE, ref, budget)?.let { id -> youtube.stream(id, request)?.let { id to it } } }
                     ?.let { (id, info) -> return served(ref.id, youtube, id, info) }
             }
-            val skip = s.fallbackToYouTube && unusable(configId, ref.id)
+            val others = if (purpose == StreamResolver.Purpose.PLAY && !shared()) usable(ref, request).filter { it.source.id != configId } else emptyList()
+            // Déjà en échec pour ce titre : on n'y revient que s'il ne peut venir de nulle part ailleurs.
+            val skip = unusable(configId, ref.id) && (s.fallbackToYouTube || others.isNotEmpty())
             if (imp != null && !skip && (purpose == StreamResolver.Purpose.PLAY || imp.allowDownloads)) {
-                attempt(budget) { imp.source.stream(trackId, request)?.takeIf { it.fits(purpose) } }?.let { return served(ref.id, imp.source, trackId, it) }
+                attempt(budget, configId to ref.id) { imp.source.stream(trackId, request)?.takeIf { it.fits(purpose) } }?.let { return served(ref.id, imp.source, trackId, it) }
+            }
+            if (others.isNotEmpty()) {
+                attempt(budget) { findFirst(others, ref, request) }?.let { return served(ref.id, it.source, it.trackId, it.info) }
             }
             if (!s.fallbackToYouTube && imp != null) throw StreamUnavailableException("Titre indisponible dans la source")
             val ytId = matchIn(youtube, SourceIds.YOUTUBE, ref, budget)
@@ -124,23 +141,25 @@ class SourceResolver(
             found[ref.id]?.takeIf { it.source.id == ref.via && fresh(it) && !unusable(it.source.id, ref.id) }
                 ?.let { return served(ref.id, it.source, it.trackId, it.info) }
         }
-        val imp = substituteFor(ref, request)?.takeIf { purpose == StreamResolver.Purpose.PLAY || it.allowDownloads }
-        if (imp != null) {
-            val f = when {
-                purpose == StreamResolver.Purpose.DOWNLOAD -> attempt(budget) { lookup(imp.source, ref, request, budget)?.takeIf { it.info.fits(purpose) } }
-                ref.via == imp.source.id -> attempt(budget) { find(imp.source, ref, request) }
-                // Sans repli, c'est la source ou rien : mieux vaut lui laisser le temps de répondre.
-                !s.fallbackToYouTube -> find(imp.source, ref, request)
-                else -> null
+        val sources = substitutesFor(ref, request).filter { purpose == StreamResolver.Purpose.PLAY || it.allowDownloads }
+        if (sources.isNotEmpty()) {
+            val via = sources.firstOrNull { it.source.id == ref.via }
+            val f = if (purpose == StreamResolver.Purpose.DOWNLOAD) {
+                // Un fichier gardé vaut la peine d'attendre : une source après l'autre, sans jamais les mettre en concurrence.
+                sources.firstNotNullOfOrNull { c -> attempt(budget) { lookup(c.source, ref, request, budget)?.takeIf { it.info.fits(purpose) } } }
+            } else {
+                via?.let { attempt(budget) { find(it.source, ref, request) } }
+                    // Sans repli, ce sont les sources ou rien : mieux vaut leur laisser le temps de répondre.
+                    ?: if (s.fallbackToYouTube) null else findFirst(sources, ref, request)
             }
             if (f != null) return served(ref.id, f.source, f.trackId, f.info)
-            if (!s.fallbackToYouTube) throw StreamUnavailableException("Titre absent de la source choisie")
+            if (!s.fallbackToYouTube) throw StreamUnavailableException("Titre absent de tes sources")
         }
         val info = try {
             youtube.stream(ref.id, request)
         } catch (e: AgeRestrictedException) {
-            // Réservé aux adultes sur YouTube : la source choisie l'a peut-être, on la laisse répondre tout de suite.
-            val f = imp?.let { attempt(budget) { find(it.source, ref, request) } } ?: throw e
+            // Réservé aux adultes sur YouTube : une source l'a peut-être, on les laisse répondre tout de suite.
+            val f = attempt(budget) { findFirst(sources, ref, request) } ?: throw e
             return served(ref.id, f.source, f.trackId, f.info)
         }
         return served(ref.id, youtube, ref.id, info ?: throw StreamUnavailableException("Titre indisponible"))
@@ -162,18 +181,19 @@ class SourceResolver(
     }
 
     override suspend fun upgrade(ref: TrackRef, request: StreamRequest): StreamInfo? {
-        val imp = substituteFor(ref, request) ?: return null
-        return find(imp.source, ref, request)?.info
+        return findFirst(substitutesFor(ref, request), ref, request)?.info
     }
 
     override fun readySource(ref: TrackRef, request: StreamRequest): String? =
-        substituteFor(ref, request)?.let { known(it.source, ref) }?.source?.id
+        substitutesFor(ref, request).firstNotNullOfOrNull { known(it.source, ref) }?.source?.id
 
     override fun reject(id: String, sourceId: String?, httpCode: Int?): Boolean {
         val last = served[id]
         val src = sourceId ?: last?.first?.takeIf { it !== youtube }?.id ?: return false
         if (src == SourceIds.YOUTUBE) return false
         val t = now()
+        // Refusé deux fois de suite, le titre n'a pas pu aller dans une autre source : ne pas le promettre encore, il tournerait en rond.
+        val again = unusable(src, id)
         rejected["$src|$id"] = t + REJECT_MS
         if (rejected.size > MAX_MATCHES) rejected.entries.removeIf { it.value <= t }
         if (httpCode == 429 || (httpCode != null && httpCode in 500..599)) {
@@ -187,7 +207,7 @@ class SourceResolver(
             served.remove(id)
             last.first.invalidate(last.second)
         }
-        return settings().fallbackToYouTube
+        return settings().let { s -> s.fallbackToYouTube || !again && s.sources.any { it != src && !unusable(it, id) && imported(it) != null } }
     }
 
     /** La source [sourceId] ne doit pas servir [id] pour l'instant (flux déjà en échec, ou serveur saturé). */
@@ -196,14 +216,39 @@ class SourceResolver(
         return (rejected["$sourceId|$id"] ?: 0L) > t || (cooling[sourceId] ?: 0L) > t
     }
 
-    /** Source importée qui peut jouer à la place de YouTube Music le titre YouTube [ref], ou null. */
-    private fun substituteFor(ref: TrackRef, request: StreamRequest): ImportedSource? {
-        if (SourceTrackId.parse(ref.id) != null || LocalTrackId.isLocal(ref.id) || shared() || request != StreamRequest.Best) return null
+    /** Sources importées qui peuvent jouer à la place de YouTube Music le titre YouTube [ref], dans l'ordre choisi. */
+    private fun substitutesFor(ref: TrackRef, request: StreamRequest): List<ImportedSource> =
+        if (SourceTrackId.parse(ref.id) != null || LocalTrackId.isLocal(ref.id) || shared()) emptyList() else usable(ref, request)
+
+    private fun usable(ref: TrackRef, request: StreamRequest): List<ImportedSource> {
+        if (request != StreamRequest.Best) return emptyList()
         val s = settings()
-        val id = s.activeSource.takeIf { it != SourceIds.YOUTUBE } ?: return null
-        // Sans repli, c'est la source ou rien : elle reste demandée même après un échec.
-        if (s.fallbackToYouTube && unusable(id, ref.id)) return null
-        return imported(id)
+        val all = s.sources.mapNotNull(imported)
+        val ready = all.filterNot { unusable(it.source.id, ref.id) }
+        // Sans repli, ce sont les sources ou rien : elles restent demandées même après un échec.
+        return if (ready.isEmpty() && !s.fallbackToYouTube) all else ready
+    }
+
+    /** [ref] dans la première des [candidates] qui l'a (voir [SourceResolver] pour l'ordre). */
+    private suspend fun findFirst(candidates: List<ImportedSource>, ref: TrackRef, request: StreamRequest): Found? {
+        candidates.firstNotNullOfOrNull { known(it.source, ref) }?.let { return it }
+        if (candidates.size <= 1) return candidates.firstOrNull()?.let { find(it.source, ref, request) }
+        return coroutineScope {
+            val waiting = ArrayDeque(candidates)
+            val running = mutableListOf<Deferred<Found?>>()
+            var winner: Found? = null
+            while (winner == null && (waiting.isNotEmpty() || running.isNotEmpty())) {
+                waiting.removeFirstOrNull()?.let { c -> running += async { find(c.source, ref, request) } }
+                // `select` donne la priorité au premier de la liste : à égalité, l'ordre choisi l'emporte.
+                val next: suspend () -> Pair<Deferred<Found?>, Found?> = { select { running.forEach { d -> d.onAwait { d to it } } } }
+                val (done, found) = (if (waiting.isEmpty()) next() else withTimeoutOrNull(HEDGE_MS) { next() }) ?: continue
+                running -= done
+                winner = found
+            }
+            // Les recherches abandonnées ici vont à leur terme à l'arrière-plan (voir [find]).
+            running.forEach { it.cancel() }
+            winner
+        }
     }
 
     /**
@@ -227,7 +272,7 @@ class SourceResolver(
 
     private suspend fun lookup(source: MusicSource, ref: TrackRef, request: StreamRequest, budgetMs: Long): Found? {
         val trackId = matchIn(source, source.id, ref, budgetMs) ?: return null
-        return source.stream(trackId, request)?.let { Found(source, trackId, it) }
+        return attempt(budgetMs, source.id to ref.id) { source.stream(trackId, request) }?.let { Found(source, trackId, it) }
     }
 
     private fun known(source: MusicSource, ref: TrackRef): Found? = found[ref.id]?.takeIf { it.source === source && fresh(it) }
@@ -237,6 +282,8 @@ class SourceResolver(
     private fun remember(id: String, f: Found) {
         // Recherche lancée avant un échec de lecture : son résultat ne doit pas faire revenir sur la source.
         if (unusable(f.source.id, id)) return
+        // Une autre source a répondu avant et joue peut-être déjà : la retardataire ne prend pas sa place.
+        if (found[id]?.let { it.source !== f.source && fresh(it) && it.source.id in ranking && !unusable(it.source.id, id) } == true) return
         found[id] = f
         if (found.size > MAX_FOUND) found.entries.removeIf { !fresh(it.value) }
         Log.d(TAG, "titre trouvé dans la source ${f.source.id}")
@@ -248,17 +295,32 @@ class SourceResolver(
         return info
     }
 
-    /** Exécute [block] dans le temps imparti ; une panne ou un délai dépassé valent « pas de flux ». */
-    private suspend fun <T> attempt(budgetMs: Long, block: suspend () -> T?): T? = try {
-        withTimeout(budgetMs) { block() }
+    /**
+     * Exécute [block] dans le temps imparti ; une panne ou un délai dépassé valent « pas de flux ».
+     * [asked] : source interrogée et titre demandé, pour mettre de côté une source en panne.
+     */
+    private suspend fun <T> attempt(budgetMs: Long, asked: Pair<String, String>? = null, block: suspend () -> T?): T? = try {
+        withTimeout(budgetMs) { block() }.also { if (asked != null) failures.remove(asked.first) }
     } catch (e: TimeoutCancellationException) {
         Log.i(TAG, "source trop lente, repli")
+        failed(asked)
         null
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         Log.i(TAG, "source indisponible (${e::class.simpleName}), repli")
+        if (e is AddonException.Unavailable) failed(asked)
         null
+    }
+
+    /** Une source en panne sur deux titres de suite n'est plus demandée pendant un moment : chaque titre l'attendrait. */
+    private fun failed(asked: Pair<String, String>?) {
+        val (source, id) = asked ?: return
+        val titles = failures.merge(source, setOf(id)) { a, b -> a + b } ?: return
+        if (titles.size < DOWN_AFTER) return
+        failures.remove(source)
+        cooling[source] = maxOf(cooling[source] ?: 0L, now() + DOWN_MS)
+        Log.i(TAG, "source $source en panne : pause de ${DOWN_MS / 1000} s")
     }
 
     /** Identifiant, dans [source], du même enregistrement que [ref] (recherche puis [TrackMatcher]). */
@@ -278,7 +340,7 @@ class SourceResolver(
         for (query in queries) {
             val left = deadline - now()
             if (left <= 0) break
-            val results = attempt(left) { source.search(query, SEARCH_LIMIT) } ?: return null
+            val results = attempt(left, if (source === youtube) null else sourceId to ref.id) { source.search(query, SEARCH_LIMIT) } ?: return null
             best = TrackMatcher.best(target, results) { TrackMatcher.Candidate(it.title, it.artist, it.durationMs) }
             if (best != null) break
         }
@@ -301,6 +363,11 @@ class SourceResolver(
         const val TAG = "UnisonSources"
         /** Temps accordé à une source importée avant de passer à YouTube Music, en lecture. */
         const val PLAY_BUDGET_MS = 6_000L
+        /** Sans réponse d'une source après ce délai, la suivante est interrogée à son tour. */
+        const val HEDGE_MS = 2_500L
+        /** Titres de suite en échec avant de mettre une source de côté, et pour combien de temps. */
+        const val DOWN_AFTER = 2
+        const val DOWN_MS = 60_000L
         /** Recherche menée pendant que YouTube Music joue : de quoi laisser démarrer un serveur endormi. */
         const val UPGRADE_BUDGET_MS = 20_000L
         /** Un flux trouvé n'est plus proposé à moins de cette marge de son expiration. */

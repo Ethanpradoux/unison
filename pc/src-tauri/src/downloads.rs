@@ -9,7 +9,6 @@ use unison_core::model::Track;
 use unison_library::{download_state as ds, Library};
 use unison_net::resolve::Resolver;
 use unison_net::innertube::{InnerTube, UA};
-use unison_net::saavn::{self, Saavn};
 use unison_session::files;
 
 #[derive(Clone, Serialize)]
@@ -53,7 +52,7 @@ impl Manager {
         files::remove(&self.dir, id, "part");
     }
 
-    pub fn enqueue(&self, spawn: impl FnOnce(std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>), notify: impl Fn(Progress) + Send + Sync + 'static, lib: Arc<Library>, resolver: Resolver, (saavn, kbps): (Saavn, u32), yt: InnerTube, track: Track) {
+    pub fn enqueue(&self, spawn: impl FnOnce(std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>), notify: impl Fn(Progress) + Send + Sync + 'static, lib: Arc<Library>, resolver: Resolver, yt: InnerTube, track: Track) {
         if self.path(&track.id).exists() {
             let _ = lib.upsert_download(&track, ds::DONE, 0, 0, 140);
             return;
@@ -68,18 +67,13 @@ impl Manager {
             emit(ds::DOWNLOADING, 0, 0);
             let _ = lib.upsert_download(&track, ds::DOWNLOADING, 0, 0, 140);
             let res: Result<(), String> = async {
-                let mut from = match unison_net::addon::split_id(&track.id) {
-                    Some((saavn::ID, token)) => Origin::Saavn(saavn, token.to_string(), kbps),
-                    _ => Origin::YouTube(resolver.clone(), track.id.clone()),
+                // Ancien titre JioSaavn : le même titre est téléchargé depuis YouTube Music, comme à la lecture.
+                let id = match unison_net::addon::split_id(&track.id) {
+                    Some(_) => unison_session::youtube_match(&yt, &track).await?,
+                    None => track.id.clone(),
                 };
-                let link = match (from.link().await, &from) {
-                    // Fichier retiré de JioSaavn : on télécharge le même titre depuis YouTube Music, comme à la lecture.
-                    (Err(_), Origin::Saavn(..)) => {
-                        from = Origin::YouTube(resolver, unison_session::youtube_match(&yt, &track).await?);
-                        from.link().await?
-                    }
-                    (link, _) => link?,
-                };
+                let from = Origin { resolver, id };
+                let link = from.link().await?;
                 let part = files::new_path(&dir, &track.id, "part");
                 let renew = || -> Renewed {
                     let from = from.clone();
@@ -106,26 +100,21 @@ impl Manager {
     }
 }
 
-/// D'où vient le fichier, pour redemander son adresse.
+/// Titre YouTube Music d'où vient le fichier, pour redemander son adresse.
 #[derive(Clone)]
-enum Origin {
-    Saavn(Saavn, String, u32),
-    YouTube(Resolver, String),
+struct Origin {
+    resolver: Resolver,
+    id: String,
 }
 
 impl Origin {
     async fn link(&self) -> Result<Link, String> {
-        match self {
-            Origin::Saavn(saavn, token, kbps) => saavn.stream(token, *kbps).await.map(|s| Link { url: s.url.to_string(), headers: s.headers, len: None }).map_err(|e| e.to_string()),
-            Origin::YouTube(resolver, id) => resolver.resolve(id).await.map(|s| Link { url: s.url, headers: s.headers, len: s.content_length }).map_err(|e| e.to_string()),
-        }
+        self.resolver.resolve(&self.id).await.map(|s| Link { url: s.url, headers: s.headers, len: s.content_length }).map_err(|e| e.to_string())
     }
 
     /// Une autre adresse : la précédente est refusée.
     async fn renew(&self) -> Option<Link> {
-        if let Origin::YouTube(resolver, id) = self {
-            resolver.invalidate(id).await;
-        }
+        self.resolver.invalidate(&self.id).await;
         self.link().await.ok()
     }
 }

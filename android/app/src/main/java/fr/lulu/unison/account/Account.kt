@@ -191,7 +191,11 @@ class Account(
     private fun save(session: AccountSession?) {
         _session.value = session
         runCatching {
-            if (session == null) file.delete() else file.writeText(json.encodeToString(AccountSession.serializer(), session))
+            // Écrit à côté puis renommé : une app tuée au milieu garde la session précédente au lieu d'un fichier coupé.
+            val tmp = File(file.parentFile, "${file.name}.tmp")
+            if (session == null) { tmp.delete(); file.delete(); return@runCatching }
+            tmp.writeText(json.encodeToString(AccountSession.serializer(), session))
+            check(tmp.renameTo(file))
         }
     }
 

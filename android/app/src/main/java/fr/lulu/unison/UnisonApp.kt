@@ -255,7 +255,7 @@ class AppGraph(private val app: Application) {
         hidden.value = next
     }
 
-    private val autoQueue = AutoQueue(sessions.local, catalog, scope, subscriptions, { hidden.value }, { hiddenArtistNames.value }) { settings.value.preferMyArtists }
+    private val autoQueue = AutoQueue(sessions.local, catalog, scope, subscriptions, { hidden.value }, { hiddenArtistNames.value }, connectivity.online) { settings.value.preferMyArtists }
 
     /** L'appareil visé pendant qu'on pilote, et si quelque chose empêcherait [SessionManager.control] d'agir. */
     private data class Gate(val target: String?, val blocked: Boolean)

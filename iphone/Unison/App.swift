@@ -39,6 +39,8 @@ struct UnisonWindow: View {
                 #endif
             } else { ProgressView("Unison") }
         }
+        // Avant `environment` : placé après, le message n'aurait pas accès à `music` et l'app planterait.
+        .overlay(alignment: .top) { Notice() }
         .environment(music)
         .preferredColorScheme(appearance == 0 ? nil : (appearance == 1 ? .light : .dark))
         .tint(.indigo)
@@ -58,7 +60,6 @@ struct UnisonWindow: View {
             if let card, card.valid { music.expanded = false; quiz = card }
             else { music.error = "Lien Wrapped invalide ou incompatible." }
         }
-        .overlay(alignment: .top) { Notice() }
         .overlay {
             if let card = quiz {
                 WrappedQuiz(card: card, close: { quiz = nil })

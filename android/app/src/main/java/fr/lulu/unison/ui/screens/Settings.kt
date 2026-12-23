@@ -1,6 +1,8 @@
 package fr.lulu.unison.ui.screens
 
 import android.app.LocaleManager
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.os.LocaleList
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
@@ -81,6 +83,8 @@ import fr.lulu.unison.update.UpdateState
 import fr.lulu.unison.youtube.Quality
 import fr.lulu.unison.library.AudioFolder
 import fr.lulu.unison.library.LocalMusic
+import fr.lulu.unison.widget.ListsWidget
+import fr.lulu.unison.widget.PlayerWidget
 import android.Manifest
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -467,6 +471,20 @@ private fun AppearancePage(vm: AppViewModel) {
         SwitchRow(stringResource(R.string.reduce_animations), stringResource(R.string.the_cover_player_progress_bar_lyrics), settings.reduceMotion) {
             vm.setReduceMotion(!settings.reduceMotion)
         }
+    }
+    Label(stringResource(R.string.widgets))
+    val context = LocalContext.current
+    val cantPin = stringResource(R.string.widget_cant_pin)
+    // Le lanceur montre l'aperçu et demande confirmation ; certains ne savent pas le faire.
+    fun pin(widget: Class<*>) {
+        val manager = context.getSystemService(AppWidgetManager::class.java)
+        val asked = manager?.isRequestPinAppWidgetSupported == true && manager.requestPinAppWidget(ComponentName(context, widget), null, null)
+        if (!asked) vm.toast(cantPin)
+    }
+    GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(vertical = 4.dp)) {
+        LinkRow(R.drawable.ic_music_line, stringResource(R.string.widget_player), stringResource(R.string.widget_player_detail)) { pin(PlayerWidget::class.java) }
+        RowDivider()
+        LinkRow(R.drawable.ic_library_line, stringResource(R.string.widget_lists), stringResource(R.string.widget_lists_detail)) { pin(ListsWidget::class.java) }
     }
 }
 

@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Aperçu dans le sélecteur de widgets ; le vrai widget est rempli par ListsWidget. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_panel" android:clipToOutline="true"
+    android:orientation="vertical" android:padding="6dp">
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:orientation="horizontal" android:baselineAligned="false">
+        <FrameLayout 
+            android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/widget_tile_favorites" android:clipToOutline="true">
+            <ImageView 
+                android:layout_width="64dp" android:layout_height="64dp" android:layout_gravity="end|center_vertical"
+                android:src="@drawable/ic_heart_fill" android:alpha="0.13" android:importantForAccessibility="no" />
+            <LinearLayout
+                android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="center_vertical"
+                android:gravity="center_vertical" android:orientation="horizontal"
+                android:paddingStart="12dp" android:paddingEnd="10dp">
+                <ImageView 
+                    android:layout_width="20dp" android:layout_height="20dp"
+                    android:src="@drawable/ic_heart_fill" android:importantForAccessibility="no" />
+                <TextView 
+                    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:layout_marginStart="10dp" android:fontFamily="sans-serif-medium"
+                    android:textSize="14sp" android:textColor="#FFFFFFFF"
+                    android:maxLines="2" android:ellipsize="end" android:text="@string/favorites" />
+            </LinearLayout>
+        </FrameLayout>
+        <FrameLayout 
+            android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/widget_tile_month" android:clipToOutline="true">
+            <ImageView 
+                android:layout_width="64dp" android:layout_height="64dp" android:layout_gravity="end|center_vertical"
+                android:src="@drawable/ic_fire_fill" android:alpha="0.13" android:importantForAccessibility="no" />
+            <LinearLayout
+                android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="center_vertical"
+                android:gravity="center_vertical" android:orientation="horizontal"
+                android:paddingStart="12dp" android:paddingEnd="10dp">
+                <ImageView 
+                    android:layout_width="20dp" android:layout_height="20dp"
+                    android:src="@drawable/ic_fire_fill" android:importantForAccessibility="no" />
+                <TextView 
+                    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:layout_marginStart="10dp" android:fontFamily="sans-serif-medium"
+                    android:textSize="14sp" android:textColor="#FFFFFFFF"
+                    android:maxLines="2" android:ellipsize="end" android:text="@string/smart_month" />
+            </LinearLayout>
+        </FrameLayout>
+    </LinearLayout>
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:orientation="horizontal" android:baselineAligned="false">
+        <FrameLayout 
+            android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/widget_tile_discoveries" android:clipToOutline="true">
+            <ImageView 
+                android:layout_width="64dp" android:layout_height="64dp" android:layout_gravity="end|center_vertical"
+                android:src="@drawable/ic_sparkles_fill" android:alpha="0.13" android:importantForAccessibility="no" />
+            <LinearLayout
+                android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="center_vertical"
+                android:gravity="center_vertical" android:orientation="horizontal"
+                android:paddingStart="12dp" android:paddingEnd="10dp">
+                <ImageView 
+                    android:layout_width="20dp" android:layout_height="20dp"
+                    android:src="@drawable/ic_sparkles_fill" android:importantForAccessibility="no" />
+                <TextView 
+                    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:layout_marginStart="10dp" android:fontFamily="sans-serif-medium"
+                    android:textSize="14sp" android:textColor="#FFFFFFFF"
+                    android:maxLines="2" android:ellipsize="end" android:text="@string/smart_discoveries" />
+            </LinearLayout>
+        </FrameLayout>
+        <FrameLayout 
+            android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/widget_tile_night" android:clipToOutline="true">
+            <ImageView 
+                android:layout_width="64dp" android:layout_height="64dp" android:layout_gravity="end|center_vertical"
+                android:src="@drawable/ic_moon_fill" android:alpha="0.13" android:importantForAccessibility="no" />
+            <LinearLayout
+                android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="center_vertical"
+                android:gravity="center_vertical" android:orientation="horizontal"
+                android:paddingStart="12dp" android:paddingEnd="10dp">
+                <ImageView 
+                    android:layout_width="20dp" android:layout_height="20dp"
+                    android:src="@drawable/ic_moon_fill" android:importantForAccessibility="no" />
+                <TextView 
+                    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:layout_marginStart="10dp" android:fontFamily="sans-serif-medium"
+                    android:textSize="14sp" android:textColor="#FFFFFFFF"
+                    android:maxLines="2" android:ellipsize="end" android:text="@string/smart_night" />
+            </LinearLayout>
+        </FrameLayout>
+    </LinearLayout>
+</LinearLayout>

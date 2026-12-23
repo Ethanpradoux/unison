@@ -14,6 +14,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import fr.lulu.unison.library.Heard
+import fr.lulu.unison.library.Play
 import fr.lulu.unison.library.PlayCount
 import fr.lulu.unison.model.Track
 import kotlinx.coroutines.flow.Flow
@@ -90,6 +92,9 @@ interface WrappedDao {
     )
     suspend fun counts(limit: Int, zoneOffset: Long): List<PlayCountRow>
 
+    @Query("SELECT trackId, MIN(playedAt) AS firstAt, MAX(playedAt) AS lastAt, COUNT(*) AS plays FROM play_event GROUP BY trackId")
+    suspend fun heard(): List<Heard>
+
     @Query("SELECT MIN(playedAt) FROM play_event")
     fun firstPlay(): Flow<Long?>
 
@@ -104,7 +109,7 @@ abstract class WrappedDb : RoomDatabase() {
 }
 
 /** Journal des écoutes, sur le téléphone, qui nourrit les Wrapped. */
-class WrappedLog(context: Context, private val device: String, private val zone: () -> ZoneId = { ZoneId.systemDefault() }) {
+class WrappedLog(context: Context, private val device: String, val zone: () -> ZoneId = { ZoneId.systemDefault() }) {
     /** Les écoutes d'avant la synchro sont rattachées à ce téléphone, dans l'ordre où elles ont été notées. */
     private val toV2 = object : Migration(1, 2) {
         override fun migrate(db: SupportSQLiteDatabase) {
@@ -149,6 +154,13 @@ class WrappedLog(context: Context, private val device: String, private val zone:
     suspend fun counts(limit: Int = 600): List<PlayCount> =
         // Les jours d'ici, pas ceux de Greenwich : une soirée ne compte pas pour deux.
         dao.counts(limit, zone().rules.getOffset(Instant.now()).totalSeconds * 1000L).map { PlayCount(Track(it.trackId, it.title, it.artist, it.album, it.cover, it.durationMs), it.plays, it.days, it.lastAt) }
+
+    /** Première et dernière écoute de chaque titre. */
+    suspend fun heard(): List<Heard> = dao.heard()
+
+    /** Chaque écoute depuis [since], de la plus ancienne à la plus récente. */
+    suspend fun playsSince(since: Long): List<Play> = dao.between(since, Long.MAX_VALUE)
+        .map { Play(Track(it.trackId, it.title, it.artist, it.album, it.cover, it.durationMs), it.playedAt) }
 
     /** L'artiste et le jour (celui d'ici) de chaque écoute depuis [since], pour savoir vers qui l'on revient. */
     suspend fun artistDays(since: Long): List<Pair<String, Long>> {

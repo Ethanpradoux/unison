@@ -5,6 +5,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import fr.lulu.unison.library.ContextKind
 import fr.lulu.unison.library.PlayContext
+import fr.lulu.unison.library.SmartPlaylist
 import fr.lulu.unison.model.Track
 import fr.lulu.unison.onboarding.OnboardingFlow
 import fr.lulu.unison.youtube.AlbumItem
@@ -23,6 +24,8 @@ class Nav(
     val favorites: () -> Unit,
     val history: () -> Unit,
     val playlist: (pid: Long) -> Unit,
+    /** Une playlist intelligente. */
+    val smart: (SmartPlaylist) -> Unit,
     val settings: () -> Unit,
     /** Une page des réglages (voir SettingsPage.route). */
     val settingsPage: (route: String) -> Unit,
@@ -66,6 +69,7 @@ class Nav(
             ContextKind.ARTIST -> artist(ctx.id)
             ContextKind.FAVORITES -> favorites()
             ContextKind.DOWNLOADS -> downloads()
+            ContextKind.SMART -> smart(SmartPlaylist.of(ctx.id) ?: return false)
             else -> return false
         }
         return true

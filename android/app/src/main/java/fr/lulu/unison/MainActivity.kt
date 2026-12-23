@@ -106,6 +106,7 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawPlainBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.vibrancy
+import fr.lulu.unison.library.SmartPlaylist
 import fr.lulu.unison.model.JoinInfo
 import kotlinx.coroutines.flow.first
 import fr.lulu.unison.model.Track
@@ -155,6 +156,7 @@ import fr.lulu.unison.ui.screens.PlaylistScreen
 import fr.lulu.unison.ui.screens.ScannerScreen
 import fr.lulu.unison.ui.screens.SearchScreen
 import fr.lulu.unison.ui.screens.SettingsScreen
+import fr.lulu.unison.ui.screens.SmartPlaylistScreen
 import fr.lulu.unison.ui.screens.SettingsPage
 import fr.lulu.unison.ui.screens.SettingsPageScreen
 import fr.lulu.unison.ui.screens.BlindTestScreen
@@ -381,6 +383,7 @@ private fun App(vm: AppViewModel, onboarding: OnboardingViewModel, incoming: Str
             favorites = { navController.navigate("favorites") },
             history = { navController.navigate("history") },
             playlist = { pid -> navController.navigate("playlist/$pid") },
+            smart = { kind -> navController.navigate("smart/${kind.id}") },
             settings = { navController.navigate("settings") },
             settingsPage = { page -> navController.navigate("settings/$page") },
             downloads = { navController.navigate("downloads") },
@@ -443,6 +446,7 @@ private fun App(vm: AppViewModel, onboarding: OnboardingViewModel, incoming: Str
                         page("favorites") { FavoritesScreen(vm) }
                         page("history") { HistoryScreen(vm) }
                         page("playlist/{pid}") { entry -> PlaylistScreen(entry.arguments?.getString("pid")?.toLongOrNull() ?: 0, vm) }
+                        page("smart/{id}") { entry -> SmartPlaylist.of(entry.arguments?.getString("id"))?.let { SmartPlaylistScreen(it, vm) } }
                         page("settings") { SettingsScreen(vm) }
                         page("settings/{page}") { entry ->
                             SettingsPage.of(entry.arguments?.getString("page"))?.let { SettingsPageScreen(it, vm) }

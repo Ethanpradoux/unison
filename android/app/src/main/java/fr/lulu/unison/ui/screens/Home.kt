@@ -58,6 +58,7 @@ import fr.lulu.unison.library.Replay
 import fr.lulu.unison.library.SubscriptionRow
 import fr.lulu.unison.artists.RadioMix
 import fr.lulu.unison.library.PlayContext
+import fr.lulu.unison.library.SmartPlaylist
 import fr.lulu.unison.library.Recommend
 import fr.lulu.unison.library.RewindItem
 import fr.lulu.unison.model.Track
@@ -395,6 +396,7 @@ private fun open(ctx: PlayContext, nav: Nav, vm: AppViewModel, mostPlayed: List<
         ContextKind.ARTIST -> nav.artist(ctx.id)
         ContextKind.FAVORITES -> nav.favorites()
         ContextKind.DOWNLOADS -> nav.downloads()
+        ContextKind.SMART -> SmartPlaylist.of(ctx.id)?.let(nav.smart)
         ContextKind.MOST_PLAYED -> vm.playAll(mostPlayed, from = PlayContext.MostPlayed)
     }
 }
@@ -410,6 +412,7 @@ private fun PlaceCover(ctx: PlayContext, size: Dp) {
         ContextKind.FAVORITES -> GeneratedCover(R.drawable.ic_heart_fill, FavoritesColors, size, shape = drawn)
         ContextKind.MOST_PLAYED -> GeneratedCover(R.drawable.ic_sparkles_fill, HistoryColors, size, shape = drawn)
         ContextKind.DOWNLOADS -> GeneratedCover(R.drawable.ic_downloaded_fill, DownloadsColors, size, shape = drawn)
+        ContextKind.SMART -> SmartPlaylist.of(ctx.id)?.let { GeneratedCover(it.icon, it.colors, size, shape = drawn) }
         ContextKind.PLAYLIST ->
             if (ctx.thumbnail.isBlank()) GeneratedCover(R.drawable.ic_queue_line, PlaylistColors, size, shape = drawn)
             else Cover(ctx.thumbnail, size, shape = shape)

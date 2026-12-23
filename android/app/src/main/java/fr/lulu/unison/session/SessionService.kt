@@ -80,7 +80,8 @@ class SessionService : LifecycleService() {
 
     companion object {
         private const val CHANNEL = "session"
-        private const val ID = 7
+        /** Le 7 est pris par les téléchargements (voir [fr.lulu.unison.offline.OfflineDownloadService]). */
+        private const val ID = 8
         private const val ACTION_LEAVE = "fr.lulu.unison.LEAVE"
     }
 }

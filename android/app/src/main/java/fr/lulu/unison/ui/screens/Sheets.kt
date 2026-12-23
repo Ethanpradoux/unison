@@ -219,6 +219,7 @@ fun TextPrompt(
     initial: String = "",
     /** Saisie d'un nombre : clavier numérique, chiffres seulement (4 au plus). */
     numeric: Boolean = false,
+    valid: (String) -> Boolean = { it.isNotEmpty() },
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
@@ -238,14 +239,14 @@ fun TextPrompt(
                 cursorBrush = SolidColor(Ink.Accent),
                 keyboardOptions = if (numeric) KeyboardOptions(imeAction = ImeAction.Done, keyboardType = KeyboardType.Number)
                 else KeyboardOptions(imeAction = ImeAction.Done, capitalization = KeyboardCapitalization.Sentences),
-                keyboardActions = KeyboardActions(onDone = { if (value.text.isNotBlank()) onConfirm(value.text.trim()) }),
+                keyboardActions = KeyboardActions(onDone = { if (valid(value.text.trim())) onConfirm(value.text.trim()) }),
                 modifier = Modifier.fillMaxWidth().focusRequester(requester),
             )
         }
         Spacer(Modifier.height(20.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
             GlassButton("Annuler", onDismiss)
-            PrimaryButton(confirm, { onConfirm(value.text.trim()) }, enabled = value.text.isNotBlank())
+            PrimaryButton(confirm, { onConfirm(value.text.trim()) }, enabled = valid(value.text.trim()))
         }
     }
 }

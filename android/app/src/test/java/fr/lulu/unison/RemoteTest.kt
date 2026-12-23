@@ -134,6 +134,20 @@ class RemoteTest {
 
     /** Un fichier qui n'existe que sur ce téléphone ne peut pas suivre sur un autre appareil : il doit se mettre en
      * pause au lieu de continuer à jouer tout seul pendant qu'on pilote la file (vide) de l'autre appareil. */
+    @Test fun aHugeListIsCutAroundTheChosenTrack() {
+        val all = List(1_000) { track.copy(id = "$it") }
+        for (index in listOf(0, 5, 500, 999)) {
+            val sent = Remote.fitted(Cmd.PlayTracks(all, index)) as Cmd.PlayTracks
+            assertEquals(200, sent.tracks.size)
+            assertEquals("$index", sent.tracks[sent.index].id)
+        }
+        val shuffled = Remote.fitted(Cmd.PlayTracks(all, 3, shuffle = true)) as Cmd.PlayTracks
+        assertEquals(200, shuffled.tracks.distinct().size)
+        assertEquals(200, (Remote.fitted(Cmd.AddTracks(all)) as Cmd.AddTracks).tracks.size)
+        val short = Cmd.PlayTracks(all.take(200), 7)
+        assertEquals(short, Remote.fitted(short))
+    }
+
     @Test fun aLocalOnlyTrackIsPausedWhenSwitchingDevice() {
         val account = Account(File(tmp.root, "account.json"), OkHttpClient(), "http://localhost", "key")
         val remote = Remote(account, OkHttpClient(), "phone", "phone", "http://localhost", "key")

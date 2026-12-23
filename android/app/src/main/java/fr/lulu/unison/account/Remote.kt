@@ -164,7 +164,7 @@ class Remote(
     @Volatile private var watchedAt = 0L
 
     /** Envoie [cmd] à l'appareil [to]. */
-    fun sendCmd(to: String, cmd: Cmd) { outbox.trySend(Message.Control(deviceId, to, cmd)) }
+    fun sendCmd(to: String, cmd: Cmd) { outbox.trySend(Message.Control(deviceId, to, fitted(cmd))) }
 
     /** Choisit où la musique se joue : null pour ici. La lecture en cours suit. */
     fun choose(to: String?, player: Player) {
@@ -421,6 +421,21 @@ class Remote(
             return at - sentAt >= SNAPSHOT_EVERY_MS || a.item?.uid != b.item?.uid || a.playing != b.playing ||
                 abs(b.positionMs - expected) > JUMP_MS || sent.repeat != now.repeat || sent.shuffle != now.shuffle ||
                 sent.autoplay != now.autoplay || sent.queue.map { it.uid } != now.queue.map { it.uid }
+        }
+
+        /**
+         * La commande telle qu'on l'envoie : une très longue liste est réduite autour du titre choisi (ou tirée au sort
+         * en aléatoire), sinon le serveur refuse le message.
+         */
+        fun fitted(cmd: Cmd): Cmd = when {
+            cmd is Cmd.AddTracks -> cmd.copy(tracks = cmd.tracks.take(QUEUE_SENT))
+            cmd !is Cmd.PlayTracks || cmd.tracks.size <= QUEUE_SENT -> cmd
+            cmd.shuffle -> cmd.copy(tracks = cmd.tracks.shuffled().take(QUEUE_SENT), index = 0)
+            else -> {
+                val index = cmd.index.coerceIn(cmd.tracks.indices)
+                val from = (index - HISTORY_SENT).coerceIn(0, cmd.tracks.size - QUEUE_SENT)
+                cmd.copy(tracks = cmd.tracks.subList(from, from + QUEUE_SENT), index = index - from)
+            }
         }
 
         /** La file telle qu'on l'envoie : raccourcie, sans blind test ni les fichiers qui ne sont que sur ce téléphone. */

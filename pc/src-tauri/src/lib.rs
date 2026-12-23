@@ -488,8 +488,8 @@ fn build_tray(app: &tauri::AppHandle, ctl: Controller, remote: Arc<unison_sync::
             let playing = commands::shown_anchor(&remote, &ctl).playing;
             commands::route(&remote, &ctl, if playing { Cmd::Pause } else { Cmd::Resume });
         }
-        "next" => commands::route(&remote, &ctl, Cmd::Skip),
-        "prev" => commands::route(&remote, &ctl, Cmd::Previous),
+        "next" => { commands::route(&remote, &ctl, Cmd::Skip); }
+        "prev" => { commands::route(&remote, &ctl, Cmd::Previous); }
         "quit" => app.exit(0),
         _ => {}
     })

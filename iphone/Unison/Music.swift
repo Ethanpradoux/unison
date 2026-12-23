@@ -1,3 +1,4 @@
+import Accessibility
 import UIKit
 import SwiftUI
 import AVFoundation
@@ -165,8 +166,12 @@ struct Failure: Decodable, Error { let error: String }
     func play(_ tracks: [Track], _ index: Int) {
         guard tracks.indices.contains(index) else { return }
         if playback.shared && playback.item != nil {
-            command("add", ["track": tracks[index].payload])
-            show("Ajouté à la file")
+            let track = tracks[index].payload
+            Task {
+                // Faux si la commande n'est pas partie (session en cours de reconnexion).
+                let sent: Bool? = await read("cmd", ["t": "add", "track": track])
+                if sent == true { show("Ajouté à la file") }
+            }
         } else {
             playAll(tracks, index)
         }
@@ -180,10 +185,11 @@ struct Failure: Decodable, Error { let error: String }
     private var noticeId = 0
     private func show(_ text: String) {
         notice = text
+        AccessibilityNotification.Announcement(text).post()
         noticeId += 1
         let id = noticeId
         Task {
-            try? await Task.sleep(for: .seconds(2))
+            try? await Task.sleep(for: .seconds(2.5))
             if noticeId == id { notice = nil }
         }
     }

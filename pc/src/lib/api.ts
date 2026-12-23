@@ -16,7 +16,8 @@ export const lyrics = (track: Track) => invoke<Lyrics | null>("lyrics", { track 
 export const palette = (url: string) => invoke<Palette>("palette", { url });
 
 export const snapshot = () => invoke<Snapshot>("snapshot");
-export const dispatch = (cmd: Cmd) => invoke<void>("dispatch", { cmd });
+/** Faux si la commande est refusée ou n'a pas pu partir. */
+export const dispatch = (cmd: Cmd) => invoke<boolean>("dispatch", { cmd });
 export const playTracks = (tracks: Track[], index = 0, shuffle = false, ctx: PlayContext | null = null) =>
   invoke<void>("play_tracks", { tracks, index, shuffle, ctx });
 export const setVolume = (volume: number) => invoke<void>("set_volume", { volume });

@@ -77,7 +77,7 @@
             <PlaylistButton tracks={data.tracks} album={data.title} />
           {/if}
           <button class="icon-btn" onclick={() => player.download(data!.tracks)} aria-label="Télécharger"><Download size={20} /></button>
-          <button class="icon-btn" onclick={() => { player.cmd({ t: "addMany", tracks: data!.tracks }); player.toast("Ajouté à la file"); }} aria-label="Ajouter à la file"><ListPlus size={20} /></button>
+          <button class="icon-btn" onclick={async () => { if (await player.cmd({ t: "addMany", tracks: data!.tracks })) player.toast("Ajouté à la file"); }} aria-label="Ajouter à la file"><ListPlus size={20} /></button>
         </div>
       </div>
     </div>

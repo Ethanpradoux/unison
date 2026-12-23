@@ -666,7 +666,9 @@ impl Controller {
             Some(uids) => uids.into_iter().map(|uid| Cmd::Remove { uid }).collect(),
         };
         if matches!(self.st.lock().unwrap().role, Role::Guest) {
-            cmds.into_iter().for_each(|cmd| self.dispatch(cmd));
+            cmds.into_iter().for_each(|cmd| {
+                self.dispatch(cmd);
+            });
             return None;
         }
         let snap = {
@@ -704,19 +706,20 @@ impl Controller {
         true
     }
 
-    /// Commande d'un membre local : l'hôte (ou le solo) l'applique, l'invité la relaie à l'hôte.
-    pub fn dispatch(&self, cmd: Cmd) {
+    /// Commande d'un membre local : l'hôte (ou le solo) l'applique, l'invité la relaie à l'hôte. Faux si elle est
+    /// refusée ou n'a pas pu partir.
+    pub fn dispatch(&self, cmd: Cmd) -> bool {
         // Pendant un blind test, les touches média ne peuvent que mettre en pause et reprendre.
         if self.st.lock().unwrap().blind.is_some() && !matches!(cmd, Cmd::Pause | Cmd::Resume) {
-            return;
+            return false;
         }
         let guest = matches!(self.st.lock().unwrap().role, Role::Guest);
         if guest {
-            crate::together::send_cmd(self, cmd);
-            return;
+            return crate::together::send_cmd(self, cmd);
         }
         let me = self.st.lock().unwrap().me.id.clone();
         self.apply_as(&me, cmd);
+        true
     }
 
     /// Applique une commande de `by` (hôte ou solo) et diffuse le nouvel état.

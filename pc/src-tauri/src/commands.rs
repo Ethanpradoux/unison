@@ -85,8 +85,8 @@ pub fn snapshot(s: State<'_, AppState>) -> SessionSnapshot {
 }
 
 #[tauri::command]
-pub fn dispatch(s: State<'_, AppState>, cmd: Cmd) {
-    route(&s.remote, &s.ctl, cmd);
+pub fn dispatch(s: State<'_, AppState>, cmd: Cmd) -> bool {
+    route(&s.remote, &s.ctl, cmd)
 }
 
 /// La lecture montrée à l'écran : celle de l'appareil qu'on pilote, sinon celle d'ici.
@@ -99,26 +99,26 @@ pub fn shown_anchor(remote: &Remote, ctl: &Controller) -> PlayAnchor {
 
 /// Une commande de l'interface, des touches média ou de la zone de notification : elle va à l'appareil qu'on pilote,
 /// sinon au lecteur d'ici.
-pub fn route(remote: &Remote, ctl: &Controller, cmd: Cmd) {
+pub fn route(remote: &Remote, ctl: &Controller, cmd: Cmd) -> bool {
     if matches!(cmd, Cmd::BlindAnswer { .. }) {
-        ctl.dispatch(cmd);
-        return;
+        return ctl.dispatch(cmd);
     }
     match remote.target() {
         Some(device) => {
             // Un fichier de ce disque ne peut pas se jouer sur l'autre appareil : on ne l'ajoute pas à sa file.
             let cmd = match cmd {
-                Cmd::Add { ref track, .. } if unison_library::local::is_local(&track.id) => return,
+                Cmd::Add { ref track, .. } if unison_library::local::is_local(&track.id) => return false,
                 Cmd::AddMany { mut tracks, play_next, auto } => {
                     tracks.retain(|t| !unison_library::local::is_local(&t.id));
                     if tracks.is_empty() {
-                        return;
+                        return false;
                     }
                     Cmd::AddMany { tracks, play_next, auto }
                 }
                 other => other,
             };
-            remote.send_cmd(&device, cmd)
+            remote.send_cmd(&device, cmd);
+            true
         }
         None => ctl.dispatch(cmd),
     }

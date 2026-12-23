@@ -101,9 +101,11 @@ pub(crate) fn broadcast(c: &Controller, snap: &SessionSnapshot) {
     }
 }
 
-pub(crate) fn send_cmd(c: &Controller, cmd: Cmd) {
-    if let Some(Link { kind: Kind::Guest { out }, .. }) = c.net.lock().unwrap().as_ref() {
-        let _ = out.send(Msg::Command { cmd }.encode());
+/// Relaie une commande à l'hôte. Faux si elle n'est pas partie : pendant une reconnexion, elle attend son retour.
+pub(crate) fn send_cmd(c: &Controller, cmd: Cmd) -> bool {
+    match c.net.lock().unwrap().as_ref() {
+        Some(Link { kind: Kind::Guest { out }, status, .. }) => out.send(Msg::Command { cmd }.encode()).is_ok() && matches!(status, Status::Guest { .. }),
+        _ => false,
     }
 }
 
@@ -432,13 +434,13 @@ async fn guest_loop(
         }
         // Connexion perdue : jusqu'à 6 tentatives, avec une attente qui s'allonge.
         let mut ok = false;
+        set_status(&c, Status::Joining);
         while attempt < 6 {
             attempt += 1;
             tokio::select! {
                 _ = stop.changed() => return,
                 _ = tokio::time::sleep(Duration::from_secs(attempt as u64)) => {}
             }
-            set_status(&c, Status::Joining);
             if let Ok((s, r)) = guest_connect(&c, &info, &out_tx, false).await {
                 sink = s;
                 stream = r;
@@ -602,6 +604,7 @@ mod tests {
             });
             join(&guest, &uri).await.unwrap();
             assert!(server.await.unwrap(), "l'invité n'a pas tenté de revenir");
+            assert!(!guest.dispatch(Cmd::Skip), "annoncé comme parti alors que la connexion est perdue");
             leave(&guest);
         });
     }

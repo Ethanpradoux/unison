@@ -42,7 +42,7 @@ fn host_and_guest_share_queue() {
     assert!(wait(|| guest.snapshot().members.len() == 2, 5));
 
     // L'invité ajoute un titre : l'hôte l'applique et rediffuse.
-    guest.dispatch(Cmd::AddMany { tracks: vec![t("a"), t("b"), t("c")], play_next: false, auto: false });
+    assert!(guest.dispatch(Cmd::AddMany { tracks: vec![t("a"), t("b"), t("c")], play_next: false, auto: false }));
     assert!(wait(|| host.snapshot().queue.len() == 2, 5), "commande non reçue par l'hôte");
     assert!(wait(|| guest.snapshot().queue.len() == 2, 5), "état non rediffusé");
     assert_eq!(host.snapshot().queue[0].added_by, "guest-dev");

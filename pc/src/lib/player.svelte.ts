@@ -250,14 +250,12 @@ class PlayerStore {
     return this.cmd({ t: "repeat", mode: next });
   }
 
-  addNext(t: Track) {
-    this.toast("Sera lu ensuite");
-    return this.cmd({ t: "add", track: t, playNext: true });
+  async addNext(t: Track) {
+    if (await this.cmd({ t: "add", track: t, playNext: true })) this.toast("Sera lu ensuite");
   }
 
-  addToQueue(t: Track) {
-    this.toast("Ajouté à la file");
-    return this.cmd({ t: "add", track: t });
+  async addToQueue(t: Track) {
+    if (await this.cmd({ t: "add", track: t })) this.toast("Ajouté à la file");
   }
 
   /** Enregistre les titres qui peuvent l'être, et dit combien. */

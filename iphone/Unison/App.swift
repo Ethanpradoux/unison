@@ -58,12 +58,7 @@ struct UnisonWindow: View {
             if let card, card.valid { music.expanded = false; quiz = card }
             else { music.error = "Lien Wrapped invalide ou incompatible." }
         }
-        .overlay(alignment: .top) {
-            if let notice = music.notice {
-                Text(notice).font(.subheadline.bold()).padding(.horizontal, 16).padding(.vertical, 10)
-                    .background(.regularMaterial, in: .capsule).padding(.top, 8).allowsHitTesting(false)
-            }
-        }
+        .overlay(alignment: .top) { Notice() }
         .overlay {
             if let card = quiz {
                 WrappedQuiz(card: card, close: { quiz = nil })
@@ -77,6 +72,17 @@ struct UnisonWindow: View {
         .alert("Unison", isPresented: Binding(get: { music.error != nil }, set: { _ in music.error = nil })) {
             Button("OK") { music.error = nil }
         } message: { Text(music.error ?? "") }
+    }
+}
+
+/// Message court en haut de l'écran, qui s'efface tout seul et ne bloque rien (voir `Music.show`).
+private struct Notice: View {
+    @Environment(Music.self) var music
+    var body: some View {
+        if let notice = music.notice {
+            Text(notice).font(.subheadline.bold()).padding(.horizontal, 16).padding(.vertical, 10)
+                .background(.regularMaterial, in: .capsule).padding(.top, 8).allowsHitTesting(false)
+        }
     }
 }
 
@@ -111,7 +117,8 @@ struct Root: View {
         }
         .modifier(PlayerAccessory(song: music.track))
         .sheet(isPresented: $model.expanded) {
-            Player().presentationDragIndicator(.visible)
+            // Une feuille recouvre l'app : le message y est répété.
+            Player().overlay(alignment: .top) { Notice() }.presentationDragIndicator(.visible)
         }
     }
 }

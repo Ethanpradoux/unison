@@ -158,8 +158,6 @@ export interface Settings {
   bass: number;
   volume: number;
   ytDlp: string;
-  dataSaver: boolean;
-  preferSaavn: boolean;
   accent: string | null;
   discordEnabled: boolean;
   tray: boolean;

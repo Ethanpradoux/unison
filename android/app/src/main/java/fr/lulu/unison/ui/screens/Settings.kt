@@ -128,7 +128,6 @@ fun SettingsScreen(vm: AppViewModel) {
 
             Label("Écoute")
             GlassPanel(Modifier.fillMaxWidth()) {
-                val activeName = sources.firstOrNull { it.id == settings.activeSource }?.name ?: "YouTube Music"
                 PageRow(SettingsPage.Playback, R.drawable.ic_headphone_line, listOfNotNull(
                     "Qualité ${settings.quality.label.lowercase()}",
                     "volume égalisé".takeIf { settings.normalizeVolume },
@@ -136,7 +135,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 ).joinToString(" · "))
                 RowDivider()
                 PageRow(SettingsPage.Sources, R.drawable.ic_music_line,
-                    if (sources.isEmpty()) "YouTube Music" else "$activeName · ${sources.size + 1} sources")
+                    (sources.filter { it.enabled }.map { it.name } + "YouTube Music").joinToString(", puis "))
                 RowDivider()
                 PageRow(SettingsPage.Account, R.drawable.ic_user_line, login?.account ?: "Non connecté · playlists et titres réservés aux adultes")
             }

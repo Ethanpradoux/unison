@@ -42,7 +42,7 @@
   };
 
   $effect(() => { input?.focus({ preventScroll: true }); });
-  $effect(() => { api.sources().then((v) => (srcList = [{ id: "saavn", name: "JioSaavn", base: "" }, ...v])); });
+  $effect(() => { api.sources().then((v) => (srcList = v)); });
 
   function typing() {
     clearTimeout(timer);

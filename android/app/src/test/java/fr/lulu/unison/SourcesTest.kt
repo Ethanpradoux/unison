@@ -185,7 +185,7 @@ class SourceResolverTest {
     private var clock = 0L
 
     private fun resolver(
-        settings: fr.lulu.unison.source.ResolverSettings = fr.lulu.unison.source.ResolverSettings("s1"),
+        settings: fr.lulu.unison.source.ResolverSettings = fr.lulu.unison.source.ResolverSettings(listOf("s1")),
         shared: Boolean = false,
         allowDownloads: Boolean = true,
         present: Boolean = true,
@@ -293,7 +293,7 @@ class SourceResolverTest {
 
     @Test fun withoutFallbackTheSourceIsAwaitedLonger() = runTest {
         addon.slowMs = 9_000
-        val strict = resolver(ResolverSettings("s1", fallbackToYouTube = false), background = backgroundScope)
+        val strict = resolver(ResolverSettings(listOf("s1"), fallbackToYouTube = false), background = backgroundScope)
         assertEquals("s1", strict.resolve(ref).sourceId)
         assertEquals(9_000L, currentTime)
     }
@@ -320,7 +320,7 @@ class SourceResolverTest {
     }
 
     @Test fun noFallbackWhenTheUserSaysSo() = kotlinx.coroutines.runBlocking<Unit> {
-        val strict = resolver(fr.lulu.unison.source.ResolverSettings("s1", fallbackToYouTube = false))
+        val strict = resolver(fr.lulu.unison.source.ResolverSettings(listOf("s1"), fallbackToYouTube = false))
         val other = Track("ytOther0002", "Autre", "X", durationMs = 100_000)
         assertTrue(runCatching { strict.resolve(TrackRef.of(other)) }.exceptionOrNull() is fr.lulu.unison.source.StreamUnavailableException)
     }
@@ -363,7 +363,7 @@ class SourceResolverTest {
     }
 
     @Test fun withoutFallbackARejectedSourceIsStillUsed() = kotlinx.coroutines.runBlocking<Unit> {
-        val strict = resolver(ResolverSettings("s1", fallbackToYouTube = false), now = { clock })
+        val strict = resolver(ResolverSettings(listOf("s1"), fallbackToYouTube = false), now = { clock })
         assertEquals("s1", strict.resolve(ref).sourceId)
         assertFalse(strict.reject(ref.id, httpCode = 429))
         assertEquals("s1", strict.resolve(ref).sourceId)
@@ -381,9 +381,100 @@ class SourceResolverTest {
                 StreamInfo(url = "https://cdn.example.test/$trackId", expiresAtMs = Long.MAX_VALUE, sourceId = "s2", cacheKey = "s2:$trackId")
             override val id = "s2"
         }
-        val r = SourceResolver(youtube, { id -> if (id == "s2") fr.lulu.unison.source.ImportedSource(picky, true) else null }, { ResolverSettings("s2") })
+        val r = SourceResolver(youtube, { id -> if (id == "s2") fr.lulu.unison.source.ImportedSource(picky, true) else null }, { ResolverSettings(listOf("s2")) })
         assertEquals("s2", r.upgrade(TrackRef.of(queen), StreamRequest.Best)?.sourceId)
         assertEquals(listOf("Bohemian Rhapsody (Remastered 2011) Queen", "Queen Bohemian Rhapsody"), picky.queries)
+    }
+
+    private val second = FakeSource("s2", listOf(Track("src:s2::b/1", "Sweet Dreams (Are Made of This)", "Eurythmics", durationMs = 216_000)))
+
+    /** Deux sources, « s1 » d'abord. */
+    private fun both(
+        background: CoroutineScope, order: List<String> = listOf("s1", "s2"), fallback: Boolean = true, now: () -> Long = { clock },
+    ) = SourceResolver(
+        youtube, { id -> listOf(addon, second).firstOrNull { it.id == id }?.let { fr.lulu.unison.source.ImportedSource(it, true) } },
+        { ResolverSettings(order, fallback) }, { sharedNow }, now, background,
+    )
+
+    @Test fun theFirstSourceIsEnoughWhenItHasTheTrack() = runTest {
+        addon.slowMs = 1_000
+        assertEquals("s1", both(backgroundScope).upgrade(ref, StreamRequest.Best)?.sourceId)
+        assertEquals(0, second.searches)
+        assertEquals("s2", both(backgroundScope, order = listOf("s2", "s1")).upgrade(ref, StreamRequest.Best)?.sourceId)
+        assertEquals(1, addon.searches)
+    }
+
+    @Test fun theNextSourceIsAskedAtOnceWhenTheFirstIsDown() = runTest {
+        addon.fail = true
+        assertEquals("s2", both(backgroundScope).upgrade(ref, StreamRequest.Best)?.sourceId)
+        assertEquals(0L, currentTime)
+    }
+
+    @Test fun theNextSourceIsAskedWhenTheFirstLacksTheTrack() = runTest {
+        val other = Track("ytOther0002", "Autre", "X", durationMs = 100_000)
+        val r = both(backgroundScope)
+        assertNull(r.upgrade(TrackRef.of(other), StreamRequest.Best))
+        assertTrue(addon.searches > 0 && second.searches > 0)
+        assertEquals(SourceIds.YOUTUBE, r.resolve(TrackRef.of(other)).sourceId)
+    }
+
+    @Test fun aSlowFirstSourceLetsTheNextOneTry() = runTest {
+        addon.slowMs = 9_000
+        val r = both(backgroundScope)
+        assertEquals("s2", r.upgrade(ref, StreamRequest.Best)?.sourceId)
+        assertEquals(2_500L, currentTime)
+        // La première finit par répondre : la seconde joue déjà, elle garde le titre.
+        advanceTimeBy(10_000)
+        assertEquals("s2", r.readySource(ref, StreamRequest.Best))
+        // Seconde plus lente encore : la première l'emporte.
+        second.slowMs = 60_000
+        assertEquals("s1", both(backgroundScope).upgrade(ref, StreamRequest.Best)?.sourceId)
+    }
+
+    @Test fun aSourceDownOnTwoTracksIsLeftAloneForAMinute() = runTest {
+        addon.fail = true
+        val r = both(backgroundScope)
+        val tracks = (1..3).map { ref.copy(id = "ytDown0000$it") }
+        assertEquals("s2", r.upgrade(tracks[0], StreamRequest.Best)?.sourceId)
+        assertEquals("s2", r.upgrade(tracks[1], StreamRequest.Best)?.sourceId)
+        val asked = addon.searches
+        addon.fail = false
+        assertEquals("s2", r.upgrade(tracks[2], StreamRequest.Best)?.sourceId)
+        assertEquals(asked, addon.searches)
+        clock += 61_000
+        assertEquals("s1", r.upgrade(ref, StreamRequest.Best)?.sourceId)
+    }
+
+    @Test fun aRejectedFileIsLookedForInTheNextSource() = runTest {
+        val r = both(backgroundScope, fallback = false)
+        assertEquals("s1", r.resolve(ref).sourceId)
+        assertTrue(r.reject(ref.id, httpCode = 404))
+        assertEquals("s2", r.resolve(ref).sourceId)
+        // Plus aucune autre source, pas de repli : le titre n'ira pas ailleurs.
+        assertFalse(r.reject(ref.id, httpCode = 404))
+    }
+
+    @Test fun aRejectedTrackOfASourceNeverLoopsWithoutFallback() = runTest {
+        val own = TrackRef.of(Track("src:s1::hr/1", "Sweet Dreams (Are Made of This)", "Eurythmics", durationMs = 216_500))
+        val r = both(backgroundScope, fallback = false)
+        assertEquals("s1", r.resolve(own).sourceId)
+        assertTrue(r.reject(own.id, httpCode = 404))
+        assertEquals("s2", r.resolve(own).sourceId)
+        assertFalse(r.reject(own.id, httpCode = 404))
+        // Économie de données : les autres sources ne servent pas, la promesse n'est faite qu'une fois.
+        val lite = both(backgroundScope, fallback = false)
+        assertEquals("s1", lite.resolve(own, StreamRequest.Capped(96)).sourceId)
+        assertTrue(lite.reject(own.id, httpCode = 404))
+        assertEquals("s1", lite.resolve(own, StreamRequest.Capped(96)).sourceId)
+        assertFalse(lite.reject(own.id, httpCode = 404))
+    }
+
+    @Test fun aTrackOfARemovedSourceIsLookedForInTheOthers() = runTest {
+        val old = TrackRef.of(Track("src:saavn::x", "Sweet Dreams (Are Made of This)", "Eurythmics", durationMs = 216_000))
+        assertEquals("s1", both(backgroundScope).resolve(old).sourceId)
+        assertEquals(SourceIds.YOUTUBE, both(backgroundScope, order = emptyList()).resolve(old).sourceId)
+        sharedNow = true
+        assertEquals(SourceIds.YOUTUBE, both(backgroundScope).resolve(old).sourceId)
     }
 
     @Test fun downloadsRespectTheSourcePolicy() = kotlinx.coroutines.runBlocking<Unit> {
@@ -400,7 +491,7 @@ class SourceResolverTest {
                 transport = fr.lulu.unison.source.Transport.DASH,
             )
         }
-        val r = SourceResolver(youtube, { id -> if (id == "s3") fr.lulu.unison.source.ImportedSource(dash, true) else null }, { ResolverSettings("s3") })
+        val r = SourceResolver(youtube, { id -> if (id == "s3") fr.lulu.unison.source.ImportedSource(dash, true) else null }, { ResolverSettings(listOf("s3")) })
         assertEquals("s3", r.upgrade(TrackRef.of(ytTrack), StreamRequest.Best)?.sourceId)
         assertEquals(SourceIds.YOUTUBE, r.resolve(TrackRef.of(ytTrack), purpose = fr.lulu.unison.source.StreamResolver.Purpose.DOWNLOAD).sourceId)
     }
@@ -502,4 +593,29 @@ class LyricFadeTest {
         assertEquals(0f, alpha(2, 9_300), 0.001f)
     }
 
+}
+
+/** Ordre et activation des sources importées, gardés d'un lancement à l'autre. */
+class SourceOrderTest {
+    private val file = java.io.File.createTempFile("sources", ".json").apply { delete(); deleteOnExit() }
+    private fun repo() = fr.lulu.unison.source.SourceRepository(file)
+    private fun config(id: String, addedAt: Long) = fr.lulu.unison.source.SourceConfig(id = id, manifestId = id, name = id, baseUrl = "https://$id.example", addedAt = addedAt)
+    private fun filled() = repo().apply { put(config("a", 1)); put(config("b", 2)); put(config("c", 3)) }
+    private fun fr.lulu.unison.source.SourceRepository.shown() = sources.value.map { it.id to it.enabled }
+
+    @Test fun orderAndSwitchesAreKept() {
+        filled().apply {
+            reorder(listOf("c", "a", "b"))
+            update("a") { it.copy(enabled = false) }
+            // Ajoutée à nouveau (même adresse) : elle garde sa place.
+            put(config("c", 9))
+        }
+        assertEquals(listOf("c" to true, "a" to false, "b" to true), repo().shown())
+    }
+
+    @Test fun theSingleChoiceOfOlderVersionsComesFirst() {
+        assertEquals(listOf("b" to true, "a" to true, "c" to true), filled().apply { adoptActive("b") }.shown())
+        assertEquals(listOf("a" to true, "b" to true, "c" to true), filled().apply { adoptActive("saavn") }.shown())
+        assertEquals(listOf("a" to false, "b" to false, "c" to false), filled().apply { adoptActive(SourceIds.YOUTUBE) }.shown())
+    }
 }

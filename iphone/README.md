@@ -51,7 +51,7 @@ Une relance recommence le transfert au début.
 | Accueil et recherche | Mix local, historique, recommandations liées au dernier titre, radio, recherche par catégorie et dans la bibliothèque | Classement personnalisé complet et suivi des nouveautés des artistes |
 | Bibliothèque | Création, renommage, suppression et réorganisation des playlists, recherche et sélection multiple, favoris, albums et artistes enregistrés | Actions multiples limitées à la file, aux playlists et aux téléchargements |
 | Lecture | Basses, économie de données, minuterie personnalisée, file modifiable, ligne de paroles et karaoké | Pas de réglage des animations ni d’égaliseur supplémentaire |
-| Sources | YouTube Music, JioSaavn, vérification des manifestes HTTPS, recherche et lecture par source | Pas de connexion YouTube via microG, pas de téléchargement depuis les extensions |
+| Sources | YouTube Music, vérification des manifestes HTTPS, recherche et lecture par source | Pas de connexion YouTube via microG, pas de téléchargement depuis les extensions |
 | Téléchargements | Listes, progression, suspension, relance, suppression, taille et cache des paroles disponibles | Pas de reprise à l’octet, de restriction Wi-Fi ou de garantie de cache des pochettes |
 | Fichiers et CSV | Copie des MP3, M4A, FLAC, OGG et WAV depuis Fichiers, métadonnées locales. CSV UTF-8 vers favoris ou playlist, rapport des titres introuvables | Pas de surveillance de dossiers ni de recréation de toutes les playlists d’un export |
 | Compte Unison | Connexion, synchronisation manuelle ou automatique, sélection d’appareil et télécommande | Pas de fusion entre comptes différents |

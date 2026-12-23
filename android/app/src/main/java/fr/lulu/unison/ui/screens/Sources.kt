@@ -1,7 +1,6 @@
 package fr.lulu.unison.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
@@ -40,6 +38,18 @@ import fr.lulu.unison.ui.components.Spinner
 import fr.lulu.unison.ui.theme.Radius
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import fr.lulu.unison.ui.components.Glyph
+import sh.calvin.reorderable.ReorderableColumn
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -50,7 +60,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fr.lulu.unison.R
 import fr.lulu.unison.source.SourceConfig
-import fr.lulu.unison.source.SourceIds
 import fr.lulu.unison.ui.AppViewModel
 import fr.lulu.unison.ui.components.GlassButton
 import fr.lulu.unison.ui.components.GlassPanel
@@ -61,7 +70,7 @@ import fr.lulu.unison.ui.theme.Ink
 import fr.lulu.unison.ui.theme.Type
 
 /**
- * Choix de la source des flux : YouTube Music (par défaut) ou une source importée par son adresse.
+ * Sources importées, dans l'ordre où elles sont interrogées, puis YouTube Music en dernier recours.
  * Le catalogue (accueil, artistes, albums, radio) reste toujours celui de YouTube Music.
  */
 @Composable
@@ -69,63 +78,72 @@ fun SourcesPanel(vm: AppViewModel) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val sources by vm.sources.collectAsStateWithLifecycle()
     val health by vm.sourceHealth.collectAsStateWithLifecycle()
+    val haptics = LocalHapticFeedback.current
     var removing by remember { mutableStateOf<SourceConfig?>(null) }
     LaunchedEffect(sources.size) { vm.refreshSourceHealth() }
-    val active = settings.activeSource.takeIf { id ->
-        id == SourceIds.YOUTUBE || id == SourceIds.SAAVN || sources.any { it.id == id }
-    } ?: SourceIds.YOUTUBE
+    fun move(from: Int, to: Int) = vm.reorderSources(sources.map { it.id }.toMutableList().apply { add(to, removeAt(from)) })
 
     GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
         Text("D'où vient le son", style = Type.Row, color = Ink.Primary)
         Text(
-            "L'accueil, les artistes, les albums et la radio restent ceux de YouTube Music. Les autres sources ne servent qu'à lire les titres.",
+            if (sources.isEmpty()) "Tout vient de YouTube Music. Ajoute une source pour y lire les titres qu'elle propose."
+            else "Chaque titre est demandé à la première source, puis à la suivante si elle ne l'a pas ou ne répond pas. Glisse-les pour changer l'ordre. L'accueil, les artistes, les albums et la radio restent ceux de YouTube Music.",
             style = Type.Caption, color = Ink.Tertiary,
         )
         Spacer(Modifier.height(8.dp))
-        SourceRow(
-            title = "YouTube Music",
-            detail = "Par défaut",
-            selected = active == SourceIds.YOUTUBE,
-            onSelect = { vm.setActiveSource(SourceIds.YOUTUBE) },
-        )
-        SourceRow(
-            title = "JioSaavn",
-            detail = "Intégrée · AAC jusqu'à 320 kbps",
-            selected = active == SourceIds.SAAVN,
-            onSelect = { vm.setActiveSource(SourceIds.SAAVN) },
-            status = { HealthLine(health[SourceIds.SAAVN]) },
-        )
-        sources.sortedBy { it.addedAt }.forEach { s ->
-            SourceRow(
-                title = s.name,
-                detail = listOfNotNull(s.version.ifBlank { null }?.let { "v$it" }, hostOf(s.baseUrl)).joinToString(" · "),
-                selected = active == s.id,
-                onSelect = { vm.setActiveSource(s.id) },
-                onRemove = { removing = s },
-                status = { HealthLine(health[s.id]) },
-            )
-            if (active == s.id && s.qualityOptions.size > 1) {
-                val picked = s.pickedQuality ?: s.defaults["quality"]
-                FlowRow(Modifier.padding(start = 36.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    s.qualityOptions.forEach { o -> Chip(o.label, picked == o.value, onClick = { vm.setSourceQuality(s.id, o.value) }) }
+        ReorderableColumn(
+            list = sources,
+            onSettle = { from, to -> haptics.performHapticFeedback(HapticFeedbackType.SegmentTick); move(from, to) },
+            modifier = Modifier.fillMaxWidth(),
+        ) { index, s, dragging ->
+            key(s.id) {
+                ReorderableItem {
+                    SourceRow(
+                        s, health[s.id], dragging,
+                        onToggle = { vm.setSourceEnabled(s.id, !s.enabled) },
+                        onRemove = { removing = s },
+                        onQuality = { vm.setSourceQuality(s.id, it) },
+                        handle = if (sources.size < 2) null else Modifier
+                            .draggableHandle(onDragStarted = { haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) })
+                            .semantics {
+                                contentDescription = "Déplacer ${s.name}"
+                                customActions = listOfNotNull(
+                                    if (index > 0) CustomAccessibilityAction("Monter") { move(index, index - 1); true } else null,
+                                    if (index < sources.lastIndex) CustomAccessibilityAction("Descendre") { move(index, index + 1); true } else null,
+                                )
+                            },
+                    )
                 }
+            }
+        }
+        if (sources.isNotEmpty()) {
+            // Sans source activée, YouTube Music sert toujours : il n'y a rien d'autre.
+            val alone = sources.none { it.enabled }
+            val on = settings.fallbackToYouTube || alone
+            Box(Modifier.padding(vertical = 10.dp).fillMaxWidth().height(0.5.dp).background(Ink.Hairline))
+            Row(
+                Modifier.fillMaxWidth()
+                    .semantics(mergeDescendants = true) { role = Role.Switch; stateDescription = if (on) "Activé" else "Désactivé" }
+                    .pressable(scale = 0.99f) { if (!alone) vm.setFallbackToYouTube(!settings.fallbackToYouTube) }
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text("YouTube Music", style = Type.Row, color = Ink.Primary)
+                    Text(
+                        when {
+                            alone -> "Aucune source activée : tout vient d'ici."
+                            on -> "En dernier recours. À plusieurs, tout le monde l'utilise pour rester synchronisé."
+                            else -> "Désactivé : un titre absent de tes sources ne se lit pas. À plusieurs, tout le monde l'utilise quand même."
+                        },
+                        style = Type.Caption, color = Ink.Tertiary,
+                    )
+                }
+                Toggle(on)
             }
         }
         Spacer(Modifier.height(10.dp))
         GlassButton("Ajouter une source", vm::startAddSource, Modifier.fillMaxWidth(), icon = R.drawable.ic_add_line)
-        if (sources.isNotEmpty() || active == SourceIds.SAAVN) {
-            Box(Modifier.padding(vertical = 14.dp).fillMaxWidth().height(0.5.dp).background(Ink.Hairline))
-            Row(Modifier.fillMaxWidth().pressable(scale = 0.99f) { vm.setFallbackToYouTube(!settings.fallbackToYouTube) }, verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text("Repli sur YouTube Music", style = Type.Row, color = Ink.Primary)
-                    Text(
-                        "Un titre absent de la source choisie, ou une source qui ne répond pas, se lit sur YouTube Music. À plusieurs, tout le monde reste sur YouTube Music.",
-                        style = Type.Caption, color = Ink.Tertiary,
-                    )
-                }
-                Toggle(settings.fallbackToYouTube)
-            }
-        }
     }
 
     val adding by vm.addSource.collectAsStateWithLifecycle()
@@ -135,7 +153,7 @@ fun SourcesPanel(vm: AppViewModel) {
         DialogCard({ removing = null }) {
             Text("Retirer « ${s.name} » ?", style = Type.Heading, color = Ink.Primary)
             Text(
-                "Les titres trouvés dans cette source restent dans ta bibliothèque ; ils se liront sur YouTube Music quand c'est possible.",
+                "Les titres trouvés dans cette source restent dans ta bibliothèque ; ils se liront sur tes autres sources ou sur YouTube Music quand c'est possible.",
                 style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(top = 8.dp),
             )
             Spacer(Modifier.height(20.dp))
@@ -147,20 +165,42 @@ fun SourcesPanel(vm: AppViewModel) {
     }
 }
 
+/** Une source importée : poignée pour la déplacer (null s'il n'y en a qu'une), état, interrupteur, retrait, et ses qualités. */
 @Composable
-private fun SourceRow(title: String, detail: String, selected: Boolean, onSelect: () -> Unit, onRemove: (() -> Unit)? = null, status: (@Composable () -> Unit)? = null) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp).pressable(scale = 0.99f, onClick = onSelect).padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioDot(selected)
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = Type.Row, color = Ink.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (detail.isNotBlank()) Text(detail, style = Type.Caption, color = Ink.Tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            status?.invoke()
+private fun SourceRow(
+    s: SourceConfig, health: SourceHealth?, dragging: Boolean,
+    onToggle: () -> Unit, onRemove: () -> Unit, onQuality: (String) -> Unit, handle: Modifier?,
+) {
+    Column(Modifier.fillMaxWidth().clip(Radius.Control).background(if (dragging) Ink.FillStrong else Color.Transparent)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (handle != null) Box(handle.size(40.dp), contentAlignment = Alignment.CenterStart) { Glyph(R.drawable.ic_handle_line, tint = Ink.Tertiary, size = 20.dp) }
+            Row(
+                Modifier.weight(1f)
+                    .semantics(mergeDescendants = true) { role = Role.Switch; stateDescription = if (s.enabled) "Activée" else "Désactivée" }
+                    .pressable(scale = 0.99f, onClick = onToggle).padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(s.name, style = Type.Row, color = if (s.enabled) Ink.Primary else Ink.Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        listOfNotNull(s.version.ifBlank { null }?.let { "v$it" }, hostOf(s.baseUrl)).joinToString(" · "),
+                        style = Type.Caption, color = Ink.Tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    if (s.enabled) HealthLine(health) else Text("Désactivée", style = Type.Caption, color = Ink.Tertiary)
+                }
+                Toggle(s.enabled)
+            }
+            IconBtn(R.drawable.ic_delete_line, "Retirer ${s.name}", onRemove, size = 40.dp, iconSize = 18.dp, tint = Ink.Tertiary)
         }
-        if (onRemove != null) IconBtn(R.drawable.ic_delete_line, "Retirer la source", onRemove, size = 40.dp, iconSize = 18.dp, tint = Ink.Tertiary)
+        if (s.enabled && s.qualityOptions.size > 1) {
+            val picked = s.pickedQuality ?: s.defaults["quality"]
+            FlowRow(
+                Modifier.padding(start = if (handle != null) 40.dp else 0.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                s.qualityOptions.forEach { o -> Chip(o.label, picked == o.value, onClick = { onQuality(o.value) }) }
+            }
+        }
     }
 }
 
@@ -261,17 +301,6 @@ internal const val SOURCE_WARNING =
     "Unison ne contrôle pas cette source et ne vérifie pas ce qu'elle diffuse. Tu es seul responsable de la légalité " +
         "des contenus que tu écoutes ou télécharges par son intermédiaire, et du respect de ses conditions d'utilisation. " +
         "La source reçoit tes recherches, les titres que tu écoutes et ton adresse IP ; rien d'autre (ni ton nom ni ton profil)."
-
-/** Pastille de choix unique. */
-@Composable
-private fun RadioDot(selected: Boolean) {
-    Box(
-        Modifier.size(22.dp).clip(CircleShape).border(2.dp, if (selected) Ink.Accent else Ink.Tertiary, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (selected) Box(Modifier.size(11.dp).clip(CircleShape).background(Ink.Accent))
-    }
-}
 
 /** Hôte d'une adresse, pour l'affichage. */
 internal fun hostOf(url: String): String = url.substringAfter("://").substringBefore('/').substringBefore('?')

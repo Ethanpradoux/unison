@@ -260,9 +260,6 @@ async fn request(v: Value) -> ResultValue {
             let info = unison_net::addon::AddonClient::new(c.yt.http().clone())
                 .manifest(&base)
                 .await?;
-            if info.id == unison_net::saavn::ID {
-                return Err("Source déjà intégrée".into());
-            }
             json!(Source {
                 id: info.id,
                 name: info.name,
@@ -384,11 +381,6 @@ async fn request(v: Value) -> ResultValue {
             c.set_bass(pid.clamp(0, 5) as usize);
             json!(true)
         }
-        "source" => {
-            c.set_saavn(pid == 1, v["lite"].as_bool().unwrap_or(false));
-            json!(true)
-        }
-        "saavn" => json!(c.saavn.search(arg).await?),
         "radio" => json!(c.yt.radio(arg).await?),
         "suggest" => json!(c.yt.suggestions(arg).await?),
         "email" => json!(account.email().await.unwrap_or_default()),
@@ -527,7 +519,6 @@ async fn request(v: Value) -> ResultValue {
                     },
                     db.clone(),
                     c.resolver.clone(),
-                    (c.saavn.clone(), c.saavn_kbps()),
                     c.yt.clone(),
                     t,
                 );

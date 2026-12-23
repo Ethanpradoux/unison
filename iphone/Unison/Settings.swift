@@ -5,19 +5,12 @@ struct Settings: View {
     @Environment(Music.self) var music
     @AppStorage("appearance") var appearance = 0
     @AppStorage("bass") var bass = 0
-    @AppStorage("source") var source = 0
-    @AppStorage("lite") var lite = false
     var body: some View {
         Form {
             NavigationLink("Compte Unison et synchronisation") { AccountView() }
             NavigationLink("Sources externes") { Sources() }
             Section("Lecture") {
                 Stepper("Renforcement des basses · \(bass)/5", value: $bass, in: 0...5)
-                Picker("Source préférée", selection: $source) {
-                    Text("YouTube Music").tag(0)
-                    Text("JioSaavn").tag(1)
-                }
-                Toggle("Économiser les données", isOn: $lite)
                 Toggle("Radio automatique", isOn: Binding(get: { music.playback.autoplay }, set: { music.command("autoplay", ["on":$0]) }))
             }
             Picker("Apparence", selection: $appearance) {
@@ -29,8 +22,6 @@ struct Settings: View {
             Link("Versions d’Unison", destination: URL(string: "https://github.com/LuckyTheCookie/unison/releases")!)
         }.navigationTitle("Réglages")
             .onChange(of: bass) { music.configureAudio() }
-            .onChange(of: source) { music.configureAudio() }
-            .onChange(of: lite) { music.configureAudio() }
     }
 }
 

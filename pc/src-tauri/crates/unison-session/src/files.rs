@@ -1,10 +1,13 @@
 //! Fichiers des titres téléchargés, nommés d'après leur identifiant.
 use std::path::{Path, PathBuf};
 
+/// JioSaavn, source intégrée des versions d'avant : ses titres restent dans les bibliothèques.
+const SAAVN: &str = "saavn";
+
 /// Vrai si le titre peut être enregistré : pas un fichier déjà sur le disque, ni celui d'une source ajoutée, dont on ne
-/// sait pas télécharger l'adresse.
+/// sait pas télécharger l'adresse. Un ancien titre JioSaavn s'enregistre depuis YouTube Music.
 pub fn downloadable(id: &str) -> bool {
-    !id.is_empty() && !unison_library::local::is_local(id) && unison_net::addon::split_id(id).is_none_or(|(source, _)| source == unison_net::saavn::ID)
+    !id.is_empty() && !unison_library::local::is_local(id) && unison_net::addon::split_id(id).is_none_or(|(source, _)| source == SAAVN)
 }
 
 /// Où écrire le fichier `ext` du titre `id`. Windows refuse « : » dans un nom : les identifiants des autres sources

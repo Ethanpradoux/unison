@@ -24,7 +24,7 @@ export const privacy: Record<Locale, { title: string; lead: string; updatedLabel
         title: 'Sans compte',
         body: [
           'L’application garde ta bibliothèque, ton historique, tes téléchargements et ton Wrapped sur ton téléphone. Rien n’est envoyé à l’équipe Unison.',
-          'Pour lire la musique, l’application interroge les services que tu utilises (YouTube Music, JioSaavn, une source que tu as ajoutée, des services de paroles). Ces requêtes ne sont pas liées à un compte Unison.',
+          'Pour lire la musique, l’application interroge les services que tu utilises (YouTube Music, une source que tu as ajoutée, des services de paroles). Ces requêtes ne sont pas liées à un compte Unison.',
           'Une session à plusieurs passe directement entre les téléphones (même Wi-Fi, Bluetooth ou Wi-Fi Direct), sans serveur Unison.',
           'Au lancement, l’application demande à GitHub s’il existe une nouvelle version. Sur ordinateur, si tu l’actives, le titre en cours s’affiche dans ton statut Discord.',
         ],
@@ -79,7 +79,7 @@ export const privacy: Record<Locale, { title: string; lead: string; updatedLabel
         title: 'Without an account',
         body: [
           'The app keeps your library, history, downloads and Wrapped on your phone. Nothing is sent to the Unison team.',
-          'To play music, the app talks to the services you use (YouTube Music, JioSaavn, a source you added, lyrics services). Those requests are not tied to a Unison account.',
+          'To play music, the app talks to the services you use (YouTube Music, a source you added, lyrics services). Those requests are not tied to a Unison account.',
           'A group session goes directly between the phones (same Wi-Fi, Bluetooth or Wi-Fi Direct), with no Unison server.',
           'On launch, the app asks GitHub whether a new version exists. On a computer, if you turn it on, the track playing shows in your Discord status.',
         ],

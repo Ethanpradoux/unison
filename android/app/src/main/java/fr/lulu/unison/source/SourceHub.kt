@@ -20,7 +20,7 @@ class SourceHub(
     /** La source [id] prête à l'emploi, ou null si elle n'existe plus (retirée, adresse devenue invalide). */
     fun source(id: String): ManifestSource? {
         val config = repository.get(id) ?: run { instances.remove(id); return null }
-        instances[id]?.takeIf { it.config == config }?.let { return it }
+        instances[id]?.takeIf { it.config == config.copy(enabled = it.config.enabled) }?.let { return it }
         val created = runCatching {
             ManifestSource(config, policy, http, guard, userAgent, now) { m -> refresh(id, m) }
         }.getOrNull() ?: return null
@@ -50,6 +50,8 @@ class SourceHub(
         repository.remove(id)
         instances.remove(id)
     }
+
+    fun setEnabled(id: String, on: Boolean) = repository.update(id) { it.copy(enabled = on) }
 
     fun setQuality(id: String, value: String?) = repository.update(id) { it.copy(pickedQuality = value) }
 }

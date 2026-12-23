@@ -441,7 +441,7 @@ class PlaybackController(
     private fun viaOf(m: MediaItem): String? = m.localConfiguration?.uri?.let { TrackUri.parse(it.toString()) }?.via
 
     /**
-     * Titre parti sur YouTube Music alors qu'une source importée est choisie : la recherche continue en parallèle,
+     * Titre parti sur YouTube Music alors que des sources importées sont activées : la recherche continue en parallèle,
      * sans le délai court de la résolution, et la lecture bascule sur la source si elle répond pendant le titre.
      */
     private fun improve(item: QueueItem) {
@@ -470,8 +470,10 @@ class PlaybackController(
         // En-têtes et début du fichier déjà là : la bascule n'attend plus que les données à la position courante.
         // Un serveur audio qui ne le sert pas (429, 403…) ne doit pas interrompre ce qui joue : on reste sur YouTube.
         warm(stream)?.let { failure ->
-            streams.reject(item.track.id, stream.sourceId, httpCodeOf(failure))
+            val elsewhere = streams.reject(item.track.id, stream.sourceId, httpCodeOf(failure))
             _state.update { it.copy(upgrading = false) }
+            // La source suivante l'a peut-être ; celle-ci vient d'être écartée pour ce titre.
+            if (elsewhere && streams.ranking.size > 1) scope.launch { if (loaded?.uid == item.uid) improve(item) }
             return
         }
         if (!allowed()) { _state.update { it.copy(upgrading = false) }; return }
@@ -495,7 +497,7 @@ class PlaybackController(
     }
 
     /**
-     * Cherche dans la source choisie les prochains titres de la file pendant que celui-ci joue : quand vient leur
+     * Cherche dans les sources activées les prochains titres de la file pendant que celui-ci joue : quand vient leur
      * tour, ils partent directement sur la source, sans passer par YouTube Music le temps qu'elle réponde.
      */
     private fun lookahead(s: SessionSnapshot) {
@@ -507,7 +509,7 @@ class PlaybackController(
             .take(LOOKAHEAD)
             .map { TrackRef.of(it.track) }
             .toList()
-        val key = listOf(ahead, request, s.shared, settings.activeSource)
+        val key = listOf(ahead, request, s.shared, streams.ranking)
         if (key == lookaheadKey) return
         lookaheadKey = key
         lookaheadJob?.cancel()
@@ -801,7 +803,7 @@ class PlaybackController(
     private inner class SourceAwareFactory(private val files: DefaultMediaSourceFactory) : MediaSource.Factory by files {
         override fun createMediaSource(mediaItem: MediaItem): MediaSource {
             val ref = mediaItem.localConfiguration?.uri?.let { TrackUri.parse(it.toString()) }
-            val imported = ref != null && (ref.via != null || SourceTrackId.parse(ref.id) != null || settings.activeSource != SourceIds.YOUTUBE)
+            val imported = ref != null && (ref.via != null || SourceTrackId.parse(ref.id) != null || streams.ranking.isNotEmpty())
             if (ref == null || !imported) return files.createMediaSource(mediaItem)
             return ResolvedMediaSource(mediaItem, scope) { choose(it, ref) }
         }

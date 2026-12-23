@@ -8,7 +8,6 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import fr.lulu.unison.source.SourceIds
 import fr.lulu.unison.youtube.Quality
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -36,9 +35,9 @@ data class Settings(
     val bassBoostOn: Boolean = false,
     /** Niveau du renfort, 1 à 5, gardé quand on le coupe. */
     val bassLevel: Int = 3,
-    /** Source des flux : [SourceIds.YOUTUBE] (par défaut) ou l'identifiant d'une source importée. */
-    val activeSource: String = SourceIds.YOUTUBE,
-    /** Un titre absent de la source choisie (ou une source en panne) se lit sur YouTube Music. */
+    /** Choix d'une version où une seule source servait, à reprendre une fois (voir [clearActiveSource]) ; sinon null. */
+    val activeSource: String? = null,
+    /** Un titre absent des sources activées (ou en panne) se lit sur YouTube Music. */
     val fallbackToYouTube: Boolean = true,
     /** Réduire les animations du lecteur : pochette, barre, paroles et reflets passent sans transition. */
     val reduceMotion: Boolean = false,
@@ -115,7 +114,7 @@ class Prefs(private val context: Context) {
             preferMyArtists = p[kMyArtists] ?: true,
             bassBoostOn = p[kBassOn] ?: false,
             bassLevel = (p[kBassLevel] ?: 3).coerceIn(1, 5),
-            activeSource = p[kSource]?.ifBlank { null } ?: SourceIds.YOUTUBE,
+            activeSource = p[kSource]?.ifBlank { null },
             fallbackToYouTube = p[kFallback] ?: true,
             reduceMotion = p[kReduceMotion] ?: false,
             localFolders = p[kLocalFolders] ?: emptySet(),
@@ -175,7 +174,7 @@ class Prefs(private val context: Context) {
     suspend fun setPreferMyArtists(on: Boolean) { context.store.edit { it[kMyArtists] = on } }
     suspend fun setBassBoost(on: Boolean) { context.store.edit { it[kBassOn] = on } }
     suspend fun setBassLevel(level: Int) { context.store.edit { it[kBassLevel] = level.coerceIn(1, 5); it[kBassOn] = true } }
-    suspend fun setActiveSource(id: String) { context.store.edit { it[kSource] = id } }
+    suspend fun clearActiveSource() { context.store.edit { it.remove(kSource) } }
     suspend fun setFallbackToYouTube(on: Boolean) { context.store.edit { it[kFallback] = on } }
     suspend fun setReduceMotion(on: Boolean) { context.store.edit { it[kReduceMotion] = on } }
     suspend fun setLocalFolders(folders: Set<String>) { context.store.edit { it[kLocalFolders] = folders } }

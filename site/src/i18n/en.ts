@@ -54,7 +54,7 @@ export const en: Dict = {
     items: [
       { k: 'offline', t: 'Offline', d: 'Download a track, an album or a whole playlist. It all plays in airplane mode, with the artwork and the lyrics.' },
       { k: 'files', t: 'Your own files', d: 'MP3, FLAC, M4A, OGG: tick the folders on your phone and they join your library, without being copied.' },
-      { k: 'sources', t: 'Several sources', d: 'YouTube Music by default, JioSaavn built in with AAC up to 320 kbps, or a source of your own added from its manifest.' },
+      { k: 'sources', t: 'Several sources', d: 'YouTube Music by default, plus your own sources added from their manifest and asked in the order you choose.' },
       { k: 'wrapped', t: 'A Wrapped every month', d: 'Your minutes, artists and listening hours told as stories, with a quiz to send to your friends.' },
       { k: 'blind', t: 'Blind test', d: 'On any playlist, alone or in a session: everyone answers on their own phone, and the fastest score the most.' },
       { k: 'gapless', t: 'Gapless playback', d: 'The next track gets ready while the current one plays. With a sleep timer, a Bass Booster and an automatic radio.' },
@@ -65,6 +65,7 @@ export const en: Dict = {
       airplane: 'Airplane mode',
       folder: 'Music',
       source: 'Playback source',
+      mySource: 'My source',
       minutes: 'minutes listened in November',
       topArtist: 'Your top artist',
       question: 'Which song is this?',

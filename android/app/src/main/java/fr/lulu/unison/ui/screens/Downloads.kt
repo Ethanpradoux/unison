@@ -190,7 +190,7 @@ private fun formatOf(row: DownloadRow, sources: List<SourceConfig>): String? {
     val format = QualityLabel.short(codec, kbps, row.sampleRate, row.bitDepth)
     val origin = when (row.sourceId) {
         SourceIds.YOUTUBE -> null
-        SourceIds.SAAVN -> "JioSaavn"
+        "saavn" -> "JioSaavn" // Ancienne source intégrée : ses fichiers restent lisibles.
         else -> sources.firstOrNull { it.id == row.sourceId }?.name ?: "source retirée"
     }
     return listOfNotNull(format, origin).joinToString(" · ").ifBlank { null }

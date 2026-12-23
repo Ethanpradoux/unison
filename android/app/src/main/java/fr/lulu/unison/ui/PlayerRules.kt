@@ -26,6 +26,7 @@ fun playOrigin(snap: SessionSnapshot, isHost: Boolean, context: PlayContext?): P
 
 private val PAGES = setOf(
     ContextKind.PLAYLIST, ContextKind.ALBUM, ContextKind.YT_PLAYLIST, ContextKind.ARTIST, ContextKind.FAVORITES, ContextKind.DOWNLOADS,
+    ContextKind.SMART,
 )
 
 /** Retrouve la page d'un artiste à partir du nom écrit sur un titre, qui en réunit parfois plusieurs. */

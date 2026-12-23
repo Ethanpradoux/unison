@@ -16,6 +16,8 @@ object ContextKind {
     const val FAVORITES = "favorites"
     const val MOST_PLAYED = "most"
     const val DOWNLOADS = "downloads"
+    /** Playlist intelligente (voir [SmartPlaylist]). */
+    const val SMART = "smart"
 }
 
 /**
@@ -46,7 +48,7 @@ data class PlayContext(
             "~mix" -> tr(R.string.your_mix)
             "~missed" -> tr(R.string.its_been_a_while)
             "~loved" -> tr(R.string.songs_you_love)
-            else -> title
+            else -> SmartPlaylist.of(key.substringAfter("s:", "").ifEmpty { null })?.let { tr(it.title) } ?: title
         }
 
     /** Identifiant de la page (pid d'une playlist, browseId d'un album ou d'un artiste). */
@@ -64,6 +66,9 @@ data class PlayContext(
         val Favorites get() = PlayContext("fav", ContextKind.FAVORITES, tr(R.string.favorites))
         val MostPlayed get() = PlayContext("most", ContextKind.MOST_PLAYED, tr(R.string.most_played))
         val Downloads get() = PlayContext("dl", ContextKind.DOWNLOADS, tr(R.string.download_channel))
+
+        fun smart(kind: SmartPlaylist, cover: String? = null, subtitle: String = "") =
+            PlayContext("s:${kind.id}", ContextKind.SMART, tr(kind.title), subtitle, cover.orEmpty())
 
         /** Marque des titres venus de la radio automatique : ni d'un contexte, ni lancés seuls. */
         const val RADIO = "~radio"
@@ -218,7 +223,7 @@ object HomeRank {
         return (places + songs).sortedByDescending { it.at }.distinctBy { it.key }.take(limit)
     }
 
-    private val placeKinds = setOf(ContextKind.PLAYLIST, ContextKind.ALBUM, ContextKind.YT_PLAYLIST, ContextKind.ARTIST)
+    private val placeKinds = setOf(ContextKind.PLAYLIST, ContextKind.ALBUM, ContextKind.YT_PLAYLIST, ContextKind.ARTIST, ContextKind.SMART)
 }
 
 /** Artistes suivis rangés selon ce qu'on écoute d'eux. */

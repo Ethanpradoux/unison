@@ -56,12 +56,14 @@ import fr.lulu.unison.session.Cmd
 import fr.lulu.unison.update.ApkInstaller
 import fr.lulu.unison.update.UpdateManager
 import fr.lulu.unison.youtube.MicroGInstaller
+import fr.lulu.unison.widget.Widgets
 import fr.lulu.unison.wrapped.WrappedLog
 import fr.lulu.unison.youtube.HomeCache
 import fr.lulu.unison.library.ArtistFeedCache
 import fr.lulu.unison.library.ExploreCache
 import fr.lulu.unison.library.RecommendCache
 import fr.lulu.unison.library.ShownLog
+import fr.lulu.unison.library.SmartPlaylistStore
 import fr.lulu.unison.youtube.MusicCatalog
 import fr.lulu.unison.youtube.YouTubeCatalog
 import fr.lulu.unison.youtube.YouTubeAccountStore
@@ -259,6 +261,11 @@ class AppGraph(private val app: Application) {
         hidden.value = next
     }
 
+    /** Playlists composées toutes seules d'après les écoutes. */
+    val smartPlaylists = SmartPlaylistStore(library, wrapped, hiddenRecommendations, hiddenArtists)
+
+    val widgets = Widgets(app, sessions, library, smartPlaylists, scope)
+
     private val autoQueue = AutoQueue(sessions.local, catalog, scope, subscriptions, { hidden.value }, { hiddenArtistNames.value }, connectivity.online) { settings.value.preferMyArtists }
 
     /** L'appareil visé pendant qu'on pilote, et si quelque chose empêcherait [SessionManager.control] d'agir. */
@@ -281,6 +288,7 @@ class AppGraph(private val app: Application) {
         playback.start()
         startLocalMusic()
         autoQueue.start()
+        widgets.start()
         // Compte : les autres appareils voient ce qui joue ici et peuvent le piloter. À plusieurs ou en blind test, le
         // téléphone ne se montre pas : la musique n'est pas seulement la sienne.
         // Le canal n'est ouvert que si l'app est à l'écran ou joue : en arrière-plan sans musique, rien ne tourne.

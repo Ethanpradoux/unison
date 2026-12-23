@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_tile" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+    android:layout_margin="4dp" android:background="@drawable/widget_tile_favorites" android:clipToOutline="true">
+    <ImageView android:id="@+id/widget_tile_ghost"
+        android:layout_width="64dp" android:layout_height="64dp" android:layout_gravity="end|center_vertical"
+        android:src="@drawable/ic_heart_fill" android:alpha="0.13" android:importantForAccessibility="no" />
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="center_vertical"
+        android:gravity="center_vertical" android:orientation="horizontal"
+        android:paddingStart="12dp" android:paddingEnd="10dp">
+        <ImageView android:id="@+id/widget_tile_icon"
+            android:layout_width="20dp" android:layout_height="20dp"
+            android:src="@drawable/ic_heart_fill" android:importantForAccessibility="no" />
+        <TextView android:id="@+id/widget_tile_title"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginStart="10dp" android:fontFamily="sans-serif-medium"
+            android:textSize="14sp" android:textColor="#FFFFFFFF"
+            android:maxLines="2" android:ellipsize="end" android:text="@string/favorites" />
+    </LinearLayout>
+</FrameLayout>

@@ -56,6 +56,7 @@ import fr.lulu.unison.library.DownloadState
 import fr.lulu.unison.library.PlaylistSummary
 import fr.lulu.unison.offline.DownloadStatus
 import fr.lulu.unison.library.SavedRow
+import fr.lulu.unison.library.SmartPlaylist
 import fr.lulu.unison.lyrics.Lyrics
 import fr.lulu.unison.model.BlindConfig
 import fr.lulu.unison.model.BlindGame
@@ -283,6 +284,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     val playlists: StateFlow<List<PlaylistSummary>> = library.playlists.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val saved: StateFlow<List<SavedRow>> = library.saved.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    /** Playlists intelligentes qui ont assez de titres ; null au chargement. */
+    val smartPlaylists: StateFlow<Map<SmartPlaylist, List<Track>>?> =
+        graph.smartPlaylists.lists.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     // --- Accueil : ce qu'on écoute ---
 
@@ -291,7 +295,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * repli pour une bibliothèque qui n'a pas encore d'écoutes : favoris, plus écoutés, playlists, albums
      * enregistrés, téléchargements.
      */
-    private val places: Flow<Pair<Map<String, PlayContext>, List<PlayContext>>> = Texts.locale.flatMapLatest { places() }
+    private val places: Flow<Pair<Map<String, PlayContext>, List<PlayContext>>> = combine(Texts.locale.flatMapLatest { places() }, smartPlaylists, Texts.locale) { (live, cold), smart, _ ->
+        // Une playlist intelligente ne devient un raccourci qu'une fois écoutée.
+        live + smart.orEmpty().map { (kind, tracks) -> PlayContext.smart(kind, tracks.firstOrNull()?.cover, trackCountLabel(tracks.size)) }.associateBy { it.key } to cold
+    }
 
     private fun places() = combine(
         library.playlists, library.saved, library.favorites, library.mostPlayed, library.downloads,
@@ -384,6 +391,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         microG.refresh()
         microG.resumeAfterPermission()
         wrappedTick.value++
+        graph.smartPlaylists.refresh()
         refreshStaleHome()
         // Retour dans l'app : on récupère ce qui s'est passé sur les autres appareils.
         if (System.currentTimeMillis() - graph.librarySync.ui.value.lastAt > 30_000) viewModelScope.launch { graph.librarySync.run() }

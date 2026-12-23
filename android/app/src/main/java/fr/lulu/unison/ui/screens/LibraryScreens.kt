@@ -80,6 +80,7 @@ fun LibraryScreen(vm: AppViewModel) {
     val history by vm.history.collectAsStateWithLifecycle()
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     val saved by vm.saved.collectAsStateWithLifecycle()
+    val smart by vm.smartPlaylists.collectAsStateWithLifecycle()
     val downloads by vm.downloadRows.collectAsStateWithLifecycle()
     val artists by vm.subscribed.collectAsStateWithLifecycle()
     val localTracks by vm.localTracks.collectAsStateWithLifecycle()
@@ -111,6 +112,7 @@ fun LibraryScreen(vm: AppViewModel) {
                 onClick = nav.localFiles,
             ) { GeneratedCover(R.drawable.ic_phone_line, LocalFilesColors, 54.dp) }
         }
+        smart?.let { lists -> item(key = "smart") { SmartPlaylistRow(lists) } }
         item {
             Row(Modifier.fillMaxWidth().padding(end = Space.Gutter), verticalAlignment = Alignment.CenterVertically) {
                 SectionHeader(stringResource(R.string.playlists), Modifier.weight(1f))
@@ -173,7 +175,7 @@ private fun LibraryRow(title: String, subtitle: String, onClick: () -> Unit, cov
 
 /** Liste locale de titres : favoris, historique ou playlist. */
 @Composable
-private fun LocalList(
+internal fun LocalList(
     title: String,
     cover: @Composable () -> Unit,
     tracks: List<Track>,

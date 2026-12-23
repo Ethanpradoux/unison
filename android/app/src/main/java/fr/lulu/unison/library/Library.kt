@@ -277,6 +277,9 @@ interface LibraryDao {
     @Query("SELECT * FROM playlist_track")
     suspend fun allPlaylistTracks(): List<PlaylistTrackRow>
 
+    @Query("SELECT * FROM playlist_track ORDER BY rowId DESC")
+    suspend fun newestPlaylistTracks(): List<PlaylistTrackRow>
+
     @Query("SELECT pid FROM playlist WHERE name = :name ORDER BY createdAt LIMIT 1")
     suspend fun playlistIdByName(name: String): Long?
 
@@ -525,6 +528,9 @@ class Library(context: Context, private val now: () -> Long = System::currentTim
 
     /** Historique de l'accueil, avec chaleur et contexte. */
     val historyRows: Flow<List<HistoryRow>> = dao.historyRows(300)
+    suspend fun historyRowsNow(): List<HistoryRow> = dao.recentHistory(500)
+    /** Titres de toutes les playlists, les derniers ajoutés d'abord. */
+    suspend fun playlistedTracks(): List<Track> = dao.newestPlaylistTracks().map { it.track.toTrack() }
     /** Endroits écoutés, les plus récents d'abord. */
     val contexts: Flow<List<PlayContextRow>> = dao.contexts(200)
 

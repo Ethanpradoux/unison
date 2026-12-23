@@ -40,6 +40,8 @@ data class SyncUi(
     val error: String? = null,
     /** Ce téléphone garde la bibliothèque d'un autre compte : on attend de savoir quoi en faire (voir [LibrarySync.adopt]). */
     val otherAccount: Boolean = false,
+    /** Playlists que le serveur n'accepte pas (trop longues, ou trop nombreuses) : le reste est synchronisé. */
+    val refused: List<String> = emptyList(),
 )
 
 /** Synchro de la bibliothèque avec le compte Unison : historique d'écoute, favoris et playlists. */
@@ -85,6 +87,9 @@ class LibrarySync(
     /** Des favoris ou des playlists sont partis pendant la synchro en cours. */
     private var sent = false
 
+    /** Les playlists refusées par le serveur à la dernière lecture des playlists. */
+    private var refused = emptyList<String>()
+
     /**
      * Une synchro ; sans effet si l'on n'est pas connecté. Les écoutes faites ici partent toujours ; le reste n'est
      * relu que s'il a changé sur le compte ou ici. Renvoie vrai si elle a réussi.
@@ -101,7 +106,7 @@ class LibrarySync(
         try {
             sent = false
             withContext(Dispatchers.IO) { sync(user) }
-            _ui.value = SyncUi(lastAt = now())
+            _ui.value = SyncUi(lastAt = now(), refused = refused)
             if (sent) onSent?.invoke()
             true
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -327,12 +332,16 @@ class LibrarySync(
             links[id] = LibraryMerge.Linked(written, signature(name, tracks), r.long("changed_at"))
         }
 
+        refused = emptyList()
         for (action in actions) {
             when (action) {
                 is LibraryMerge.Action.Push -> {
                     val p = local.getValue(action.pid)
                     val at = LibraryMerge.changedAt(t, byId[action.id]?.long("changed_at"))
-                    pushPlaylist(token, action.id, p.name, p.createdAt, p.tracks, at)
+                    if (!pushPlaylist(token, action.id, p.name, p.createdAt, p.tracks, at)) {
+                        refused += p.name
+                        continue
+                    }
                     links[action.id] = LibraryMerge.Linked(p.pid, signature(p.name, p.tracks), at)
                     sent = true
                 }
@@ -349,7 +358,10 @@ class LibrarySync(
                     val tracks = ids.mapNotNull { known[it] }
                     val at = LibraryMerge.changedAt(t, r.long("changed_at"))
                     store.writePlaylist(p.pid, name, p.createdAt, tracks)
-                    pushPlaylist(token, action.id, name, p.createdAt, tracks, at)
+                    if (!pushPlaylist(token, action.id, name, p.createdAt, tracks, at)) {
+                        refused += name
+                        continue
+                    }
                     links[action.id] = LibraryMerge.Linked(p.pid, signature(name, tracks), at)
                     sent = true
                 }
@@ -381,12 +393,18 @@ class LibrarySync(
         save(start.copy(playlists = links.toMap()))
     }
 
-    private fun pushPlaylist(token: String, id: String, name: String, createdAt: Long, tracks: List<Track>, changedAt: Long) {
+    /** Envoie une playlist ; faux si le serveur refuse son contenu, ce qui ne doit pas bloquer les autres. */
+    private fun pushPlaylist(token: String, id: String, name: String, createdAt: Long, tracks: List<Track>, changedAt: Long): Boolean = try {
         upsert(token, "playlists", "user_id,id", "merge-duplicates", listOf(buildJsonObject {
             put("id", id); put("name", name.take(300))
             put("tracks", buildJsonArray { tracks.forEach { add(it.toPlaylistJson()) } })
             put("created_at", createdAt); put("deleted", false); put("changed_at", changedAt)
         }))
+        true
+    } catch (e: Refused) {
+        // Contrainte de la table non respectée, ou quota atteint.
+        if (e.code !in setOf(400, 413, 422)) throw e
+        false
     }
 
     /** Ce qui fait qu'une playlist a changé : son nom, ses titres et leur ordre. */
@@ -419,7 +437,7 @@ class LibrarySync(
     }
 
     private fun execute(request: Request, table: String): String = http.newCall(request).execute().use { response ->
-        if (!response.isSuccessful) throw IllegalStateException("Le serveur a refusé la synchro ($table, erreur ${response.code})")
+        if (!response.isSuccessful) throw Refused(table, response.code)
         response.body?.string().orEmpty()
     }
 
@@ -444,6 +462,8 @@ class LibrarySync(
             )
         }
     }
+
+    private class Refused(table: String, val code: Int) : IllegalStateException("Le serveur a refusé la synchro ($table, erreur $code)")
 
     private companion object {
         const val PAGE = 1000

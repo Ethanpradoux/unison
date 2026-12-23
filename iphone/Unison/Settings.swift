@@ -42,7 +42,10 @@ struct AccountView: View {
     @State private var user = ""
     @State private var status = ""
     @State private var busy = false
-    struct Report: Decodable { let plays, favorites, playlists: Int }
+    struct Report: Decodable {
+        let plays, favorites, playlists: Int
+        let refused: [String]
+    }
     func perform(_ action: String) {
         busy = true
         status = ""
@@ -52,6 +55,9 @@ struct AccountView: View {
             case "sync":
                 if let result: Report = await music.read(action) {
                     status = "\(result.plays) écoutes, \(result.favorites) favoris et \(result.playlists) playlists"
+                    if !result.refused.isEmpty {
+                        status += ". Trop longues ou trop nombreuses pour le compte : " + result.refused.joined(separator: ", ")
+                    }
                     await music.refresh()
                 }
             case "logout":

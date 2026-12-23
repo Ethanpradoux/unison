@@ -67,6 +67,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -219,7 +220,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun read(intent: Intent?) {
-        incoming = when (intent?.action) {
+        // Rouvert depuis les applis récentes : Android redonne le lien d'origine, déjà traité ce jour-là.
+        if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        incoming = when (intent.action) {
             Intent.ACTION_VIEW -> intent.dataString
             Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
             else -> null
@@ -342,8 +345,19 @@ private fun App(vm: AppViewModel, onboarding: OnboardingViewModel, incoming: Str
     }
 
     val nav = remember(navController) {
+        /** Page découverte par le dernier retour. */
+        var uncovered: String? = null
         Nav(
-            back = { navController.popBackStack() },
+            back = {
+                // Pendant l'animation de sortie, le bouton de la page quittée répond encore : un second appui
+                // dépilerait aussi la page d'en dessous, jusqu'à un écran vide.
+                val entry = navController.currentBackStackEntry
+                val stillEntering = entry != null && entry.id == uncovered && !entry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                if (navController.previousBackStackEntry != null && !stillEntering) {
+                    navController.popBackStack()
+                    uncovered = navController.currentBackStackEntry?.id
+                }
+            },
             collection = { id -> navController.navigate("collection/${Uri.encode(id)}") },
             artist = { id -> navController.navigate("artist/${Uri.encode(id)}") },
             // Tout passe par la route : la page se reconstruit seule après la mort du processus.

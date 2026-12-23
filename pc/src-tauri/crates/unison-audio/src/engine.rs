@@ -727,7 +727,9 @@ fn discard(shared: Arc<Shared>, rate: u32) -> (Output, u32) {
     std::thread::spawn(move || {
         let mut gain = 0.0;
         let mut scratch = vec![0.0f32; (rate as usize / 100) * 2];
-        while closed.recv_timeout(Duration::from_millis(10)) == Err(RecvTimeoutError::Timeout) {
+        while closed.try_recv() == Err(mpsc::TryRecvError::Empty) {
+            // Pas `recv_timeout` : sous Windows, il attend 16 ms au lieu de 10 et le son avancerait trop lentement.
+            std::thread::sleep(Duration::from_millis(10));
             fill(&shared, &mut scratch, 2, &mut gain);
         }
     });

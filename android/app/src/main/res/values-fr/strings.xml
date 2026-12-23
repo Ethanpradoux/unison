@@ -1305,7 +1305,7 @@
     <string name="widget_lists">Tes playlists</string>
     <string name="widget_lists_detail">Tes favoris et tes playlists intelligentes, à portée de doigt</string>
     <string name="widget_idle">Rien en lecture</string>
-    <string name="widget_idle_detail">Touche pour choisir de la musique</string>
+    <string name="widget_idle_detail">Choisis de la musique</string>
     <string name="widget_lists_empty">Écoute quelques titres : tes playlists apparaîtront ici</string>
     <string name="widgets">Widgets</string>
     <string name="widget_cant_pin">Ajoute-le depuis l’écran d’accueil : appui long sur un endroit vide, puis Widgets</string>

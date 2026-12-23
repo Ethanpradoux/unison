@@ -46,7 +46,7 @@ data class PlayerWidgetState(
 class PlayerWidgetArt(val cover: Bitmap? = null, val backdrop: Bitmap? = null, val next: Map<String, Bitmap> = emptyMap())
 
 internal object PlayerWidgetViews {
-    /** Une mise en page par taille : Android choisit la plus grande qui tient, même quand on redimensionne. Il en accepte seize au plus. */
+    /** Une mise en page par taille : Android choisit la plus proche qui tient, même quand on redimensionne. Il en accepte seize au plus. */
     fun build(context: Context, state: PlayerWidgetState, art: PlayerWidgetArt): RemoteViews {
         val sizes = LinkedHashMap<SizeF, RemoteViews>()
         fun views(layout: Int) = RemoteViews(context.packageName, layout).apply { fill(context, state, art, small = layout == R.layout.widget_player_small) }
@@ -54,6 +54,8 @@ internal object PlayerWidgetViews {
         sizes[SizeF(215f, 40f)] = views(R.layout.widget_player_strip).apply { hide(R.id.widget_prev) }
         sizes[SizeF(290f, 40f)] = views(R.layout.widget_player_strip)
         sizes[SizeF(110f, 100f)] = views(R.layout.widget_player_small)
+        // La même en plus large : sans elle, un widget haut mais étroit serait plus proche du bandeau.
+        sizes[SizeF(190f, 100f)] = views(R.layout.widget_player_small)
         // La pochette grandit avec le widget, tant qu'il reste la largeur des boutons.
         fun RemoteViews.cover(dp: Float) = apply {
             setViewLayoutWidth(R.id.widget_cover, dp, TypedValue.COMPLEX_UNIT_DIP)
@@ -64,6 +66,7 @@ internal object PlayerWidgetViews {
         sizes[SizeF(336f, 128f)] = views(R.layout.widget_player_wide).cover(104f)
         sizes[SizeF(360f, 152f)] = views(R.layout.widget_player_wide).cover(128f)
         for (rows in 1..state.next.size) for (width in listOf(NARROW, 320f)) {
+            if (width == NARROW && rows > 3) continue
             sizes[SizeF(width, LARGE_BASE + rows * ROW)] = views(R.layout.widget_player_large).cover(if (width == NARROW) 80f else 86f).apply {
                 if (width == NARROW) hide(R.id.widget_prev)
                 fillQueue(context, state.next.take(rows), art)

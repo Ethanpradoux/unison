@@ -1306,7 +1306,7 @@
     <string name="widget_lists">Your playlists</string>
     <string name="widget_lists_detail">Your favorites and smart playlists, one tap away</string>
     <string name="widget_idle">Nothing playing</string>
-    <string name="widget_idle_detail">Tap to pick some music</string>
+    <string name="widget_idle_detail">Pick some music</string>
     <string name="widget_lists_empty">Listen to a few tracks: your playlists will show up here</string>
     <string name="widgets">Widgets</string>
     <string name="widget_cant_pin">Add it from your home screen: touch and hold an empty spot, then Widgets</string>

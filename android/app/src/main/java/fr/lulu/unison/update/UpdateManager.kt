@@ -67,7 +67,8 @@ class UpdateManager(
 
     private fun fetchLatest(): Release? {
         val gh = GitHub.latest(http, REPO) ?: return null
-        val apk = gh.assets.firstOrNull { it.name.endsWith(".apk") && it.browser_download_url.startsWith(GitHub.downloads(REPO)) } ?: return null
+        val name = apkName(gh.tag_name, BuildConfig.FOSS)
+        val apk = gh.assets.firstOrNull { it.name == name && it.browser_download_url.startsWith(GitHub.downloads(REPO)) } ?: return null
         return Release(
             version = gh.tag_name.removePrefix("v"),
             notes = gh.body.orEmpty().trim(),
@@ -160,5 +161,8 @@ class UpdateManager(
     companion object {
         private const val TAG = "UnisonUpdate"
         private const val REPO = "LuckyTheCookie/unison"
+
+        /** Le fichier de chaque version dans la release [tag] : la version FOSS ne doit pas installer l'autre. */
+        internal fun apkName(tag: String, foss: Boolean) = if (foss) "Unison-$tag.fdroid.apk" else "Unison-$tag.apk"
     }
 }

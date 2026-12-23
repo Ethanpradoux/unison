@@ -37,7 +37,7 @@ class LyricsQueryTest {
         listOf("Daft Punk", "M83", "50 Cent", "Lectures", "2Pac").forEach { assertFalse(it, YtParser.isCount(it)) }
     }
 
-    /** En vrai, sur le réseau : UNISON_LIVE=1 ./gradlew testDebugUnitTest --tests '*LyricsQueryTest*' */
+    /** En vrai, sur le réseau : UNISON_LIVE=1 ./gradlew testGithubDebugUnitTest --tests '*LyricsQueryTest*' */
     @Test
     fun live() = runBlocking {
         assumeTrue(System.getenv("UNISON_LIVE") == "1")

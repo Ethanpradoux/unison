@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import fr.lulu.unison.BuildConfig
 import fr.lulu.unison.R
 import fr.lulu.unison.ui.AppViewModel
 import fr.lulu.unison.ui.LocalBottomInset
@@ -133,7 +134,7 @@ fun WrappedListScreen(vm: AppViewModel) {
                         )
                         if (confirmClear) {
                             Text(
-                                "Ton historique d'écoute sera effacé de ce téléphone et de ton compte Unison. " +
+                                "Ton historique d'écoute sera effacé de ce téléphone${if (BuildConfig.FOSS) "" else " et de ton compte Unison"}. " +
                                     "Tes autres appareils gardent leur copie tant que tu ne l'effaces pas aussi.",
                                 style = Type.Caption, color = Ink.Secondary, textAlign = TextAlign.Center,
                                 modifier = Modifier.padding(top = 10.dp, start = 24.dp, end = 24.dp),

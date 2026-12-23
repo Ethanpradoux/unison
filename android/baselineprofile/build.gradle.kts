@@ -13,6 +13,7 @@ android {
         minSdk = 33
         targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        missingDimensionStrategy("store", "github")
     }
 
     compileOptions {

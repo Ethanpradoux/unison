@@ -155,7 +155,7 @@ class LongPlaylistTest {
     }
 }
 
-/** Contre les vrais services : UNISON_LIVE=1 ./gradlew testDebugUnitTest --tests '*LiveLinks*' */
+/** Contre les vrais services : UNISON_LIVE=1 ./gradlew testGithubDebugUnitTest --tests '*LiveLinks*' */
 class LiveLinksTest {
     @Test fun deezerAndYouTube() = runBlocking {
         assumeTrue(System.getenv("UNISON_LIVE") == "1")

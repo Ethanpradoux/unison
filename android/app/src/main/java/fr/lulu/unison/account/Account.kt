@@ -58,10 +58,12 @@ class Account(
     private val http: OkHttpClient,
     private val baseUrl: String = Backend.URL,
     private val key: String = Backend.KEY,
+    /** Faux dans la version FOSS : aucune session n'est relue, donc ni synchro ni contrôle à distance. */
+    enabled: Boolean = true,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
-    private val _session = MutableStateFlow(runCatching { json.decodeFromString<AccountSession>(file.readText()) }.getOrNull())
+    private val _session = MutableStateFlow(if (enabled) runCatching { json.decodeFromString<AccountSession>(file.readText()) }.getOrNull() else null)
     val session: StateFlow<AccountSession?> = _session.asStateFlow()
     private val lock = Mutex()
     private val pendingFile = File(file.parentFile, "${file.name}.pending")

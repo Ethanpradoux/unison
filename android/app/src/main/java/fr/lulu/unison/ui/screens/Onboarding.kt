@@ -62,6 +62,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -73,8 +74,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import fr.lulu.unison.update.GITHUB_RELEASES
 import fr.lulu.unison.importer.ImportUi
 import fr.lulu.unison.library.Recommend
+import fr.lulu.unison.BuildConfig
 import fr.lulu.unison.R
 import fr.lulu.unison.data.AvatarColors
 import fr.lulu.unison.onboarding.Onboarding
@@ -130,7 +133,7 @@ fun OnboardingScreen(flow: OnboardingFlow, onb: OnboardingViewModel, vm: AppView
     Box(Modifier.fillMaxSize().background(Ink.Canvas).pointerInput(Unit) {}) {
         AuroraBackground(Night)
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (step != OnboardingStep.WELCOME && step != OnboardingStep.DONE) {
+            if (step !in listOf(OnboardingStep.WELCOME, OnboardingStep.FOSS, OnboardingStep.UPDATES, OnboardingStep.DONE)) {
                 // Dans l'étape d'une source, on revient au choix des sources.
                 val inSource = step == OnboardingStep.IMPORT && from != null && importing == ImportUi.Idle
                 StepBar(flow, step, if (inSource) "Retour" else "Passer") { if (inSource) from = null else onb.skip() }
@@ -149,8 +152,10 @@ fun OnboardingScreen(flow: OnboardingFlow, onb: OnboardingViewModel, vm: AppView
                 when (shown) {
                     OnboardingStep.WELCOME -> if (signingIn) AccountStep(vm, onBack = { account = false }, onSignedIn = { account = false; onb.signedIn() })
                     else WelcomeStep(vm, flow.returning, onStart = onb::next, onAccount = { account = true })
+                    OnboardingStep.FOSS -> FossStep(onb::next)
+                    OnboardingStep.UPDATES -> UpdatesStep(vm, onb::next)
                     OnboardingStep.PROFILE -> ProfileStep(vm, onb::next)
-                    OnboardingStep.PLAYER -> PlayerStep(vm, onb, last = flow.steps.last() == OnboardingStep.PLAYER)
+                    OnboardingStep.PLAYER -> PlayerStep(vm, onb, last = flow.steps(BuildConfig.FOSS).last() == OnboardingStep.PLAYER)
                     OnboardingStep.IMPORT -> ImportStep(vm, from, onFrom = { from = it }, onb::next)
                     OnboardingStep.ARTISTS -> ArtistsStep(vm, onb)
                     OnboardingStep.DONE -> DoneStep(vm, onb)
@@ -162,8 +167,9 @@ fun OnboardingScreen(flow: OnboardingFlow, onb: OnboardingViewModel, vm: AppView
 
 @Composable
 private fun StepBar(flow: OnboardingFlow, step: OnboardingStep, action: String, onAction: () -> Unit) {
-    val index = flow.steps.indexOf(step) + 1
-    val progress by animateFloatAsState(index.toFloat() / flow.steps.size, tween(if (LocalReduceMotion.current) 0 else Motion.Slow), label = "avancement")
+    val steps = flow.steps(BuildConfig.FOSS)
+    val index = steps.indexOf(step) + 1
+    val progress by animateFloatAsState(index.toFloat() / steps.size, tween(if (LocalReduceMotion.current) 0 else Motion.Slow), label = "avancement")
     Row(
         Modifier.widthIn(max = ContentWidth).fillMaxWidth().padding(start = Space.Gutter, end = 6.dp, top = 8.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -171,7 +177,7 @@ private fun StepBar(flow: OnboardingFlow, step: OnboardingStep, action: String, 
         UnisonRings(Modifier.width(42.dp).aspectRatio(RINGS_RATIO))
         Box(
             Modifier.weight(1f).padding(horizontal = 14.dp).height(4.dp).clip(Radius.Pill).background(Ink.FillStrong)
-                .semantics { contentDescription = "Étape $index sur ${flow.steps.size}" },
+                .semantics { contentDescription = "Étape $index sur ${steps.size}" },
         ) { Box(Modifier.fillMaxWidth(progress).height(4.dp).clip(Radius.Pill).background(Ink.Accent)) }
         TextButton(action, onAction)
     }
@@ -246,7 +252,7 @@ private fun WelcomeStep(vm: AppViewModel, returning: Boolean, onStart: () -> Uni
             }
             Column(Modifier.rise({ clock.value }, 0.62f, 0.95f).padding(bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 PrimaryButton("Commencer", onStart, Modifier.fillMaxWidth())
-                if (session == null && !returning) TextButton("J'ai déjà un compte Unison", onAccount, Modifier.padding(top = 4.dp)) else Spacer(Modifier.height(12.dp))
+                if (!BuildConfig.FOSS && session == null && !returning) TextButton("J'ai déjà un compte Unison", onAccount, Modifier.padding(top = 4.dp)) else Spacer(Modifier.height(12.dp))
             }
         }
     }
@@ -259,6 +265,53 @@ private fun AccountStep(vm: AppViewModel, onBack: () -> Unit, onSignedIn: () -> 
     Column(Modifier.fillMaxSize()) {
         TopBar("Compte Unison", onBack = onBack)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.Gutter).padding(bottom = 24.dp)) { UnisonAccountPanel(vm) }
+    }
+}
+
+// --- Version FOSS ---
+
+@Composable
+private fun FossStep(onNext: () -> Unit) {
+    val browser = LocalUriHandler.current
+    Column(Modifier.fillMaxSize().padding(horizontal = Space.Gutter)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Spacer(Modifier.height(32.dp))
+            Heading("Tu as la version FOSS", "Sans aucune bibliothèque propriétaire.")
+            Spacer(Modifier.height(20.dp))
+            FossPoint("Pas de compte, pas de serveur Unison", "Ta bibliothèque reste sur ton téléphone. La musique, les paroles et les imports passent par des services en ligne.")
+            FossPoint("Pas de Nearby", "La synchro avec Nearby ne fonctionnera pas.")
+            FossPoint("Pas de compte Unison", "La synchro entre appareils n'est pas disponible, et la sauvegarde de ta bibliothèque avec un compte Unison ne fonctionnera pas non plus.")
+        }
+        Text(
+            "Tu as besoin de ces fonctionnalités ? Sinon, passe à la suite.", style = Type.Body, color = Ink.Secondary,
+            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+        )
+        GlassButton("Télécharger la version GitHub", { runCatching { browser.openUri(GITHUB_RELEASES) } }, Modifier.fillMaxWidth())
+        PrimaryButton("Passer à la suite", onNext, Modifier.fillMaxWidth().padding(vertical = 12.dp))
+    }
+}
+
+@Composable
+private fun FossPoint(title: String, detail: String) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(Radius.Panel).background(Ink.FillHover).padding(16.dp)) {
+        Text(title, style = Type.Heading, color = Ink.Primary)
+        Text(detail, style = Type.Body, color = Ink.Secondary)
+    }
+}
+
+/** L'accord demandé par F-Droid : rien n'est coché d'avance, et refuser se fait aussi facilement qu'accepter. */
+@Composable
+private fun UpdatesStep(vm: AppViewModel, onNext: () -> Unit) {
+    val choose = { on: Boolean -> vm.setAutoUpdate(on); onNext() }
+    Column(Modifier.fillMaxSize().padding(horizontal = Space.Gutter)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Spacer(Modifier.height(32.dp))
+            Heading("Mises à jour automatiques ?", "Unison peut chercher les nouvelles versions sur GitHub et te proposer de les installer.")
+            Spacer(Modifier.height(20.dp))
+            FossPoint("À savoir", "Ces mises à jour ne passent pas par les vérifications de F-Droid. Tu pourras changer d'avis dans les réglages, page À propos.")
+        }
+        GlassButton("Activer", { choose(true) }, Modifier.fillMaxWidth())
+        GlassButton("Ne pas activer", { choose(false) }, Modifier.fillMaxWidth().padding(vertical = 12.dp))
     }
 }
 

@@ -97,6 +97,7 @@ class Prefs(private val context: Context) {
     private val kRecentSearches = stringPreferencesKey("recent_searches")
     private val kOnboarding = booleanPreferencesKey("onboarding_done")
     private val kDevMode = booleanPreferencesKey("dev_mode")
+    private val kAutoUpdate = booleanPreferencesKey("auto_update")
     private val kDevNoMin = booleanPreferencesKey("dev_wrapped_no_min")
 
     val profile: Flow<Profile> = context.store.data.map { p ->
@@ -128,6 +129,10 @@ class Prefs(private val context: Context) {
     /** La présentation de l'app a été vue, passée, ou jugée inutile (bibliothèque déjà remplie). */
     val onboardingDone: Flow<Boolean> = context.store.data.map { it[kOnboarding] ?: false }
     suspend fun setOnboardingDone() { context.store.edit { it[kOnboarding] = true } }
+
+    /** Version FOSS seulement : les mises à jour depuis GitHub, coupées tant qu'on ne les a pas acceptées. */
+    val autoUpdate: Flow<Boolean> = context.store.data.map { it[kAutoUpdate] ?: false }
+    suspend fun setAutoUpdate(on: Boolean) { context.store.edit { it[kAutoUpdate] = on } }
 
     /** Dernières recherches, la plus récente d'abord : une par ligne, sur ce téléphone seulement. */
     val recentSearches: Flow<List<String>> = context.store.data.map { p -> p[kRecentSearches].orEmpty().lines().filter { it.isNotBlank() } }.distinctUntilChanged()

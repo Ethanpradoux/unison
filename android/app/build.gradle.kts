@@ -41,6 +41,25 @@ android {
         }
     }
 
+    // Deux APK : « github », complet, et « fdroid », sans aucune bibliothèque propriétaire (ni Nearby, ni ML Kit).
+    flavorDimensions += "store"
+    productFlavors {
+        create("github") {
+            dimension = "store"
+            buildConfigField("boolean", "FOSS", "false")
+        }
+        create("fdroid") {
+            dimension = "store"
+            buildConfigField("boolean", "FOSS", "true")
+        }
+    }
+
+    // La liste chiffrée des dépendances qu'AGP ajoute à l'APK : F-Droid la refuse.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -64,7 +83,7 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.all {
-            // Tests « en vrai » contre YouTube Music : UNISON_LIVE=1 ./gradlew testDebugUnitTest --tests '*Live*'
+            // Tests « en vrai » contre YouTube Music : UNISON_LIVE=1 ./gradlew testGithubDebugUnitTest --tests '*Live*'
             it.environment("UNISON_LIVE", System.getenv("UNISON_LIVE") ?: "")
             it.environment("UNISON_DUMP", System.getenv("UNISON_DUMP") ?: "")
             it.testLogging.showStandardStreams = true
@@ -139,7 +158,7 @@ dependencies {
     implementation(libs.ktor.serialization.json)
 
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.kotlinx.coroutines.play.services)
+    "githubImplementation"(libs.kotlinx.coroutines.play.services)
     implementation(libs.kotlinx.coroutines.guava)
     implementation(libs.kotlinx.serialization.json)
 
@@ -149,11 +168,11 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network)
     implementation(libs.zxing.core)
-    implementation(libs.mlkit.barcode)
+    "githubImplementation"(libs.mlkit.barcode)
     implementation(libs.camerax.camera2)
     implementation(libs.camerax.lifecycle)
     implementation(libs.camerax.view)
-    implementation(libs.play.services.nearby)
+    "githubImplementation"(libs.play.services.nearby)
 
     implementation(libs.backdrop)
     implementation(libs.reorderable)

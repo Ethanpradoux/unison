@@ -67,14 +67,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.google.mlkit.vision.barcode.BarcodeScannerOptions
-import com.google.mlkit.vision.barcode.BarcodeScanning
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.common.InputImage
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import fr.lulu.unison.BuildConfig
 import fr.lulu.unison.R
 import fr.lulu.unison.model.JoinInfo
 import fr.lulu.unison.model.TransportKind
@@ -143,8 +140,10 @@ fun TogetherScreen(vm: AppViewModel, onShare: (TransportKind) -> Unit, onScan: (
                     Spacer(Modifier.height(10.dp))
                     Text("Inviter", style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
                     ChoiceCard(R.drawable.ic_wifi_line, "Sur le même Wi-Fi", "Le plus simple quand tout le monde est sur le même réseau.") { onShare(TransportKind.LAN) }
-                    Spacer(Modifier.height(10.dp))
-                    ChoiceCard(R.drawable.ic_bluetooth_line, "Sans Wi-Fi", "En voiture ou dehors : les téléphones se relient directement (Bluetooth et Wi-Fi Direct).") { onShare(TransportKind.NEARBY) }
+                    if (!BuildConfig.FOSS) {
+                        Spacer(Modifier.height(10.dp))
+                        ChoiceCard(R.drawable.ic_bluetooth_line, "Sans Wi-Fi", "En voiture ou dehors : les téléphones se relient directement (Bluetooth et Wi-Fi Direct).") { onShare(TransportKind.NEARBY) }
+                    }
                     Spacer(Modifier.height(22.dp))
                     Text("Rejoindre", style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
                     ChoiceCard(R.drawable.ic_scan_line, "Scanner un QR code", "Vise le code affiché sur le téléphone de l'hôte. Ta file reviendra quand tu quitteras la session.", onClick = onScan)
@@ -337,12 +336,12 @@ private fun CameraPreview(onCode: (String) -> Boolean) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current
     val executor = remember { Executors.newSingleThreadExecutor() }
-    val scanner = remember {
-        BarcodeScanning.getClient(BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build())
-    }
     var handled by remember { mutableStateOf(false) }
     /** Écran fermé : la caméra, longue à s'ouvrir, ne doit plus démarrer. */
     val closed = remember { AtomicBoolean(false) }
+    val scanner = remember {
+        QrReader { raw -> ContextCompat.getMainExecutor(context).execute { if (!handled && onCode(raw)) handled = true } }
+    }
     DisposableEffect(Unit) {
         onDispose {
             closed.set(true)
@@ -364,18 +363,7 @@ private fun CameraPreview(onCode: (String) -> Boolean) {
                 val provider = providerFuture.get()
                 val preview = Preview.Builder().build().also { it.surfaceProvider = view.surfaceProvider }
                 val analysis = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
-                analysis.setAnalyzer(executor) { proxy ->
-                    val media = proxy.image
-                    if (media == null || handled) { proxy.close(); return@setAnalyzer }
-                    scanner.process(InputImage.fromMediaImage(media, proxy.imageInfo.rotationDegrees))
-                        .addOnSuccessListener { codes ->
-                            val raw = codes.firstNotNullOfOrNull { it.rawValue }
-                            if (raw != null && !handled) {
-                                ContextCompat.getMainExecutor(context).execute { if (!handled && onCode(raw)) handled = true }
-                            }
-                        }
-                        .addOnCompleteListener { proxy.close() }
-                }
+                analysis.setAnalyzer(executor, scanner)
                 runCatching {
                     provider.unbindAll()
                     provider.bindToLifecycle(lifecycle, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)

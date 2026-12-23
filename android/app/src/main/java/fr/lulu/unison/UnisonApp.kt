@@ -98,7 +98,7 @@ class AppGraph(private val app: Application) {
         .build()
     val prefs = Prefs(app)
     /** Compte Unison, pour retrouver sa bibliothèque d'un appareil à l'autre. */
-    val account = Account(File(app.noBackupFilesDir, "account.json"), http)
+    val account = Account(File(app.noBackupFilesDir, "account.json"), http, enabled = !BuildConfig.FOSS)
     val settings: StateFlow<Settings> = prefs.settings.stateIn(scope, SharingStarted.Eagerly, Settings())
     /** Compte YouTube connecté par microG, pour les titres réservés aux adultes et l'import de ses playlists. Hors des sauvegardes. */
     val youtubeAccount = YouTubeAccountStore(File(app.noBackupFilesDir, "youtube-account.json"))

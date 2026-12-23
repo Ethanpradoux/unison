@@ -58,14 +58,19 @@ jobs:
           echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
           printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
             "$RUNNER_TEMP/release.jks" "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > keystore.properties
-      - name: Build the APK
+      - name: Build the APKs
         working-directory: android
-        run: ./gradlew --no-daemon assembleRelease
+        run: ./gradlew --no-daemon assembleGithubRelease assembleFdroidRelease
       - name: Check the signature
         run: |
-          apk=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
-          "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -1)/apksigner verify --print-certs "$apk" | head -3
-          mkdir -p out && cp "$apk" "out/Unison-v${{ needs.version.outputs.version }}.apk"
+          apksigner="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -1)/apksigner"
+          mkdir -p out
+          # The updater of each app looks for its exact name; .fdroid.apk is also the file F-Droid rebuilds and compares.
+          for pair in github:.apk fdroid:.fdroid.apk; do
+            apk=$(ls android/app/build/outputs/apk/${pair%:*}/release/*.apk | head -1)
+            "$apksigner" verify --print-certs "$apk" | head -3
+            cp "$apk" "out/Unison-v${{ needs.version.outputs.version }}${pair#*:}"
+          done
       - uses: actions/upload-artifact@v4
         with: { name: android, path: out/, if-no-files-found: error }
       - name: Remove the signing key

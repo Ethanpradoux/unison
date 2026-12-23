@@ -10,9 +10,8 @@ import fr.lulu.unison.model.SessionSnapshot
 import fr.lulu.unison.model.TransportKind
 import fr.lulu.unison.net.LanClient
 import fr.lulu.unison.net.LanHost
-import fr.lulu.unison.net.NearbyClient
-import fr.lulu.unison.net.NearbyHost
-import fr.lulu.unison.net.nearbyEndpointName
+import fr.lulu.unison.net.nearbyClient
+import fr.lulu.unison.net.nearbyHost
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -149,7 +148,7 @@ class SessionManager(
         val p = prefs.current()
         val sessionId = randomToken(8)
         val transport = when (kind) {
-            TransportKind.NEARBY -> NearbyHost(context, nearbyEndpointName(p.name, sessionId))
+            TransportKind.NEARBY -> nearbyHost(context, p.name, sessionId)
             else -> LanHost()
         }
         val (host, port) = transport.start()
@@ -169,7 +168,7 @@ class SessionManager(
         local.unshare()
         local.send(Cmd.Pause)
         val p = prefs.current()
-        val transport = if (info.transport == TransportKind.NEARBY) NearbyClient(context) else LanClient()
+        val transport = if (info.transport == TransportKind.NEARBY) nearbyClient(context) else LanClient()
         val session = ClientSession.join(transport, info, Member(p.deviceId, p.name, p.color))
         _guest.value = session
         _active.value = session

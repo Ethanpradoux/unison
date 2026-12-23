@@ -81,7 +81,7 @@ export const downloadTracks = (tracks: Track[]) => invoke<void>("download_tracks
 export const downloads = () => invoke<DownloadRow[]>("downloads");
 export const deleteDownload = (id: string) => invoke<void>("delete_download", { id });
 
-export interface ImportReport { total: number; found: number; missing: string[] }
+export interface ImportReport { total: number; found: number; missing: string[]; failed: string[] }
 export const importCsv = (text: string, playlist: string | null) => invoke<ImportReport>("import_csv", { text, playlist });
 
 export const setDiscord = (enabled: boolean) => invoke<Settings>("set_discord", { enabled });

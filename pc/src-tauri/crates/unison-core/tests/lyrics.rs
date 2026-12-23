@@ -45,6 +45,10 @@ fn title_cleanup() {
     assert_eq!(query::title(&t("Song [Lyrics]", "A")), "Song");
     assert_eq!(query::artist(&t("x", "KATSEYE (캣츠아이)")), "KATSEYE");
     assert_eq!(norm_title("Café (Remastered 2011)"), "cafe");
+    // Les autres écritures restent comparables entre elles.
+    assert_eq!(norm_title("좋은 날"), "좋은날");
+    assert_ne!(norm_title("夜に駆ける"), norm_title("群青"));
+    assert_eq!(norm_title("Группа крови"), "группакрови");
 }
 
 #[test]

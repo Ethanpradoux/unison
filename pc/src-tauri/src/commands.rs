@@ -582,39 +582,22 @@ pub struct ImportReport {
     pub total: usize,
     pub found: usize,
     pub missing: Vec<String>,
+    /// Pas cherchés, faute de réponse de YouTube Music.
+    pub failed: Vec<String>,
 }
 
 /// Importe un CSV : chaque ligne est cherchée sur YouTube Music, puis ajoutée aux favoris ou à une playlist.
 #[tauri::command]
 pub async fn import_csv(s: State<'_, AppState>, text: String, playlist: Option<String>) -> R<ImportReport> {
-    use unison_core::csv_import::{parse, score};
-    let entries = parse(&text);
+    use unison_core::csv_import::Entry;
+    let entries = unison_core::csv_import::parse(&text);
     let total = entries.len();
     if total == 0 {
         return Err("Aucun titre trouvé dans ce fichier".into());
     }
-    let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(3));
-    let mut jobs = vec![];
-    for en in entries.iter().cloned() {
-        let (yt, sem) = (s.ctl.yt.clone(), sem.clone());
-        jobs.push(tokio::spawn(async move {
-            let _p = sem.acquire().await;
-            let hits = yt.search(&format!("{} {}", en.title, en.artist), SearchFilter::Songs).await.ok()?;
-            hits.into_iter()
-                .filter_map(|i| if let YtItem::Song(t) = i { Some(t) } else { None })
-                .map(|t| (score(&en, &t.title, &t.artist), t))
-                .filter(|(sc, _)| *sc >= 60)
-                .max_by_key(|(sc, _)| *sc)
-                .map(|(_, t)| t)
-        }));
-    }
-    let mut found: Vec<Track> = vec![];
-    let mut missing = vec![];
-    for (job, en) in jobs.into_iter().zip(entries.iter()) {
-        match job.await.ok().flatten() {
-            Some(t) => found.push(t),
-            None => missing.push(format!("{} — {}", en.title, en.artist)),
-        }
+    let unison_net::import::Import { found, missing, failed } = unison_net::import::find_all(&s.ctl.yt, entries).await;
+    if failed.len() == total {
+        return Err("YouTube Music ne répond pas. Vérifie ta connexion, puis réessaie.".into());
     }
     match playlist.filter(|n| !n.trim().is_empty()) {
         Some(name) => {
@@ -623,7 +606,8 @@ pub async fn import_csv(s: State<'_, AppState>, text: String, playlist: Option<S
         }
         None => s.lib.add_favorites(&found).map_err(e)?,
     }
-    Ok(ImportReport { total, found: found.len(), missing })
+    let names = |list: Vec<Entry>| list.into_iter().map(|en| format!("{} — {}", en.title, en.artist)).collect();
+    Ok(ImportReport { total, found: found.len(), missing: names(missing), failed: names(failed) })
 }
 
 #[tauri::command]

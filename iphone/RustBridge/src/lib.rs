@@ -440,38 +440,24 @@ async fn request(v: Value) -> ResultValue {
             json!(true)
         }
         "csv" => {
-            use unison_core::csv_import::{parse, score};
-            use unison_net::parser::YtItem;
-            let entries = parse(arg);
+            let entries = unison_core::csv_import::parse(arg);
             if entries.is_empty() {
                 return Err("Aucun titre dans le CSV".into());
             }
-            let mut found = vec![];
-            let mut missing = vec![];
-            for row in entries {
-                let query = format!("{} {}", row.title, row.artist);
-                let best =
-                    c.yt.search(&query, SearchFilter::Songs)
-                        .await?
-                        .into_iter()
-                        .filter_map(|item| match item {
-                            YtItem::Song(t) => Some((score(&row, &t.title, &t.artist), t)),
-                            _ => None,
-                        })
-                        .filter(|(s, _)| *s >= 60)
-                        .max_by_key(|(s, _)| *s);
-                if let Some((_, t)) = best {
-                    found.push(t)
-                } else {
-                    missing.push(query)
-                }
+            let unison_net::import::Import { found, missing, failed } =
+                unison_net::import::find_all(&c.yt, entries).await;
+            if found.is_empty() && missing.is_empty() {
+                return Err("YouTube Music ne répond pas. Vérifie ta connexion, puis réessaie.".into());
             }
+            let names = |list: Vec<unison_core::csv_import::Entry>| -> Vec<String> {
+                list.into_iter().map(|row| format!("{} {}", row.title, row.artist)).collect()
+            };
             if pid > 0 {
                 db.append_to_playlist(pid, &found)?;
             } else {
                 db.add_favorites(&found)?;
             }
-            json!({"count":found.len(),"missing":missing})
+            json!({"count":found.len(),"missing":names(missing),"failed":names(failed)})
         }
         "favorite" => json!(db.toggle_favorite(&track()?)?),
         "create" => json!(db.create_playlist(arg)?),

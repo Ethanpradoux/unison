@@ -4,6 +4,7 @@ use regex::Regex;
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
+use unison_core::csv_import::{self, Entry};
 use unison_core::model::Track;
 
 const UNKNOWN_GAP_MS: i64 = 3_000;
@@ -108,6 +109,19 @@ pub fn best(target: &Track, candidates: Vec<Track>) -> Option<Track> {
     candidates.into_iter().filter_map(|c| score(target, &c).map(|s| (s, c))).min_by_key(|(s, _)| *s).map(|(_, c)| c)
 }
 
+/// Le meilleur résultat d'une recherche pour une ligne d'import, dans l'ordre du moteur à égalité. Une autre version
+/// (concert, remix…) ne passe que si rien d'autre ne convient.
+pub fn best_entry(want: &Entry, songs: impl IntoIterator<Item = Track>) -> Option<Track> {
+    let versions = version_words(&want.title);
+    songs
+        .into_iter()
+        .map(|t| (csv_import::score(want, &t.title, &t.artist), t))
+        .filter(|(s, _)| *s >= 60)
+        .map(|(s, t)| (if version_words(&t.title) == versions { s } else { s - 30 }, t))
+        .min_by_key(|(s, _)| std::cmp::Reverse(*s))
+        .map(|(_, t)| t)
+}
+
 /// Requêtes à essayer : certains moteurs ne trouvent un titre qu'avec l'artiste principal et le titre court.
 pub fn queries(t: &Track) -> Vec<String> {
     let full = format!("{} {}", t.title, t.artist).trim().to_string();
@@ -130,4 +144,27 @@ pub fn alternate_ids<T: std::borrow::Borrow<Track>>(target: &Track, songs: impl 
     ranked.sort_by_key(|(gap, _)| *gap);
     let mut seen = BTreeSet::new();
     ranked.into_iter().map(|(_, id)| id).filter(|id| seen.insert(id.clone())).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn song(id: &str, title: &str, artist: &str) -> Track {
+        Track { id: id.into(), title: title.into(), artist: artist.into(), ..Default::default() }
+    }
+
+    fn pick(title: &str, artist: &str, songs: &[(&str, &str, &str)]) -> Option<String> {
+        best_entry(&Entry { title: title.into(), artist: artist.into() }, songs.iter().map(|(i, t, a)| song(i, t, a))).map(|t| t.id)
+    }
+
+    #[test]
+    fn the_first_of_equal_results_wins_and_versions_come_last() {
+        let queen = [("a", "Bohemian Rhapsody", "Queen"), ("b", "Bohemian Rhapsody (Live Aid)", "Queen"), ("c", "Bohemian Rhapsody", "Queen")];
+        assert_eq!(pick("Bohemian Rhapsody", "Queen", &queen).as_deref(), Some("a"));
+        assert_eq!(pick("Bohemian Rhapsody (Live)", "Queen", &queen).as_deref(), Some("b"));
+        assert_eq!(pick("Bohemian Rhapsody", "Queen", &queen[1..2]).as_deref(), Some("b"));
+        assert_eq!(pick("夜に駆ける", "YOASOBI", &[("x", "群青", "YOASOBI"), ("y", "夜に駆ける", "YOASOBI")]).as_deref(), Some("y"));
+        assert_eq!(pick("Inconnu", "Personne", &queen), None);
+    }
 }

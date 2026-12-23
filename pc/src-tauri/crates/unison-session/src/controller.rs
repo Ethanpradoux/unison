@@ -85,13 +85,12 @@ impl SaavnPrefs {
 pub async fn youtube_match(yt: &InnerTube, t: &Track) -> Result<String, String> {
     let en = unison_core::csv_import::Entry { title: t.title.clone(), artist: t.artist.clone() };
     let hits = yt.search(&format!("{} {}", t.title, t.artist), unison_net::innertube::SearchFilter::Songs).await.map_err(|e| e.to_string())?;
-    hits.into_iter()
+    let songs = hits
+        .into_iter()
         .filter_map(|i| if let unison_net::parser::YtItem::Song(x) = i { Some(x) } else { None })
-        .filter(|x| t.duration_ms <= 0 || x.duration_ms <= 0 || (x.duration_ms - t.duration_ms).abs() <= 8_000)
-        .map(|x| (unison_core::csv_import::score(&en, &x.title, &x.artist), x))
-        .filter(|(sc, _)| *sc >= 60)
-        .max_by_key(|(sc, _)| *sc)
-        .map(|(_, x)| x.id)
+        .filter(|x| t.duration_ms <= 0 || x.duration_ms <= 0 || (x.duration_ms - t.duration_ms).abs() <= 8_000);
+    unison_net::matcher::best_entry(&en, songs)
+        .map(|x| x.id)
         .ok_or_else(|| "Titre introuvable sur YouTube Music".to_string())
 }
 

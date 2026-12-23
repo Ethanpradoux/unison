@@ -22,30 +22,6 @@
 <a href="https://github.com/LuckyTheCookie/unison/releases/latest"><b>Download the latest release</b></a> · <a href="iphone/README.md">Build for iPhone</a>
 </p>
 
-<details>
-<summary><b>Which file should I pick?</b></summary>
-<br>
-
-| System | File to pick in the [latest release](https://github.com/LuckyTheCookie/unison/releases/latest) | Needs |
-|:--|:--|:--|
-| **Android** | `Unison-vX.Y.Z.apk` | Android 13 or newer |
-| **Linux** | `Unison-Music_X.Y.Z_amd64.AppImage`, `.deb` or `.rpm` | 64-bit x86 |
-| **Windows** | `Unison_X.Y.Z_x64-setup.exe` | Windows 10 or 11, 64-bit |
-| **iPhone** | Not in the releases: [build and sign it yourself](iphone/README.md) | iOS 26 |
-
-</details>
-
-<details>
-<summary><b>Installation notes</b></summary>
-<br>
-
-- **Android**: open the APK on your phone, and allow your browser to install apps if Android asks.
-- **Linux**: the package is called `unison-music`, because `unison` is already a file synchronizer in Debian and Ubuntu. If you still have the old `unison` package (2.18.3 or earlier), remove it first.
-- **Windows**: the installer is not signed, so SmartScreen may warn you. Choose "More info", then "Run anyway". Allow Unison through the firewall if you want to host a session.
-- **yt-dlp**: the desktop app uses the [yt-dlp](https://github.com/yt-dlp/yt-dlp) on your computer, or downloads its own copy if there is none.
-
-</details>
-
 <a name="features"></a>
 
 <img src="docs/readme/03-home-player.webp" width="100%" alt="A home page that knows your music: recommendations worked out on your device. Gapless playback, automatic radio, bass booster and sleep timer.">
@@ -54,93 +30,15 @@
 
 <img src="docs/readme/05-desktop.webp" width="100%" alt="A desktop app for Linux and Windows, with media keys and your current track on Discord.">
 
-<img src="docs/readme/06-offline-files.webp" width="100%" alt="Download tracks, albums and playlists to listen in airplane mode. Play your own MP3, M4A, FLAC, OGG and WAV files too.">
-
-<img src="docs/readme/07-import-account.webp" width="100%" alt="Import a CSV on any device, and YouTube Music libraries or Deezer links on Android. An optional account syncs favourites, playlists and history.">
-
-<img src="docs/readme/08-blind-test-wrapped.webp" width="100%" alt="Turn a playlist into a blind test. Get a Wrapped of your listening every month and every year.">
+<img src="docs/readme/06-more.webp" width="100%" alt="More features: offline downloads, your own music files, monthly and yearly Wrapped, library import on any device (YouTube Music and Deezer on Android), optional account sync, blind tests.">
 
 <img src="docs/readme/09-listen-together.webp" width="100%" alt="Listen together at the same instant: friends scan a QR code to join, and everyone can add, reorder, skip or pause.">
 
-<details>
-<summary><b>Listening together</b></summary>
-<br>
-
-- Phones and computers join on the same local network. Android phones with the full version can also connect without Wi-Fi, through Nearby Connections.
-- Devices compare their clocks, then correct small gaps by slightly changing the playback speed.
-- **Blend** shows the artists and tracks you have in common and saves a mix of everyone's picks as a playlist.
-- **Blind test** asks for the title or the artist, with multiple choice or typed answers, and can be played in two teams.
-
-</details>
-
-<details>
-<summary><b>Player and lyrics</b></summary>
-<br>
-
-- Gapless playback, shuffle, repeat, automatic radio, bass booster and a sleep timer.
-- Media controls on the lock screen, with a headset or from the keyboard. The desktop app can also show the current track on Discord.
-- Lyrics come from [BetterLyrics](https://better-lyrics.boidu.dev), LyricsPlus, NetEase and [LRCLIB](https://lrclib.net). Unison keeps the most precise version it finds.
-- The artwork colours an animated background, which you can calm down with "Reduce animations" on Android.
-
-</details>
-
-<details>
-<summary><b>Sources and imports</b></summary>
-<br>
-
-- YouTube Music is the default source and needs no account.
-- You can add your own sources from the HTTPS address of their addon manifest. Android lets you order them and switch them off one by one. You are responsible for the sources you add and their content.
-- Import a CSV export from another service, for example from [TuneMyMusic](https://www.tunemymusic.com). Android also imports your YouTube Music library and public YouTube Music or Deezer links.
-- On Android, age-restricted tracks need a YouTube sign-in through [microG RE](https://github.com/MorpheApp/MicroG-RE). Unison never sees your password.
-
-</details>
-
 <a name="platforms"></a>
 
-<img src="docs/readme/10-platforms.webp" width="100%" alt="What works on Android, computers and iPhone. The same table is below as text.">
-
-<details>
-<summary><b>Platform table as text</b></summary>
-<br>
-
-| | Android | Linux / Windows | iPhone |
-|:--|:--:|:--:|:--:|
-| Search, library, downloads, lyrics | ✅ | ✅ | ✅ |
-| Listen together on the local network | ✅ | ✅ | ✅ |
-| Listen together without Wi-Fi | ✅ ¹ | ❌ | ❌ |
-| Blind test and Wrapped | ✅ | ✅ | ✅ |
-| Unison account and remote control | ✅ ¹ | ✅ | ✅ |
-| Your own files | Folders | Folders | Copied into the app |
-| CSV import | ✅ | ✅ | ✅ |
-| YouTube Music and Deezer import | ✅ | ❌ | ❌ |
-| In-app updates | ✅ | AppImage and Windows ² | ❌ |
-
-<sub>¹ Full version only. ² With a `.deb` or `.rpm`, Unison opens the download page.</sub>
-
-</details>
+<img src="docs/readme/10-platforms.webp" width="100%" alt="What works on Android, computers and iPhone. Android has everything; computers and iPhone lack Nearby and the YouTube Music and Deezer import.">
 
 <img src="docs/readme/11-full-or-foss.webp" width="100%" alt="Two Android versions: the full one (recommended) and a FOSS one without proprietary libraries, Nearby or Unison account.">
-
-<details>
-<summary><b>Two Android versions: full or FOSS?</b></summary>
-<br>
-
-**Take the full version unless you want an app without Google's proprietary libraries.** Releases after 3.4.0 include both.
-
-| | Full (recommended) | FOSS |
-|:--|:--:|:--:|
-| File | `Unison-vX.Y.Z.apk` | `Unison-vX.Y.Z.fdroid.apk` |
-| Proprietary libraries | Nearby, ML Kit | None |
-| Listen together on the same Wi-Fi | ✅ | ✅ |
-| Listen together without Wi-Fi (Nearby) | ✅ | ❌ |
-| Unison account: library sync, backup and remote control | ✅ | ❌ |
-| Update check on GitHub | On | Off until you turn it on |
-
-Both use the same app identifier, so only one can be installed at a time.
-
-</details>
-
-More detail, in French: [desktop](pc/README.md) · [iPhone](iphone/README.md)
 
 <img src="docs/readme/12-open-source.webp" width="100%" alt="Open source, GPL-3.0. Android in Kotlin and Compose, desktop in Rust, Tauri and Svelte, iPhone in Swift and Rust.">
 

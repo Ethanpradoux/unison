@@ -131,4 +131,42 @@ class BlindModesTest {
         assertEquals(18_000L, next.deadlineMs - next.roundStartMs)
         assertEquals(3_000L, game.config.duration(50))
     }
+
+    @Test fun blitzEndsAfterThirtySecondsOfGuessing() {
+        var s = start(BlindConfig(challenge = "blitz"))
+        repeat(6) {
+            assertEquals(5000L, s.blind!!.durationMs)
+            now = s.blind!!.deadlineMs
+            s = logic.blindTick(s)
+            now = s.blind!!.deadlineMs
+            s = logic.blindTick(s)
+        }
+        assertEquals(30_000L, s.blind!!.blitzUsedMs)
+        assertEquals(BlindPhase.DONE, s.blind!!.phase)
+    }
+
+    @Test fun survivalStopsAfterThreeTimeouts() {
+        var s = start(BlindConfig(challenge = "survival"), 2)
+        repeat(3) { i ->
+            assertEquals(20_000L - i * 2000, s.blind!!.durationMs)
+            now = s.blind!!.deadlineMs
+            s = logic.blindTick(s)
+            assertEquals(2 - i, s.blind!!.lives("1"))
+            now = s.blind!!.deadlineMs
+            s = logic.blindTick(s)
+        }
+        assertEquals(BlindPhase.DONE, s.blind!!.phase)
+    }
+
+    @Test fun pixelUsesFourDifferentAlbumsWithArtwork() {
+        val songs = tracks.map { it.copy(album = "Album " + it.id, cover = it.id) }
+        val s = SessionSnapshot(members = listOf(Member("1", "Host", 1, isHost = true)))
+        val config = BlindConfig(challenge = "pixel")
+        assertNull(start(config).blind)
+        val g = logic.apply(s, Cmd.BlindStart(songs, config), "1").blind!!
+        g.rounds.forEach {
+            assertEquals(4, it.choices.distinct().size)
+            assertEquals(it.track.album, it.choices[it.correct])
+        }
+    }
 }

@@ -34,7 +34,8 @@ export interface BlindScore {
   memberId: string; name: string; points: number; correct: number; correctTimeMs: number; history: boolean[];
 }
 export interface SharedGame {
-  config: { clipSeconds: number; expert: boolean; artistOnly: boolean; faster: boolean; teams: boolean };
+  blitzUsedMs: number;
+  config: { challenge: string; clipSeconds: number; expert: boolean; artistOnly: boolean; faster: boolean; teams: boolean };
   rounds: import("./blind").Round[];
   phase: "GUESS" | "REVEAL" | "DONE";
   round: number; roundStartMs: number; deadlineMs: number;

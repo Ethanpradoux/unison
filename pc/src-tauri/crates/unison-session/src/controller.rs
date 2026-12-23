@@ -500,7 +500,7 @@ impl Controller {
     pub fn shared_blind_start(&self, config: blind::Config, rounds: Vec<blind::Round>) -> Result<(), String> {
         let snap = {
             let mut st = self.st.lock().unwrap();
-            if !matches!(st.role, Role::Host) || st.blind.is_some() {
+            if matches!(st.role, Role::Guest) || (matches!(st.role, Role::Solo) && config.challenge.is_empty()) || st.blind.is_some() {
                 return Err("Seul l’hôte peut lancer la partie".into());
             }
             blind::start(&mut st.snap, config, rounds, system_now())?;
@@ -513,7 +513,7 @@ impl Controller {
     pub fn shared_blind_end(&self) {
         let snap = {
             let mut st = self.st.lock().unwrap();
-            if !matches!(st.role, Role::Host) || st.snap.blind.is_none() { return; }
+            if matches!(st.role, Role::Guest) || st.snap.blind.is_none() { return; }
             blind::end(&mut st.snap);
             st.snap.clone()
         };
@@ -523,7 +523,7 @@ impl Controller {
     fn shared_blind_tick(&self, failed_token: Option<u64>) {
         let snap = {
             let mut st = self.st.lock().unwrap();
-            if !matches!(st.role, Role::Host) || st.snap.blind.is_none() { return; }
+            if matches!(st.role, Role::Guest) || st.snap.blind.is_none() { return; }
             if let Some(token) = failed_token {
                 if st.cur.as_ref().map(|c| c.0) != Some(token) { return; }
             }

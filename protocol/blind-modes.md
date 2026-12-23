@@ -26,3 +26,25 @@ both welcome and state messages. During guessing the current round track
 matches that peer's anchor and the correct index is -1. During reveal all
 players see the majority track and the correct player. The game ends after
 the round if fewer than three players remain.
+
+## Blitz, Pixel and Survival
+
+Use updated clients throughout a session. The optional `config.challenge`
+string defaults to empty for earlier games. The host resolves all answers
+and deadlines. Desktop and iPhone also use this state machine with one
+member for solo challenges.
+
+- `blitz` gives the group 30,000 ms of guessing time. Each guess phase
+  lasts at most 5,000 ms and ends early when everyone answers. The host
+  adds the time spent guessing to `blitzUsedMs` at reveal. Countdown,
+  reveal and failed clips do not consume the budget. A short playlist
+  cycles, with a ceiling of 50 rounds.
+- `pixel` uses four different album names and requires distinct artwork.
+  During guessing, the UI receives the cover without the album name
+  on desktop and iPhone. Render it at 6, 12, 24, 48 and 96 pixels per
+  side over five equal intervals. Reveal the album after voting.
+- `survival` enables progressive timing (two seconds shorter per round,
+  minimum three seconds). Three false entries in a player's score history
+  put them in spectator mode. Spectators cannot answer and do not hold
+  up a round. A timeout counts as a miss. The game ends after the last
+  scheduled round or when no connected player has lives left.

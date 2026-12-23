@@ -24,6 +24,7 @@ pub struct Config {
     pub teams: bool,
     pub sudden_death: bool,
     pub impostor: bool,
+    pub challenge: String,
 }
 impl Default for Config {
     fn default() -> Self {
@@ -36,6 +37,7 @@ impl Default for Config {
             teams: false,
             sudden_death: false,
             impostor: false,
+            challenge: String::new(),
         }
     }
 }
@@ -81,6 +83,7 @@ pub struct Game {
     pub round: usize,
     pub phase: Phase,
     pub round_start_ms: i64,
+    pub blitz_used_ms: i64,
     pub deadline_ms: i64,
     pub guesses: Vec<Guess>,
     pub scores: Vec<Score>,
@@ -128,7 +131,15 @@ pub fn matches(input: &str, title: &str) -> bool {
 }
 
 impl Game {
+    fn out(&self, id: &str) -> bool {
+        self.config.challenge == "survival" && self.scores.iter().any(|s|
+            s.member_id == id && s.history.iter().filter(|&&ok| !ok).count() >= 3)
+    }
+
     fn duration(&self) -> i64 {
+        if self.config.challenge == "blitz" {
+            return (30_000 - self.blitz_used_ms).clamp(1, 5000);
+        }
         let cut = if self.config.faster {
             self.round as i64 * 2000
         } else {
@@ -202,7 +213,10 @@ impl Game {
             } else if i == self.round && self.phase == Phase::Guess {
                 r.correct = -1;
                 if ui {
-                    r.track = Track::default();
+                    let cover = if self.config.challenge == "pixel" {
+                        std::mem::take(&mut r.track.cover)
+                    } else { String::new() };
+                    r.track = Track { cover, ..Default::default() };
                     if self.config.expert {
                         r.choices.clear();
                     }
@@ -224,7 +238,8 @@ pub fn start(
     now: i64,
 ) -> Result<(), String> {
     if s.blind.is_some()
-        || !s.shared()
+        || (!s.shared() && config.challenge.is_empty())
+        || s.members.is_empty()
         || rounds.is_empty()
         || rounds.len() > 50
         || (config.impostor && (s.members.len() < 3 || config.expert || config.artist_only
@@ -239,6 +254,19 @@ pub fn start(
     {
         return Err("Partie indisponible. Vérifie la liste et les participants.".into());
     }
+    let mut config = config;
+    match config.challenge.as_str() {
+        "survival" => config.faster = true,
+        "pixel" | "blitz" | "" => {}
+        _ => return Err("Mode inconnu".into()),
+    }
+    // Short playlists can cycle until the shared time budget runs out.
+    let rounds = if config.challenge == "blitz" {
+        config.rounds = 50;
+        rounds.iter().cycle().take(config.rounds).cloned().collect()
+    } else {
+        rounds
+    };
     let mut resume = s.anchor.clone();
     resume.position_ms = resume.position_at(now);
     resume.playing = false;
@@ -273,6 +301,7 @@ pub fn answer(
 ) {
     let Some(g) = s.blind.as_mut() else { return };
     if g.phase != Phase::Guess
+        || g.out(by)
         || g.round != round
         || now < g.round_start_ms
         || now >= g.deadline_ms
@@ -326,7 +355,7 @@ pub fn tick(s: &mut SessionSnapshot, now: i64, failed: bool) {
                 && !s
                     .members
                     .iter()
-                    .all(|m| g.guesses.iter().any(|v| v.member_id == m.id))
+                    .all(|m| g.out(&m.id) || g.guesses.iter().any(|v| v.member_id == m.id))
             {
                 if s.anchor.playing {
                     return;
@@ -337,6 +366,9 @@ pub fn tick(s: &mut SessionSnapshot, now: i64, failed: bool) {
                 let correct = g.rounds[g.round].correct;
                 let duration = g.duration();
                 for score in &mut g.scores {
+                    if g.config.challenge == "survival" && score.history.iter().filter(|&&ok| !ok).count() >= 3 {
+                        continue;
+                    }
                     let hit = g
                         .guesses
                         .iter_mut()
@@ -352,19 +384,27 @@ pub fn tick(s: &mut SessionSnapshot, now: i64, failed: bool) {
                     }
                 }
                 g.phase = Phase::Reveal;
-                g.deadline_ms = now + 7000;
+                if g.config.challenge == "blitz" {
+                    g.blitz_used_ms += (now - g.round_start_ms).clamp(1, duration);
+                    g.deadline_ms = now + 800;
+                } else {
+                    g.deadline_ms = now + 7000;
+                }
                 s.anchor.playing = true;
             }
         }
         Phase::Reveal if now < g.deadline_ms => return,
         _ => {
-            if g.round + 1 >= g.rounds.len() || (g.config.impostor && s.members.len() < 3) {
+            if g.round + 1 >= g.rounds.len()
+                || g.blitz_used_ms >= 30_000
+                || s.members.iter().all(|m| g.out(&m.id))
+                || (g.config.impostor && s.members.len() < 3) {
                 g.phase = Phase::Done;
                 g.deadline_ms = 0;
                 s.anchor = PlayAnchor::default();
             } else {
                 g.round += 1;
-                s.anchor = g.prepare(now + 3000, &s.members);
+                s.anchor = g.prepare(now + if g.config.challenge == "blitz" { 1000 } else { 3000 }, &s.members);
             }
         }
     }

@@ -19,6 +19,7 @@
   let count = $state(10);
   let seconds = $state(20);
   let mode = $state("Titres");
+  const challenge = $derived(mode === "Blitz" ? "blitz" : mode === "Pixel" ? "pixel" : mode === "Survie" ? "survival" : "");
   const expert = $derived(mode === "Expert" || mode === "Paroles + Expert");
   const lyrics = $derived(mode === "Paroles" || mode === "Paroles + Expert");
   let faster = $state(false);
@@ -57,7 +58,10 @@
   const duration = $derived(blind.duration(seconds, at, faster));
   const eliminated = $derived(death && phase === "reveal" && results.at(-1)?.ok === false);
   const source = $derived(sources?.[picked]);
-  const playable = $derived(source ? blind.pool(source.tracks, seconds * 1000).length : 0);
+  function available(tracks: Track[]) {
+    return challenge === "pixel" ? blind.albums(blind.pool(tracks, seconds * 1000)).length : blind.pool(tracks, (challenge === "blitz" ? 10 : seconds) * 1000).length;
+  }
+  const playable = $derived(source ? available(source.tracks) : 0);
 
   onMount(async () => {
     // Une partie restée ouverte (page rechargée) est refermée.
@@ -100,7 +104,9 @@
       player.toast("Invite au moins deux autres joueurs");
       return;
     }
-    const next = (mode === "Artistes" ? blind.artistRounds : blind.rounds)(source!.tracks, lyrics ? count * blind.LYRIC_TRIES : count, seconds * 1000);
+    const next = challenge === "pixel" ? blind.pixelRounds(blind.pool(source!.tracks, seconds * 1000), count)
+      : challenge === "blitz" ? blind.rounds(source!.tracks, 50, 10000)
+      : (mode === "Artistes" ? blind.artistRounds : blind.rounds)(source!.tracks, lyrics ? count * blind.LYRIC_TRIES : count, seconds * 1000);
     if (lyrics) {
       phase = "setup";
       const session = player.snap.sessionId;
@@ -126,11 +132,11 @@
       player.toast(mode === "Artistes" ? "Choisis au moins quatre artistes avec des extraits assez longs" : "Pas assez de titres");
       return;
     }
-    if (hosting) {
+    if (hosting || challenge) {
       try {
         await invoke("shared_blind_start", { rounds: next, config: {
-          rounds: next.length, clipSeconds: seconds, expert,
-          impostor: mode === "Imposteur", artistOnly: mode === "Artistes", faster, teams: teams && player.snap.members.length >= 4
+          rounds: next.length, clipSeconds: challenge === "blitz" ? 10 : seconds, expert, challenge,
+          impostor: mode === "Imposteur", artistOnly: mode === "Artistes", faster: !challenge && faster, teams: hosting && teams && player.snap.members.length >= 4
         } });
       } catch (e) { player.toast(String(e)); }
       return;
@@ -242,11 +248,11 @@
     <p class="muted">Devine le titre à partir d'un extrait. Plus tu réponds vite, plus tu marques.</p>
     <h3>Mode</h3>
     <div class="chips">
-      {#each ["Titres", "Artistes", "Expert", "Paroles", "Paroles + Expert", ...(hosting ? ["Imposteur"] : [])] as name}
+      {#each ["Titres", "Artistes", "Expert", "Paroles", "Paroles + Expert", "Blitz", "Pixel", "Survie", ...(hosting ? ["Imposteur"] : [])] as name}
         <button class="chip" class:active={mode === name} onclick={() => (mode = name)}>{name}</button>
       {/each}
-      <button class="chip" class:active={faster} aria-pressed={faster} onclick={() => (faster = !faster)}>−2 s par manche</button>
-      {#if !hosting}
+      {#if !challenge}<button class="chip" class:active={faster} aria-pressed={faster} onclick={() => (faster = !faster)}>−2 s par manche</button>{/if}
+      {#if !hosting && !challenge}
         <button class="chip" class:active={death} aria-pressed={death} onclick={() => (death = !death)}>Mort subite</button>
       {:else if player.snap.members.length >= 4}
         <button class="chip" class:active={teams} aria-pressed={teams} onclick={() => (teams = !teams)}>Deux équipes</button>
@@ -257,22 +263,31 @@
     {#if mode === "Imposteur"}<p>Au moins trois joueurs, chacun au casque. Discutez puis votez pour la personne qui entend un autre morceau.</p>{/if}
     {#if mode === "Artistes"}<p>Un extrait par artiste · {playable} disponibles. Il faut quatre artistes différents.</p>{/if}
     {#if mode === "Expert"}<p>Écris le titre. Tu peux ignorer les accents, la ponctuation et les mentions entre parenthèses.</p>{/if}
+    {#if challenge === "blitz"}<p>30 secondes de jeu au total, 5 secondes maximum par titre. Les pauses ne comptent pas.</p>{/if}
+    {#if challenge === "survival"}<p>Trois vies. Une erreur ou un délai dépassé coûte une vie. Les extraits raccourcissent à chaque manche.</p>{/if}
+    {#if challenge === "pixel"}<p>Identifie l’album avec l’extrait et sa pochette de moins en moins pixelisée.</p>{/if}
     <h3>Sur quoi ?</h3>
     <div class="sources">
       {#each sources as s, i}
-        <button class="source" class:on={picked === i} onclick={() => (picked = i)} disabled={blind.pool(s.tracks).length < blind.MIN_TRACKS}>
+        <button class="source" class:on={picked === i} onclick={() => (picked = i)} disabled={available(s.tracks) < blind.MIN_TRACKS}>
           {#if s.favorite}<Heart size={19} />{:else}<ListMusic size={19} />{/if}
           <span class="ellipsis">{s.name}</span>
-          <small>{plural(blind.pool(s.tracks).length, "titre", "titres")}</small>
+          <small>{challenge === "pixel" ? plural(available(s.tracks), "album", "albums") : plural(available(s.tracks), "titre", "titres")}</small>
         </button>
       {/each}
     </div>
+    {#if challenge !== "blitz"}
     <h3>Durée d'un extrait</h3>
     <div class="chips">{#each [10, 20, 30] as n}<button class="chip" class:active={seconds === n} onclick={() => (seconds = n)}>{n} s</button>{/each}</div>
+    {/if}
     {#if playable >= blind.MIN_TRACKS}
+      {#if challenge !== "blitz"}
       <h3>Nombre de manches</h3>
       <div class="chips">{#each [5, 10, 15, 20] as n}<button class="chip" class:active={count === n} onclick={() => (count = n)}>{n}</button>{/each}</div>
-      <button class="btn primary start" disabled={hosting && !player.shared} onclick={start}><Trophy size={18} />Lancer ({plural(Math.min(count, playable), "manche", "manches")})</button>
+      {/if}
+      <button class="btn primary start" disabled={hosting && !player.shared} onclick={start}><Trophy size={18} />Lancer {challenge === "blitz" ? "le Blitz" : plural(Math.min(count, playable), "manche", "manches")}</button>
+    {:else if challenge === "pixel"}
+      <p>Il faut quatre albums avec des pochettes différentes.</p>
     {:else}
       <p class="muted">Il faut au moins {blind.MIN_TRACKS} titres différents assez longs. Essaie un extrait plus court.</p>
     {/if}

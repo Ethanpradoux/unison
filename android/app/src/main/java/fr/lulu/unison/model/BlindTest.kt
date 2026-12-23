@@ -16,6 +16,7 @@ data class BlindConfig(
     val teams: Boolean = false,
     val impostor: Boolean = false,
     val lyrics: Boolean = false,
+    val challenge: String = "",
 ) {
     val clipMs: Long get() = clipSeconds.coerceIn(MIN_CLIP_S, MAX_CLIP_S) * 1_000L
 
@@ -103,13 +104,16 @@ data class BlindGame(
     val roundStartMs: Long = 0,
     /** Heure de l'hôte à laquelle la phase en cours se termine. */
     val deadlineMs: Long = 0,
+    val blitzUsedMs: Long = 0,
     val guesses: List<BlindGuess> = emptyList(),
     val scores: List<BlindScore> = emptyList(),
     /** Ce qui jouait avant la partie, en pause : la session le retrouve à la fin. */
     val resume: PlayAnchor? = null,
     @kotlinx.serialization.Transient val impostorId: String? = null,
 ) {
-    val durationMs: Long get() = config.duration(round)
+    val durationMs: Long get() = if (config.challenge == "blitz") (30_000L - blitzUsedMs).coerceIn(1L, 5000L) else config.duration(round)
+    fun lives(id: String) = 3 - (scores.find { it.memberId == id }?.history?.count { !it } ?: 0)
+    fun out(id: String) = config.challenge == "survival" && lives(id) <= 0
     val eliminated: Boolean get() = config.suddenDeath && phase == BlindPhase.REVEAL &&
         scores.singleOrNull()?.history?.lastOrNull() == false
 

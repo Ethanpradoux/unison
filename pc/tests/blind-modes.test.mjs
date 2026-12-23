@@ -50,3 +50,16 @@ test("expert accepts titles without square brackets, with or without parentheses
 test("parentheses can be omitted while keeping brackets", () => {
   assert.equal(matchesTitle("Halo [HD]", "Halo (Live) [HD]"), true);
 });
+
+test("pixel requires distinct album names and covers and keeps the right answer", async () => {
+  const { pixelRounds } = await import("../src/lib/blind.ts");
+  const tracks = ["A", "B", "C", "D"].map(album => ({ album, cover: album }));
+  const partial = [...tracks.slice(0, 3), { album: " a ", cover: "X" }, { album: "E", cover: "B" }, { album: "F", cover: "" }];
+  assert.deepEqual(pixelRounds(partial, 5), []);
+  const questions = pixelRounds(tracks, 5);
+  assert.equal(questions.length, 4);
+  for (const q of questions) {
+    assert.equal(new Set(q.choices).size, 4);
+    assert.equal(q.choices[q.correct], q.track.album);
+  }
+});

@@ -1310,4 +1310,12 @@
     <string name="use_a_link_instead">Use a link instead</string>
     <string name="import_your_playlists_and_listen_to">Import your playlists, and listen to tracks YouTube reserves for adult accounts. Sign-in goes through microG RE: Unison never sees your password.</string>
     <string name="mb_from_its_official_page">%1$s MB, from its official page</string>
+    <string name="blitz">Blitz</string>
+    <string name="pixel">Pixel</string>
+    <string name="survival">Survival</string>
+    <string name="blitz_info">30 seconds of play, up to 5 seconds per track.</string>
+    <string name="pixel_info">Guess the album as its cover gets clearer. Requires four distinct albums with artwork.</string>
+    <string name="survival_info">Three lives. Wrong answers and timeouts cost a life. Each round gets shorter.</string>
+    <string name="which_album">Which album?</string>
+    <string name="spectator_out">Eliminated · spectating</string>
 </resources>

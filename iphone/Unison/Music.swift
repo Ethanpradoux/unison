@@ -47,6 +47,8 @@ struct Playback: Decodable {
     var members = [Member]()
     var autoplay = true
     var blind: SharedGame?
+    var myId: String?
+    var clockOffset: Int?
 }
 struct Playlist: Decodable { let pid: Int; let name: String }
 struct Library: Decodable {

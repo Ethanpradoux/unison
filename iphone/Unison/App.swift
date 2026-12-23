@@ -29,7 +29,7 @@ struct UnisonWindow: View {
                     NavigationStack { BlendView() }
                 } else if ProcessInfo.processInfo.arguments.contains("-teams") {
                     NavigationStack {
-                        List { TeamScores(scores:[.init(name:"Lou",points:600),.init(name:"Camille",points:800),.init(name:"Alex",points:400)]) }.navigationTitle("Blind Test")
+                        List { TeamScores(scores:[.init(name: "Lou", memberId: "demo-Lou", points: 600, history: []),.init(name: "Camille", memberId: "demo-Camille", points: 800, history: []),.init(name: "Alex", memberId: "demo-Alex", points: 400, history: [])]) }.navigationTitle("Blind Test")
                     }
                 } else if ProcessInfo.processInfo.arguments.contains("-album") {
                     NavigationStack { Detail(id: "fixture", artist: false).navigationTitle("Solstice") }

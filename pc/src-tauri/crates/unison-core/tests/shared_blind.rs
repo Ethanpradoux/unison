@@ -166,3 +166,62 @@ fn one_different_clip_even_when_the_host_is_selected() {
     tick(&mut s, 24000, false);
     assert_eq!(s.blind.unwrap().scores[0].correct, 1);
 }
+
+#[test]
+fn blitz_counts_only_guess_time_and_cycles_short_playlists() {
+    let mut s = session();
+    s.members.truncate(1);
+    let config = Config { challenge: "blitz".into(), ..Default::default() };
+    start(&mut s, config, vec![round(); 4], 0).unwrap();
+    answer(&mut s, "0", 0, 2, None, 5200);
+    assert_eq!(s.blind.as_ref().unwrap().blitz_used_ms, 1200);
+    for expected in [5000, 5000, 5000, 5000, 5000, 3800] {
+        let next = s.blind.as_ref().unwrap().deadline_ms;
+        tick(&mut s, next, false);
+        let g = s.blind.as_ref().unwrap();
+        assert_eq!(g.deadline_ms - g.round_start_ms, expected);
+        let end = g.deadline_ms;
+        tick(&mut s, end, false);
+    }
+    let next = s.blind.as_ref().unwrap().deadline_ms;
+    tick(&mut s, next, false);
+    assert_eq!(s.blind.unwrap().phase, Phase::Done);
+}
+
+#[test]
+fn eliminated_players_cannot_answer_or_delay_survivors() {
+    let mut s = session();
+    s.members.truncate(2);
+    let config = Config { challenge: "survival".into(), ..Default::default() };
+    start(&mut s, config, vec![round(); 5], 0).unwrap();
+    for i in 0..3 {
+        let g = s.blind.as_ref().unwrap();
+        assert_eq!(g.deadline_ms - g.round_start_ms, 20000 - 2000 * i as i64);
+        let t = g.round_start_ms;
+        answer(&mut s, "0", i, 0, None, t);
+        answer(&mut s, "1", i, 2, None, t);
+        tick(&mut s, t + 7000, false);
+    }
+    let t = s.blind.as_ref().unwrap().round_start_ms;
+    answer(&mut s, "0", 3, 2, None, t);
+    assert!(s.blind.as_ref().unwrap().guesses.is_empty());
+    answer(&mut s, "1", 3, 2, None, t);
+    let g = s.blind.unwrap();
+    assert_eq!(g.phase, Phase::Reveal);
+    assert_eq!(g.scores[0].history.len(), 3);
+}
+
+#[test]
+fn pixel_keeps_only_the_artwork_in_the_ui() {
+    let mut s = session();
+    let mut r = round();
+    r.track.album = "Secret".into();
+    r.track.cover = "art".into();
+    let config = Config { challenge: "pixel".into(), ..Default::default() };
+    start(&mut s, config, vec![r], 0).unwrap();
+    let mut g = s.blind.unwrap();
+    g.redact(true);
+    assert_eq!(g.rounds[0].track.cover, "art");
+    assert!(g.rounds[0].track.album.is_empty());
+    assert_eq!(g.rounds[0].correct, -1);
+}

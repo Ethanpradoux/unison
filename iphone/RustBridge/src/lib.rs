@@ -212,6 +212,10 @@ async fn request(v: Value) -> ResultValue {
                 json!(false)
             }
         }
+        "reopenAudio" => {
+            c.engine.reopen_output();
+            json!(true)
+        }
         "devices" => json!({"target":remote.target(),"devices":remote.devices()}),
         "choose" => {
             if !arg.is_empty() && !remote.devices().iter().any(|d| d.id == arg && d.pickable) {

@@ -89,7 +89,9 @@ pub struct Game {
     pub impostor_id: Option<String>,
 }
 
-fn matches(input: &str, title: &str) -> bool {
+/// Réponse écrite acceptée pour `title` : sans tenir compte de la casse, des accents, de la ponctuation ni des mentions
+/// entre parenthèses ou crochets.
+pub fn matches(input: &str, title: &str) -> bool {
     let normalize = |s: &str| {
         s.to_lowercase()
             .nfd()

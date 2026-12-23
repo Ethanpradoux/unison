@@ -4,6 +4,8 @@ import type { Track } from "./types";
 export const MIN_TRACKS = 4;
 const CHOICES = 4;
 export const REVEAL_MS = 7_000;
+/** Titres essayés par manche de paroles demandée, au plus : chacun demande une recherche. */
+export const LYRIC_TRIES = 4;
 const MIN_OFFSET_MS = 10_000;
 
 export interface Round {

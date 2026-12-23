@@ -47,6 +47,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.lulu.unison.R
 import fr.lulu.unison.session.BlindLogic
+import fr.lulu.unison.library.LocalTrackId
 import fr.lulu.unison.model.BlindConfig
 import fr.lulu.unison.model.BlindGame
 import fr.lulu.unison.model.BlindPhase
@@ -82,7 +83,10 @@ fun BlindSetupSheet(tracks: List<Track>, vm: AppViewModel, onDismiss: () -> Unit
     val nav = LocalNav.current
     val snap by vm.snapshot.collectAsStateWithLifecycle()
     var clip by remember { mutableStateOf(20) }
-    val playable = remember(tracks, clip) { BlindLogic.playable(tracks, clip * 1000L) }
+    // À plusieurs, un fichier de ce téléphone ne peut pas se lire chez les autres.
+    val playable = remember(tracks, clip, snap.shared) {
+        BlindLogic.playable(if (snap.shared) tracks.filterNot { LocalTrackId.isLocal(it.id) } else tracks, clip * 1000L)
+    }
     val limit = minOf(playable.size, BlindLogic.MAX_POOL)
     val roundChoices = remember(playable) {
         (listOf(5, 10, 15, 20, 30).filter { it < limit } + limit)

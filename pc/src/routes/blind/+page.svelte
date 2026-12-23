@@ -100,18 +100,19 @@
       player.toast("Invite au moins deux autres joueurs");
       return;
     }
-    const next = (mode === "Artistes" ? blind.artistRounds : blind.rounds)(source!.tracks, count, seconds * 1000);
+    const next = (mode === "Artistes" ? blind.artistRounds : blind.rounds)(source!.tracks, lyrics ? count * blind.LYRIC_TRIES : count, seconds * 1000);
     if (lyrics) {
       phase = "setup";
       const session = player.snap.sessionId;
       const token = ++request;
       preparing = true;
       const questions: blind.Round[] = [];
-      for (let i = 0; i < next.length; i += 3) {
+      // Un titre sans paroles exploitables est remplacé par un autre.
+      for (let i = 0; i < next.length && questions.length < count; i += 3) {
         const batch = await Promise.all(next.slice(i, i + 3).map(async r =>
           lyricRound(r, await api.lyrics(r.track).catch(() => null), seconds * 1000)));
         if (token !== request) return;
-        for (const q of batch) if (q) questions.push(q);
+        for (const q of batch) if (q && questions.length < count) questions.push(q);
       }
       preparing = false;
       if (session !== player.snap.sessionId || guest) return;

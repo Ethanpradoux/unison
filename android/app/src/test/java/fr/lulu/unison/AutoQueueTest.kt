@@ -79,4 +79,25 @@ class AutoQueueTest {
         repeat(4) { s.send(Cmd.Skip) }
         assertNull(s.current)
     }
+
+    @Test fun `annuler apres vider, meme quand la radio a rempli la file`() = play { s, radio ->
+        radio.answer.complete(listOf(t("x"), t("y"))); delay(50)
+        val undo = s.removePending(Cmd.Clear)!!
+        delay(50)
+        assertEquals(listOf("x", "y"), s.ids)
+        s.send(Cmd.Pause)
+        assertEquals(true, undo())
+        assertEquals(listOf("b", "c", "d"), s.ids)
+        // La radio reprend son rôle si la file est de nouveau vidée.
+        delay(50); s.send(Cmd.Clear); delay(50)
+        assertEquals(listOf("x", "y"), s.ids)
+    }
+
+    @Test fun `annuler n'efface jamais un titre ajoute a la main`() = play { s, radio ->
+        radio.answer.complete(listOf(t("x"))); delay(50)
+        val undo = s.removePending(Cmd.Clear)!!
+        delay(50); s.send(Cmd.AddTrack(t("z")))
+        assertEquals(false, undo())
+        assertEquals(listOf("x", "z"), s.ids)
+    }
 }

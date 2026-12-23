@@ -174,15 +174,26 @@ async fn request(v: Value) -> ResultValue {
         }
         "quiz" => social::quiz(arg, v.get("card"))?,
         "removePending" => {
-            let uid = v["uid"].as_str().map(String::from);
+            // Sans « uids », toute la file.
+            let uids: Option<Vec<String>> = serde_json::from_value(v["uids"].clone())?;
             if remote.target().is_some() {
                 use unison_core::protocol::Cmd;
-                social::route(remote, c, uid.map_or(Cmd::Clear, |uid| Cmd::Remove { uid }))?;
+                let cmds = match uids {
+                    None => vec![Cmd::Clear],
+                    Some(uids) => uids.into_iter().map(|uid| Cmd::Remove { uid }).collect(),
+                };
+                for cmd in cmds {
+                    social::route(remote, c, cmd)?;
+                }
                 Value::Null
             } else {
-                json!(c.remove_pending(uid))
+                json!(c.remove_pending(uids))
             }
         }
+        "matches" => json!(unison_core::blind::matches(
+            v["input"].as_str().unwrap_or_default(),
+            v["title"].as_str().unwrap_or_default()
+        )),
         "undoRemoval" => json!(remote.target().is_none() && c.undo_removal(pid)),
         "autoResume" => {
             use unison_sync::remote::{Action, Player};

@@ -136,7 +136,7 @@ fn undo_keeps_shuffle_and_refuses_to_replace_newer_edits() {
     let (c, _dir) = playing(&rt, "undo");
     c.dispatch(Cmd::Shuffle { on: true });
     let before = c.snapshot();
-    let version = c.remove_pending(Some(before.queue[0].uid.clone())).unwrap();
+    let version = c.remove_pending(Some(vec![before.queue[0].uid.clone()])).unwrap();
     assert!(c.snapshot().queue.is_empty());
     assert!(c.undo_removal(version));
     assert_eq!(c.snapshot().queue, before.queue);
@@ -145,4 +145,55 @@ fn undo_keeps_shuffle_and_refuses_to_replace_newer_edits() {
     let version = c.remove_pending(None).unwrap();
     c.dispatch(Cmd::Shuffle { on: false });
     assert!(!c.undo_removal(version));
+}
+
+#[test]
+fn undo_survives_the_automatic_radio() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (c, _dir) = playing(&rt, "undo-radio");
+    let t = |id: &str| Track { id: id.into(), title: id.into(), artist: "x".into(), duration_ms: 2_000, ..Default::default() };
+    let radio = || Cmd::AddMany { tracks: vec![t("x"), t("y")], play_next: false, auto: true };
+    c.dispatch(Cmd::Pause);
+    let before = c.snapshot();
+    let version = c.remove_pending(None).unwrap();
+    c.apply_as("auto", radio());
+    c.dispatch(Cmd::Seek { position_ms: 500 });
+    assert_eq!(c.snapshot().queue.len(), 2);
+    assert!(c.undo_removal(version));
+    assert_eq!(c.snapshot().queue, before.queue);
+
+    // Un titre ajouté à la main, lui, n'est jamais effacé.
+    let version = c.remove_pending(None).unwrap();
+    c.apply_as("auto", radio());
+    c.dispatch(Cmd::Add { track: t("mine"), play_next: false });
+    assert!(!c.undo_removal(version));
+    assert_eq!(c.snapshot().queue.len(), 3);
+}
+
+#[test]
+fn late_radio_does_not_follow_restored_tracks() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (c, _dir) = playing(&rt, "late-radio");
+    c.dispatch(Cmd::Pause);
+    let before = c.snapshot();
+    let version = c.remove_pending(None).unwrap();
+    assert!(c.undo_removal(version));
+    let uid = before.anchor.item.clone().unwrap().uid;
+    // Sans file à prolonger, la suite trouvée trop tard est ignorée.
+    c.st.lock().unwrap().snap.autoplay = true;
+    c.radio_found(&uid, vec![Track { id: "x".into(), title: "x".into(), ..Default::default() }]);
+    assert_eq!(c.snapshot().queue, before.queue);
+}
+
+#[test]
+fn removing_several_tracks_is_undone_at_once() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (c, _dir) = playing(&rt, "undo-many");
+    let t = |id: &str| Track { id: id.into(), title: id.into(), artist: "x".into(), duration_ms: 2_000, ..Default::default() };
+    c.dispatch(Cmd::AddMany { tracks: vec![t("c"), t("d")], play_next: false, auto: false });
+    let before = c.snapshot();
+    let version = c.remove_pending(Some(vec![before.queue[0].uid.clone(), before.queue[2].uid.clone()])).unwrap();
+    assert_eq!(c.snapshot().queue.len(), 1);
+    assert!(c.undo_removal(version));
+    assert_eq!(c.snapshot().queue, before.queue);
 }

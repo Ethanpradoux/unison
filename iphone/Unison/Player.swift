@@ -155,7 +155,7 @@ struct QueueView: View {
             ForEach(rows, id: \.uid) { row in
                 Button(row.track.title) { music.command("playNow", ["uid": row.uid ?? ""]) }
             }.onDelete { offsets in
-                for i in offsets { music.removePending(rows[i].uid ?? "") }
+                music.removePending(offsets.compactMap { rows[$0].uid })
             }.onMove { from, to in
                 guard let i = from.first, rows.indices.contains(i) else { return }
                 music.command("move", ["uid": rows[i].uid ?? "", "toIndex": to > i ? to-1 : to])

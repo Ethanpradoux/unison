@@ -63,6 +63,25 @@ class BlindModesTest {
         assertEquals(question.correct, revealed.forGuests().blind!!.current!!.correct)
     }
 
+    @Test fun tracksWithoutLyricsAreReplaced() = kotlinx.coroutines.runBlocking {
+        val lines = listOf("été", "hiver", "printemps", "automne").map { fr.lulu.unison.lyrics.LyricLine(5000, "Voici la saison $it") }
+        val many = (1..12).map { Track("$it", "Titre $it", "Artiste $it", durationMs = 180_000) }
+        val sung = many.takeLast(4).map { it.id }
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        val rounds = fr.lulu.unison.session.lyricQuestions(many, BlindConfig(rounds = 4, lyrics = true, clipSeconds = 10)) {
+            asked.incrementAndGet()
+            if (it.id in sung) fr.lulu.unison.lyrics.Lyrics(lines, true, "test") else null
+        }
+        assertEquals(sung.toSet(), rounds.map { it.track.id }.toSet())
+        assertEquals(4, rounds.size)
+        // Des paroles partout : pas une recherche de plus que nécessaire.
+        asked.set(0)
+        val easy = fr.lulu.unison.session.lyricQuestions(many, BlindConfig(rounds = 3, lyrics = true, clipSeconds = 10)) {
+            asked.incrementAndGet(); fr.lulu.unison.lyrics.Lyrics(lines, true, "test")
+        }
+        assertEquals(3, easy.size); assertEquals(3, asked.get())
+    }
+
     @Test fun expertLyricsRequireTheMissingWord() {
         val question = BlindRound(tracks.first(), listOf("été", "hiver", "automne", "printemps"), 0, prompt = "Voici la saison ____")
         val s = SessionSnapshot(members = listOf(Member("1", "Moi", 1, isHost = true)))

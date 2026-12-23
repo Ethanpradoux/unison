@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -78,7 +79,7 @@ fun SearchScreen(vm: AppViewModel) {
     LaunchedEffect(Unit) { if (ui.query.isEmpty()) runCatching { requester.requestFocus() } }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
-        Text("Recherche", style = Type.Hero, color = Ink.Primary, modifier = Modifier.padding(start = Space.Gutter, top = 14.dp, bottom = 12.dp))
+        Text(stringResource(R.string.tab_search), style = Type.Hero, color = Ink.Primary, modifier = Modifier.padding(start = Space.Gutter, top = 14.dp, bottom = 12.dp))
         Row(
             Modifier.fillMaxWidth().padding(horizontal = Space.Gutter).height(50.dp).clip(Radius.Item).background(Ink.FillHover).padding(start = 14.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -86,7 +87,7 @@ fun SearchScreen(vm: AppViewModel) {
             Glyph(R.drawable.ic_search_line, tint = Ink.Secondary, size = 20.dp)
             Spacer(Modifier.width(10.dp))
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                if (ui.query.isEmpty()) Text("Titres, artistes, albums…", style = Type.Row, color = Ink.Tertiary)
+                if (ui.query.isEmpty()) Text(stringResource(R.string.songs_artists_albums), style = Type.Row, color = Ink.Tertiary)
                 BasicTextField(
                     value = ui.query,
                     onValueChange = vm::setQuery,
@@ -98,10 +99,10 @@ fun SearchScreen(vm: AppViewModel) {
                     modifier = Modifier.fillMaxWidth().focusRequester(requester),
                 )
             }
-            if (ui.query.isNotEmpty()) IconBtn(R.drawable.ic_close_line, "Effacer", { vm.setQuery(""); runCatching { requester.requestFocus() } }, size = 42.dp, iconSize = 18.dp, tint = Ink.Secondary)
+            if (ui.query.isNotEmpty()) IconBtn(R.drawable.ic_close_line, stringResource(R.string.clear_text), { vm.setQuery(""); runCatching { requester.requestFocus() } }, size = 42.dp, iconSize = 18.dp, tint = Ink.Secondary)
         }
         LazyRow(Modifier.padding(top = 12.dp, bottom = 6.dp), contentPadding = PaddingValues(horizontal = Space.Gutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(SearchFilter.entries) { f -> Chip(f.label, selected = ui.filter == f && ui.sourceId == null, onClick = { vm.setFilter(f) }) }
+            items(SearchFilter.entries) { f -> Chip(stringResource(f.label), selected = ui.filter == f && ui.sourceId == null, onClick = { vm.setFilter(f) }) }
             // Sources importées activées : leurs titres, cherchés directement chez elles.
             items(sources.filter { it.enabled }, key = { "source:${it.id}" }) { s -> Chip(s.name, selected = ui.sourceId == s.id, onClick = { vm.searchInSource(s.id) }) }
         }
@@ -109,7 +110,7 @@ fun SearchScreen(vm: AppViewModel) {
         val bottom = LocalBottomInset.current + 16.dp
         when {
             ui.query.isBlank() && recent.isNotEmpty() -> LazyColumn(contentPadding = PaddingValues(bottom = bottom)) {
-                item(key = "head") { SectionHeader("Recherches récentes", action = "Effacer", onAction = vm::clearRecentSearches) }
+                item(key = "head") { SectionHeader(stringResource(R.string.recent_searches), action = stringResource(R.string.clear_text), onAction = vm::clearRecentSearches) }
                 items(recent, key = { "r:$it" }) { q ->
                     Row(
                         Modifier.animateItem().fillMaxWidth().height(50.dp).pressable(scale = 0.99f) { submit(q) }.padding(start = Space.Gutter, end = 6.dp),
@@ -118,11 +119,11 @@ fun SearchScreen(vm: AppViewModel) {
                         Glyph(R.drawable.ic_history_line, tint = Ink.Tertiary, size = 18.dp)
                         Spacer(Modifier.width(14.dp))
                         Text(q, style = Type.Row, color = Ink.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        IconBtn(R.drawable.ic_close_line, "Retirer « $q »", { vm.removeRecentSearch(q) }, iconSize = 16.dp, tint = Ink.Tertiary)
+                        IconBtn(R.drawable.ic_close_line, stringResource(R.string.remove_recent_search, q), { vm.removeRecentSearch(q) }, iconSize = 16.dp, tint = Ink.Tertiary)
                     }
                 }
             }
-            ui.query.isBlank() -> Notice("Que veux-tu écouter ?", detail = "Cherche un titre, un artiste, un album ou une playlist sur YouTube Music.", icon = R.drawable.ic_search_line)
+            ui.query.isBlank() -> Notice(stringResource(R.string.what_do_you_want_to_listen_to), detail = stringResource(R.string.search_for_a_track_an_artist_an), icon = R.drawable.ic_search_line)
             !ui.submitted -> LazyColumn(contentPadding = PaddingValues(bottom = bottom)) {
                 items(listOf(ui.query) + ui.suggestions.filter { it != ui.query }) { s ->
                     Row(
@@ -137,8 +138,8 @@ fun SearchScreen(vm: AppViewModel) {
             }
             else -> when (val r = ui.results) {
                 null, Load.Loading -> SkeletonRows()
-                is Load.Failed -> Notice("Recherche impossible", detail = r.message, icon = R.drawable.ic_wifi_line, action = "Réessayer", onAction = { vm.submitSearch() })
-                is Load.Ready -> if (r.value.isEmpty()) Notice("Aucun résultat", detail = "Essaie avec d'autres mots.", icon = R.drawable.ic_search_line)
+                is Load.Failed -> Notice(stringResource(R.string.search_failed), detail = r.message, icon = R.drawable.ic_wifi_line, action = stringResource(R.string.try_again), onAction = { vm.submitSearch() })
+                is Load.Ready -> if (r.value.isEmpty()) Notice(stringResource(R.string.no_results), detail = stringResource(R.string.try_different_words), icon = R.drawable.ic_search_line)
                 else LazyColumn(contentPadding = PaddingValues(bottom = bottom)) {
                     items(r.value, key = { it.key }) { item ->
                         when (item) {

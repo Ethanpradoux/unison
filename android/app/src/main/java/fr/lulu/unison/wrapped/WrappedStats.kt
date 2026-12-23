@@ -1,10 +1,17 @@
 package fr.lulu.unison.wrapped
 
+import androidx.annotation.StringRes
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.Texts
+import fr.lulu.unison.i18n.tr
+import fr.lulu.unison.i18n.trn
 import fr.lulu.unison.model.Track
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
+import java.time.Month
 import java.time.ZoneId
+import java.time.format.TextStyle
 
 /**
  * Période d'un Wrapped : un mois ([month] de 1 à 12) ou une année entière ([month] nul).
@@ -30,22 +37,20 @@ data class WrappedPeriod(val year: Int, val month: Int? = null) {
     /** Nombre de jours de la période. */
     fun days(): Int = if (month == null) first().lengthOfYear() else first().lengthOfMonth()
 
-    val label: String get() = if (month == null) "$year" else "${MONTHS[month - 1]} $year"
+    val label: String get() = if (month == null) "$year" else "${monthName(month)} $year"
 
     /** « en novembre 2026 » ou « en 2026 ». */
-    val during: String get() = "en $label"
+    val during: String get() = tr(R.string.in_period, label)
 
     /** « novembre » ou « 2026 » : le nom court, pour les titres. */
-    val short: String get() = if (month == null) "$year" else MONTHS[month - 1]
+    val short: String get() = if (month == null) "$year" else monthName(month)
 
     companion object {
-        val MONTHS = listOf(
-            "janvier", "février", "mars", "avril", "mai", "juin",
-            "juillet", "août", "septembre", "octobre", "novembre", "décembre",
-        )
+        /** « novembre », « November » : le nom du mois [month] (1 à 12), dans la langue de l'app. */
+        fun monthName(month: Int): String = Month.of(month).getDisplayName(TextStyle.FULL_STANDALONE, Texts.locale.value)
 
         /** « 1er mars », « 2 mars ». */
-        fun day(d: LocalDate): String = "${if (d.dayOfMonth == 1) "1er" else "${d.dayOfMonth}"} ${MONTHS[d.monthValue - 1]}"
+        fun day(d: LocalDate): String = tr(R.string.day_and_month, if (d.dayOfMonth == 1) tr(R.string.first_of_month) else "${d.dayOfMonth}", monthName(d.monthValue))
 
         fun parse(key: String): WrappedPeriod? {
             val parts = key.split('-')
@@ -93,14 +98,18 @@ data class RankedArtist(val name: String, val plays: Int, val minutes: Long, val
 data class RankedTrack(val track: Track, val plays: Int)
 
 /** Le « type d'auditeur » : une étiquette amusante déduite des habitudes de la période. */
-enum class Persona(val title: String, val tagline: String) {
-    Repeater("Le Disque rayé", "Quand un titre te plaît, tu ne le lâches plus."),
-    Loyal("Le Fidèle", "Un artiste, une religion. Le reste n'est que décor."),
-    NightOwl("L'Oiseau de nuit", "La musique, c'est mieux quand la ville dort."),
-    EarlyBird("Le Lève-tôt", "Le matin appartient à ceux qui ont déjà leur playlist."),
-    Explorer("L'Explorateur", "Tu ne t'arrêtes jamais : toujours un nouvel artiste à découvrir."),
-    Marathon("Le Marathonien", "Des jours et des jours d'affilée en musique. Les écouteurs sont ta seconde peau."),
-    Balanced("L'Équilibriste", "Un peu de tout, au bon moment. Un goût sûr."),
+enum class Persona(@param:StringRes private val titleRes: Int, @param:StringRes private val taglineRes: Int) {
+    Repeater(R.string.the_broken_record, R.string.when_you_like_a_track_you_never),
+    Loyal(R.string.the_loyal_one, R.string.one_artist_one_religion_everything_else),
+    NightOwl(R.string.the_night_owl, R.string.music_is_better_when_the_citys_asleep),
+    EarlyBird(R.string.the_early_bird, R.string.the_morning_belongs_to_those_who),
+    Explorer(R.string.the_explorer, R.string.you_never_stop_always_a_new_artist),
+    Marathon(R.string.the_marathoner, R.string.day_after_day_after_day_of_music),
+    Balanced(R.string.the_balanced_one, R.string.a_little_of_everything_at_the_right),
+    ;
+
+    val title: String get() = tr(titleRes)
+    val tagline: String get() = tr(taglineRes)
 }
 
 data class Wrapped(
@@ -267,36 +276,36 @@ object WrappedStats {
     }
 
     /** Une équivalence parlante pour un temps d'écoute. */
-    fun funFact(minutes: Long): String = when {
-        minutes < 60 -> "De quoi écouter ${plural((minutes / 40).toInt().coerceAtLeast(1), "album")} à peu près."
-        minutes < 60 * 24 -> "Soit ${minutes / 60} h de musique, ou environ ${plural((minutes / 40).toInt().coerceAtLeast(1), "album")}."
-        else -> {
-            val d = minutes / (60 * 24)
-            "Soit ${plural(d.toInt(), "jour")} entier${if (d > 1) "s" else ""} de musique sans dormir."
+    fun funFact(minutes: Long): String {
+        val albums = (minutes / 40).toInt().coerceAtLeast(1)
+        return when {
+            minutes < 60 -> trn(R.plurals.n_enough_to_play_about_albums, albums)
+            minutes < 60 * 24 -> trn(R.plurals.n_thats_h_of_music_or_about_albums, albums, minutes / 60)
+            else -> trn(R.plurals.n_thats_full_days_of_music_without_sleep, (minutes / (60 * 24)).toInt())
         }
     }
 
-    fun plural(n: Int, word: String): String = "$n $word" + if (n > 1) "s" else ""
+    /** « 12 écoutes ». */
+    fun playsLabel(n: Int): String = trn(R.plurals.n_plays, n)
 
-    fun dayName(d: DayOfWeek): String = when (d) {
-        DayOfWeek.MONDAY -> "lundi"
-        DayOfWeek.TUESDAY -> "mardi"
-        DayOfWeek.WEDNESDAY -> "mercredi"
-        DayOfWeek.THURSDAY -> "jeudi"
-        DayOfWeek.FRIDAY -> "vendredi"
-        DayOfWeek.SATURDAY -> "samedi"
-        DayOfWeek.SUNDAY -> "dimanche"
-    }
+    fun dayName(d: DayOfWeek): String = d.getDisplayName(TextStyle.FULL_STANDALONE, Texts.locale.value)
+
+    /** Première lettre du jour ou du mois, sous une barre du graphique. */
+    fun dayInitial(d: DayOfWeek): String = dayName(d).take(1).uppercase()
+    fun monthInitial(month: Int): String = WrappedPeriod.monthName(month).take(1).uppercase()
 
     /** « 22 h » ou « 7 h ». */
-    fun hourLabel(h: Int): String = "$h h"
+    fun hourLabel(h: Int): String = tr(R.string.hour_of_day, h)
 }
 
-enum class DayPart(val label: String) {
-    Morning("Le matin"),
-    Afternoon("L'après-midi"),
-    Evening("En soirée"),
-    Night("La nuit"),
+enum class DayPart(@param:StringRes private val labelRes: Int) {
+    Morning(R.string.in_the_morning),
+    Afternoon(R.string.in_the_afternoon),
+    Evening(R.string.in_the_evening),
+    Night(R.string.at_night),
+    ;
+
+    val label: String get() = tr(labelRes)
 }
 
 private fun PlayEventRow.toTrack() = Track(trackId, title, artist, album, cover, durationMs)

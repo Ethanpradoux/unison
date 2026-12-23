@@ -3,7 +3,9 @@ package fr.lulu.unison.session
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import fr.lulu.unison.R
 import fr.lulu.unison.data.Prefs
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.model.JoinInfo
 import fr.lulu.unison.model.Member
 import fr.lulu.unison.model.SessionSnapshot
@@ -54,7 +56,7 @@ class SessionManager(
     var playerPosition: () -> Pair<String, Long>? = { null }
 
     val local = HostSession(
-        me = Member("local", "Moi", 0, isHost = true),
+        me = Member("local", tr(R.string.me), 0, isHost = true),
         initial = restore(),
         playerPosition = { playerPosition() },
     )

@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.provider.Settings
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -51,7 +53,7 @@ class ApkInstaller(private val context: Context) {
             val part = File(target.parentFile, "download.part")
             val sha = MessageDigest.getInstance("SHA-256")
             http.newBuilder().readTimeout(30, TimeUnit.SECONDS).build().newCall(Request.Builder().url(url).build()).execute().use { r ->
-                check(r.isSuccessful) { "Téléchargement refusé (HTTP ${r.code})" }
+                check(r.isSuccessful) { tr(R.string.download_refused_http, r.code) }
                 val body = r.body
                 val total = body.contentLength().takeIf { it > 0 } ?: sizeBytes
                 var done = 0L
@@ -71,10 +73,10 @@ class ApkInstaller(private val context: Context) {
             }
             if (sha256 != null && !sha256.equals(sha.digest().hex(), ignoreCase = true)) {
                 part.delete()
-                error("Fichier corrompu (empreinte différente)")
+                error(tr(R.string.corrupted_file_checksum_mismatch))
             }
             target.delete()
-            check(part.renameTo(target)) { "Impossible d'enregistrer le fichier" }
+            check(part.renameTo(target)) { tr(R.string.couldnt_save_the_file) }
         }
     }
 }

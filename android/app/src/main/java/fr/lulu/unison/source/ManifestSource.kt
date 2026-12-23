@@ -1,6 +1,8 @@
 package fr.lulu.unison.source
 
 import android.util.Log
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.model.Track
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -25,8 +27,8 @@ class ManifestSource(
     override val id = config.id
     override val displayName = config.name
 
-    private val rule = policy.ruleFor(config.baseUrl) ?: error("Adresse de source refusée")
-    private val base: HttpUrl = config.baseUrl.toHttpUrlOrNull() ?: error("Adresse de source invalide")
+    private val rule = policy.ruleFor(config.baseUrl) ?: error(tr(R.string.source_address_refused))
+    private val base: HttpUrl = config.baseUrl.toHttpUrlOrNull() ?: error(tr(R.string.invalid_source_address))
     private val client = AddonClient(http, rule, userAgent)
 
     private class Entry<T>(val value: T, val until: Long)
@@ -53,11 +55,11 @@ class ManifestSource(
             }
         }
     } catch (e: AddonException.NotFound) {
-        SourceHealth.Rejected("Plus de manifest à cette adresse")
+        SourceHealth.Rejected(tr(R.string.no_manifest_at_this_address_anymore))
     } catch (e: AddonException.Rejected) {
-        SourceHealth.Rejected(e.message ?: "Refusée")
+        SourceHealth.Rejected(e.message ?: tr(R.string.refused_short))
     } catch (e: AddonException) {
-        SourceHealth.Unreachable(e.message ?: "Injoignable")
+        SourceHealth.Unreachable(e.message ?: tr(R.string.unreachable))
     }
 
     override suspend fun search(query: String, limit: Int): List<Track> = rows(query).take(limit).map { it.track }
@@ -153,7 +155,7 @@ class ManifestSource(
         private const val DEFAULT_LIFETIME_MS = 30 * 60_000L
         private const val MAX_LIFETIME_MS = 6 * 3_600_000L
         private const val STREAM_TIMEOUT_MS = 10_000L
-        const val NOT_COMPATIBLE = "Cette source exige l'authentification propre à une autre application : elle n'est pas compatible avec Unison"
+        val NOT_COMPATIBLE get() = tr(R.string.this_source_requires_another_apps_own)
 
         /** Ce que montre l'écran de confirmation avant l'ajout d'une source. */
         data class Inspection(
@@ -188,9 +190,9 @@ class ManifestSource(
             val text = try {
                 client.get(check.url.newBuilder().addPathSegment("manifest.json").build(), AddonClient.MAX_MANIFEST_BYTES)
             } catch (e: AddonException.NotFound) {
-                return InspectResult.Refused("Aucun manifest à cette adresse (« /manifest.json » introuvable)")
+                return InspectResult.Refused(tr(R.string.no_manifest_at_this_address_manifest))
             } catch (e: AddonException) {
-                return InspectResult.Refused(e.message ?: "Source injoignable")
+                return InspectResult.Refused(e.message ?: tr(R.string.source_unreachable))
             }
             val manifest = when (val m = AddonFormat.parseManifest(text)) {
                 is AddonFormat.Parsed.Invalid -> return InspectResult.Refused(m.reason)
@@ -214,9 +216,9 @@ class ManifestSource(
                 source.rows(PROBE_QUERY)
                 SourceHealth.Ok
             } catch (e: AddonException.Rejected) {
-                SourceHealth.Rejected(e.message ?: "Recherche refusée")
+                SourceHealth.Rejected(e.message ?: tr(R.string.search_refused))
             } catch (e: AddonException) {
-                SourceHealth.Unreachable(e.message ?: "Recherche impossible")
+                SourceHealth.Unreachable(e.message ?: tr(R.string.search_failed))
             }
             return InspectResult.Ready(Inspection(config, manifest, health))
         }

@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.source.SourceTrackId
 import fr.lulu.unison.library.DownloadState
 import fr.lulu.unison.library.LocalTrackId
@@ -135,42 +137,42 @@ fun TrackMenu(
             if (inPlayer && removeLabel != null && onRemove != null) {
                 SheetAction(R.drawable.ic_delete_line, removeLabel, tint = Ink.Danger) { onRemove(); onDismiss() }
             }
-            if (inPlayer) SheetAction(R.drawable.ic_add_line, "Ajouter à une playlist") { picking = true }
-            if (onSleepTimer != null) SheetAction(R.drawable.ic_time_line, "Minuteur de sommeil", detail = sleepLabel) { onDismiss(); onSleepTimer() }
-            SheetAction(R.drawable.ic_next_fill, "Lire ensuite") { vm.playNext(track); onDismiss() }
-            SheetAction(R.drawable.ic_queue_line, "Ajouter à la file") { vm.addToQueue(track); onDismiss() }
+            if (inPlayer) SheetAction(R.drawable.ic_add_line, stringResource(R.string.add_to_a_playlist)) { picking = true }
+            if (onSleepTimer != null) SheetAction(R.drawable.ic_time_line, stringResource(R.string.sleep_timer), detail = sleepLabel) { onDismiss(); onSleepTimer() }
+            SheetAction(R.drawable.ic_next_fill, stringResource(R.string.play_next)) { vm.playNext(track); onDismiss() }
+            SheetAction(R.drawable.ic_queue_line, stringResource(R.string.add_to_queue)) { vm.addToQueue(track); onDismiss() }
             val hidden by vm.hiddenRecommendations.collectAsStateWithLifecycle()
             val excluded = track.id in hidden
             SheetAction(
                 if (excluded) R.drawable.ic_eye_line else R.drawable.ic_eye_off_line,
-                if (excluded) "Recommander à nouveau ce titre" else "Ne plus me recommander ce titre",
+                if (excluded) stringResource(R.string.recommend_this_track_again) else stringResource(R.string.dont_recommend_this_track),
             ) { vm.toggleRecommendation(track.id); onDismiss() }
             val hiddenArtists by vm.hiddenArtists.collectAsStateWithLifecycle()
             val artistKey = Recommend.mainArtist(track)
             if (artistKey.isNotEmpty()) SheetAction(
                 R.drawable.ic_user_line,
-                if (artistKey in hiddenArtists) "Recommander à nouveau cet artiste" else "Ne plus me recommander cet artiste",
+                if (artistKey in hiddenArtists) stringResource(R.string.recommend_this_artist_again) else stringResource(R.string.dont_recommend_this_artist),
             ) { vm.toggleArtistRecommendation(track); onDismiss() }
             val fav = track.id in favorites
-            SheetAction(if (fav) R.drawable.ic_heart_fill else R.drawable.ic_heart_line, if (fav) "Retirer des favoris" else "Ajouter aux favoris", tint = if (fav) Ink.Accent else Ink.Primary) {
+            SheetAction(if (fav) R.drawable.ic_heart_fill else R.drawable.ic_heart_line, if (fav) stringResource(R.string.remove_from_favorites) else stringResource(R.string.add_to_favorites), tint = if (fav) Ink.Accent else Ink.Primary) {
                 vm.toggleFavorite(track); onDismiss()
             }
-            if (!inPlayer) SheetAction(R.drawable.ic_add_line, "Ajouter à une playlist") { picking = true }
+            if (!inPlayer) SheetAction(R.drawable.ic_add_line, stringResource(R.string.add_to_a_playlist)) { picking = true }
             when {
                 local -> Unit
                 download == null || download.state == DownloadState.FAILED ->
-                    SheetAction(R.drawable.ic_download_line, "Télécharger") { vm.download(listOf(track)); onDismiss() }
+                    SheetAction(R.drawable.ic_download_line, stringResource(R.string.download)) { vm.download(listOf(track)); onDismiss() }
                 download.done ->
-                    SheetAction(R.drawable.ic_downloaded_fill, "Supprimer le téléchargement", tint = Ink.Accent) { vm.removeDownload(track.id); onDismiss() }
+                    SheetAction(R.drawable.ic_downloaded_fill, stringResource(R.string.delete_download), tint = Ink.Accent) { vm.removeDownload(track.id); onDismiss() }
                 else ->
-                    SheetAction(R.drawable.ic_close_line, "Annuler le téléchargement", detail = "${(download.progress * 100).toInt()} %") { vm.removeDownload(track.id); onDismiss() }
+                    SheetAction(R.drawable.ic_close_line, stringResource(R.string.cancel_download), detail = stringResource(R.string.percent, (download.progress * 100).toInt())) { vm.removeDownload(track.id); onDismiss() }
             }
-            SheetAction(R.drawable.ic_radio_line, "Lancer la radio de ce titre") { vm.startRadio(track); onDismiss() }
-            SheetAction(R.drawable.ic_share_line, "Partager") {
+            SheetAction(R.drawable.ic_radio_line, stringResource(R.string.start_this_tracks_radio)) { vm.startRadio(track); onDismiss() }
+            SheetAction(R.drawable.ic_share_line, stringResource(R.string.share)) {
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain")
                     // Un titre d'une source importée ou un fichier n'a pas de lien public : on partage son nom seulement.
                     .putExtra(Intent.EXTRA_TEXT, if (local || SourceTrackId.isSource(track.id)) "${track.title} — ${track.artist}" else "${track.title} — ${track.artist}\nhttps://music.youtube.com/watch?v=${track.id}")
-                context.startActivity(Intent.createChooser(send, "Partager le titre"))
+                context.startActivity(Intent.createChooser(send, tr(R.string.share_track)))
                 onDismiss()
             }
             if (!inPlayer && removeLabel != null && onRemove != null) {
@@ -185,14 +187,14 @@ fun PlaylistPicker(tracks: List<Track>, vm: AppViewModel, onDismiss: () -> Unit)
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     var creating by remember { mutableStateOf(false) }
     if (creating) {
-        TextPrompt("Nouvelle playlist", "Nom de la playlist", confirm = "Créer", onDismiss = { creating = false }) { name ->
+        TextPrompt(stringResource(R.string.new_playlist), stringResource(R.string.playlist_name), confirm = stringResource(R.string.create), onDismiss = { creating = false }) { name ->
             vm.createPlaylist(name, tracks); creating = false; onDismiss()
         }
         return
     }
     Sheet(onDismiss) {
-        Text("Ajouter à une playlist", style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
-        SheetAction(R.drawable.ic_add_line, "Nouvelle playlist") { creating = true }
+        Text(stringResource(R.string.add_to_a_playlist), style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
+        SheetAction(R.drawable.ic_add_line, stringResource(R.string.new_playlist)) { creating = true }
         Column(Modifier.verticalScroll(rememberScrollState())) {
             playlists.forEach { p ->
                 SheetAction(R.drawable.ic_queue_line, p.name, detail = "${p.count}") { vm.addToPlaylist(p, tracks); onDismiss() }
@@ -245,7 +247,7 @@ fun TextPrompt(
         }
         Spacer(Modifier.height(20.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-            GlassButton("Annuler", onDismiss)
+            GlassButton(stringResource(R.string.cancel), onDismiss)
             PrimaryButton(confirm, { onConfirm(value.text.trim()) }, enabled = valid(value.text.trim()))
         }
     }
@@ -259,7 +261,7 @@ fun Confirm(title: String, detail: String, confirm: String, onDismiss: () -> Uni
         Text(detail, style = Type.Body, color = Ink.Secondary)
         Spacer(Modifier.height(20.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-            GlassButton("Annuler", onDismiss)
+            GlassButton(stringResource(R.string.cancel), onDismiss)
             PrimaryButton(confirm, onConfirm)
         }
     }
@@ -273,6 +275,6 @@ fun Alert(title: String, detail: String, onDismiss: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Text(detail, style = Type.Body, color = Ink.Secondary)
         Spacer(Modifier.height(20.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { PrimaryButton("OK", onDismiss) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { PrimaryButton(stringResource(R.string.ok), onDismiss) }
     }
 }

@@ -11,6 +11,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OnboardingTest {
+    init { FileTexts.french() }
+
     private fun a(id: String) = ArtistItem(id, "Artiste $id", "", "")
     private fun ids(list: List<ArtistItem>) = list.map { it.browseId }
 

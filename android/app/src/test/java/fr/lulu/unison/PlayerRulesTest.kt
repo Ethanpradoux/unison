@@ -18,6 +18,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlayerRulesTest {
+    init { FileTexts.french() }
+
     private fun playing(addedBy: String = "moi") =
         SessionSnapshot(anchor = PlayAnchor(item = QueueItem("u", Track(id = "t", title = "Titre", artist = "Artiste"), addedBy)))
 

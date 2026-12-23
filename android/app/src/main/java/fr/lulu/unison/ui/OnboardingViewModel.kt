@@ -6,7 +6,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import fr.lulu.unison.BuildConfig
+import fr.lulu.unison.R
 import fr.lulu.unison.UnisonApp
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.importer.ImportArtists
 import fr.lulu.unison.library.SubscriptionRow
 import fr.lulu.unison.onboarding.Onboarding
@@ -214,7 +216,7 @@ class OnboardingViewModel(app: Application, private val saved: SavedStateHandle)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                Load.Failed("Vérifie ta connexion, puis réessaie.")
+                Load.Failed(tr(R.string.check_your_connection_then_try_again))
             }
         }
     }

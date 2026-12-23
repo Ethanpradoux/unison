@@ -1,5 +1,8 @@
 package fr.lulu.unison.source
 
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
+
 /** Le titre n'a pas de flux lisible (ni chez la source choisie, ni sur YouTube Music). */
 open class StreamUnavailableException(message: String, cause: Throwable? = null) : java.io.IOException(message, cause)
 
@@ -9,7 +12,7 @@ open class StreamUnavailableException(message: String, cause: Throwable? = null)
  */
 class AgeRestrictedException(message: String = AGE_RESTRICTED_MESSAGE, cause: Throwable? = null) : StreamUnavailableException(message, cause)
 
-const val AGE_RESTRICTED_MESSAGE = "Réservé aux adultes sur YouTube : connecte ton compte dans les réglages"
+val AGE_RESTRICTED_MESSAGE get() = tr(R.string.age_restricted_on_youtube_connect_your)
 
 /** Manière dont le flux est servi. Le fichier progressif (une seule ressource HTTP) et DASH sont lus, pas HLS. */
 enum class Transport { PROGRESSIVE, HLS, DASH }

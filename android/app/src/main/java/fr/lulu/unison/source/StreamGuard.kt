@@ -1,5 +1,7 @@
 package fr.lulu.unison.source
 
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.Response
@@ -50,10 +52,10 @@ class StreamGuard {
 
         private fun check(chain: Interceptor.Chain, rule: SourcePolicy.HostRule): Response {
             val url = chain.request().url
-            if (!rule.allows(url)) throw SourceRefusedException("Adresse refusée par la sécurité des sources")
+            if (!rule.allows(url)) throw SourceRefusedException(tr(R.string.address_blocked_by_source_security))
             val address = (chain.connection()?.route()?.socketAddress as? InetSocketAddress)?.address
             if (address != null && !rule.allowsAddress(address, url.host)) {
-                throw SourceRefusedException("Adresse du réseau local refusée")
+                throw SourceRefusedException(tr(R.string.local_network_address_refused))
             }
             return chain.proceed(chain.request())
         }

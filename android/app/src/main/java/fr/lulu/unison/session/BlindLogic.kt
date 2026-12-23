@@ -1,5 +1,6 @@
 package fr.lulu.unison.session
 
+import fr.lulu.unison.i18n.WireText
 import fr.lulu.unison.model.BlindConfig
 import fr.lulu.unison.model.BlindGame
 import fr.lulu.unison.model.BlindGuess
@@ -139,7 +140,7 @@ class BlindLogic(
             val selected = random(s.members.size)
             val choices = s.members.mapIndexed { i, m -> "${i + 1} · ${m.name}" }
             val question = current.copy(choices = choices, correct = selected, offsetMs = 0,
-                prompt = "Qui entend un autre morceau ? Discutez puis votez.")
+                prompt = WireText.IMPOSTOR_PROMPT)
             game.copy(impostorId = s.members[selected].id, rounds = game.rounds.toMutableList().apply { set(game.round, question) })
         }
         val host = s.members.firstOrNull { it.isHost }?.id.orEmpty()

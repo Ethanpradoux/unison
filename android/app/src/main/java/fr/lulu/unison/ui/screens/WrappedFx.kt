@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import fr.lulu.unison.i18n.Texts
 import fr.lulu.unison.ui.LocalReduceMotion
 import fr.lulu.unison.ui.theme.Montserrat
 import fr.lulu.unison.ui.theme.Type
@@ -183,8 +184,8 @@ fun CountUp(
     Text(spaced((target * progress.value).toLong()), style = style, color = color, modifier = modifier, textAlign = TextAlign.Center, maxLines = 1)
 }
 
-/** 12 345 avec une espace insécable. */
-fun spaced(n: Long): String = "%,d".format(java.util.Locale.FRANCE, n).replace(' ', ' ')
+/** « 12 345 » avec une espace insécable, « 12,345 » en anglais. */
+fun spaced(n: Long): String = "%,d".format(Texts.locale.value, n).replace(' ', ' ')
 
 /** Anneau dégradé qui tourne autour d'une pochette. */
 @Composable

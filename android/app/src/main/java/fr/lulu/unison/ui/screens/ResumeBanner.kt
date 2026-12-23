@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -32,16 +33,17 @@ fun ResumeBanner(vm: AppViewModel, modifier: Modifier = Modifier) {
     GlassPanel(modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
         Column {
             Text(
-                // Le nom vient de l'autre appareil : il n'entre jamais dans un modèle de format (« PC 100 % »).
-                "${if (o.live) "En cours" else "Écouté"} sur ${o.deviceName} · ${formatTime(o.positionMs)}",
+                // Le nom vient de l'autre appareil : il est donné en argument, jamais mis dans le modèle (« PC 100 % »).
+                if (o.live) stringResource(R.string.playing_on, o.deviceName, formatTime(o.positionMs))
+                else stringResource(R.string.played_on, o.deviceName, formatTime(o.positionMs)),
                 style = Type.Caption, color = Ink.Tertiary,
             )
             Text(o.track.title, style = Type.Row, color = Ink.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(o.track.artist, style = Type.Caption, color = Ink.Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PrimaryButton("Reprendre ici", { vm.resumeHere() })
-                GlassButton("Ignorer", { vm.dismissResume(o.track.id) })
+                PrimaryButton(stringResource(R.string.resume_here), { vm.resumeHere() })
+                GlassButton(stringResource(R.string.dismiss), { vm.dismissResume(o.track.id) })
             }
         }
     }

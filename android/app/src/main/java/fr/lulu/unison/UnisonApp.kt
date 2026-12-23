@@ -1,6 +1,8 @@
 package fr.lulu.unison
 
 import android.app.Application
+import android.app.LocaleManager
+import android.content.res.Configuration
 import android.util.Log
 import android.database.ContentObserver
 import android.os.Handler
@@ -16,6 +18,7 @@ import fr.lulu.unison.data.Prefs
 import fr.lulu.unison.data.Settings
 import androidx.media3.database.StandaloneDatabaseProvider
 import fr.lulu.unison.artists.Subscriptions
+import fr.lulu.unison.i18n.Texts
 import fr.lulu.unison.importer.DeezerLists
 import fr.lulu.unison.importer.Importer
 import fr.lulu.unison.library.Library
@@ -96,6 +99,12 @@ class AppGraph(private val app: Application) {
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
+    /**
+     * Langue du téléphone, sans le choix de langue fait pour l'app : c'est elle qui règle la région et la langue de
+     * YouTube Music. Passer l'app en anglais ne change donc pas la musique proposée.
+     */
+    private val musicLocale: Locale =
+        app.getSystemService(LocaleManager::class.java).systemLocales.let { if (it.isEmpty) Locale.getDefault() else it[0] }
     val prefs = Prefs(app)
     /** Compte Unison, pour retrouver sa bibliothèque d'un appareil à l'autre. */
     val account = Account(File(app.noBackupFilesDir, "account.json"), http, enabled = !BuildConfig.FOSS)
@@ -104,8 +113,8 @@ class AppGraph(private val app: Application) {
     val youtubeAccount = YouTubeAccountStore(File(app.noBackupFilesDir, "youtube-account.json"))
     val youtube = YouTubeEngine(
         okHttp = http,
-        region = Locale.getDefault().country.ifBlank { "FR" },
-        language = Locale.getDefault().language.ifBlank { "fr" },
+        region = musicLocale.country.ifBlank { "FR" },
+        language = musicLocale.language.ifBlank { "fr" },
         quality = { settings.value.quality },
         cacheDir = File(app.cacheDir, "innertube"),
         signedInCookie = { youtubeAccount.login.value?.cookie },
@@ -447,8 +456,15 @@ class UnisonApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        Texts.start(this)
         graph = AppGraph(this)
         graph.start()
+    }
+
+    /** La langue a changé, dans l'app ou dans les réglages d'Android : ce qui est déjà composé se refait. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        Texts.refresh()
     }
 
     /**

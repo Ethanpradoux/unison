@@ -54,6 +54,12 @@ android {
         }
     }
 
+    // Les deux langues de l'app. Sans ce filtre, les traductions des bibliothèques (allemand, japonais…) feraient croire
+    // à Android que l'app parle ces langues.
+    androidResources {
+        localeFilters += listOf("en", "fr")
+    }
+
     // La liste chiffrée des dépendances qu'AGP ajoute à l'APK : F-Droid la refuse.
     dependenciesInfo {
         includeInApk = false

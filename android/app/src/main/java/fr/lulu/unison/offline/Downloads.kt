@@ -13,7 +13,9 @@ import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
 import androidx.media3.exoplayer.scheduler.Requirements
+import fr.lulu.unison.R
 import fr.lulu.unison.data.Prefs
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.library.DownloadRow
 import fr.lulu.unison.library.DownloadState
 import fr.lulu.unison.library.Library
@@ -130,7 +132,7 @@ class Downloads(
             // Reprise avec une autre qualité ou une autre source : la suite ne se raccorderait pas au début enregistré.
             if (spec.position > 0 && !sameFile(runBlocking { library.download(id) }, stream)) {
                 restart += id
-                throw IOException("Le fichier a changé depuis le début du téléchargement")
+                throw IOException(tr(R.string.the_file_has_changed_since_the_download))
             }
             if (stream.loudnessDb == null) loudness -= id else loudness[id] = stream.loudnessDb
             runBlocking { library.setDownloadFormat(id, stream) }

@@ -1,6 +1,9 @@
 package fr.lulu.unison.session
 
 import android.util.Log
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.WireText
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.model.Track
 import fr.lulu.unison.model.JoinInfo
 import fr.lulu.unison.model.Member
@@ -219,16 +222,16 @@ class HostSession(
             withTimeout(10_000) { conn.incoming.receive() } as? Msg.Hello
         } catch (_: Throwable) { null }
         if (hello == null || hello.secret != info.secret) {
-            runCatching { conn.send(Msg.Rejected("Code de session invalide")); conn.close() }; return
+            runCatching { conn.send(Msg.Rejected(WireText.BAD_CODE)); conn.close() }; return
         }
         if (hello.v != JoinInfo.PROTOCOL) {
-            runCatching { conn.send(Msg.Rejected("Mets Unison à jour pour rejoindre cette session")); conn.close() }; return
+            runCatching { conn.send(Msg.Rejected(WireText.OUTDATED)); conn.close() }; return
         }
         // Une copie de l'app garde l'identifiant de l'original : l'accepter remplacerait l'hôte dans la liste.
         if (hello.deviceId == me.id) {
-            runCatching { conn.send(Msg.Rejected("Cet appareil a le même identifiant que l'hôte")); conn.close() }; return
+            runCatching { conn.send(Msg.Rejected(WireText.SAME_ID)); conn.close() }; return
         }
-        val member = Member(hello.deviceId, hello.name.take(24).ifBlank { "Invité" }, hello.color)
+        val member = Member(hello.deviceId, hello.name.take(24).ifBlank { tr(R.string.guest) }, hello.color)
         // Tant qu'on était seul, l'ancre suivait le lecteur de loin : on la remet d'aplomb avant de la partager.
         playerPosition()?.let { (uid, pos) -> reanchor(uid, pos) }
         mutate { s ->
@@ -324,8 +327,8 @@ class ClientSession private constructor(
             // ancien que celui qu'on a (même session) est ignoré, sinon l'invité resterait sur une file périmée.
             is Msg.State -> if (msg.snapshot.sessionId != state.value.sessionId || msg.snapshot.version >= state.value.version) state.value = msg.snapshot
             is Msg.Pong -> clock.addSample(msg.clientTime, msg.hostTime, System.currentTimeMillis())
-            is Msg.Rejected -> { _status.value = LinkStatus.Lost(msg.reason); return@launch }
-            Msg.Bye -> { _status.value = LinkStatus.Lost("${info.hostName} a terminé la session"); return@launch }
+            is Msg.Rejected -> { _status.value = LinkStatus.Lost(WireText.localized(msg.reason)); return@launch }
+            Msg.Bye -> { _status.value = LinkStatus.Lost(tr(R.string.ended_the_session, info.hostName)); return@launch }
             else -> Unit
         }
         if (!leaving) reconnect()
@@ -349,7 +352,7 @@ class ClientSession private constructor(
                 Log.w("UnisonClient", "reconnexion $attempt", t)
             }
         }
-        _status.value = LinkStatus.Lost("Connexion perdue avec ${info.hostName}")
+        _status.value = LinkStatus.Lost(tr(R.string.lost_connection_to, info.hostName))
     }
 
     override fun send(cmd: Cmd) {
@@ -376,12 +379,12 @@ class ClientSession private constructor(
                     m
                 }
             } catch (e: Throwable) {
-                c.close(); throw TransportException("${info.hostName} ne répond pas", e)
+                c.close(); throw TransportException(tr(R.string.isnt_responding, info.hostName), e)
             }
             return when (reply) {
                 is Msg.Welcome -> c to reply
-                is Msg.Rejected -> { c.close(); throw TransportException(reply.reason) }
-                else -> { c.close(); throw TransportException("Réponse inattendue de l'hôte") }
+                is Msg.Rejected -> { c.close(); throw TransportException(WireText.localized(reply.reason)) }
+                else -> { c.close(); throw TransportException(tr(R.string.unexpected_response_from_the_host)) }
             }
         }
 

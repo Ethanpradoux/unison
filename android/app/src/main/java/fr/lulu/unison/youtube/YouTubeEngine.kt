@@ -1,5 +1,6 @@
 package fr.lulu.unison.youtube
 
+import androidx.annotation.StringRes
 import com.metrolist.innertubex.InnerTube
 import com.metrolist.innertubex.bodyAsTextLimited
 import com.metrolist.innertubex.cipher.PlayerConfigRepository
@@ -12,6 +13,8 @@ import com.metrolist.innertubex.extraction.YtConfigParserImpl
 import com.metrolist.innertubex.models.YouTubeClient
 import com.metrolist.innertubex.models.YouTubeLocale
 import com.metrolist.innertubex.extraction.StreamResolveException
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.source.AgeRestrictedException
 import fr.lulu.unison.source.StreamUnavailableException
 import kotlinx.coroutines.withTimeoutOrNull
@@ -58,7 +61,11 @@ class ResolvedStream(
     override fun toString() = "ResolvedStream($videoId, itag=$itag, $mimeType)"
 }
 
-enum class Quality(val label: String) { HIGH("Élevée"), LOW("Économie de données") }
+enum class Quality(@param:StringRes private val labelRes: Int) {
+    HIGH(R.string.high), LOW(R.string.data_saver);
+
+    val label: String get() = tr(labelRes)
+}
 
 /**
  * Accès à YouTube Music par son API interne (InnerTubeX, le moteur de Metrolist) :
@@ -228,8 +235,8 @@ class YouTubeEngine(
                 val cookie = signedInCookie() ?: throw AgeRestrictedException(cause = e)
                 return@withContext extractSignedIn(videoId, cookie)
             }
-            throw StreamUnavailableException("Titre indisponible", e)
-        } ?: throw StreamUnavailableException("Titre indisponible")
+            throw StreamUnavailableException(tr(R.string.track_unavailable), e)
+        } ?: throw StreamUnavailableException(tr(R.string.track_unavailable))
         s.toResolved(videoId)
     }
 
@@ -278,7 +285,7 @@ class YouTubeEngine(
         throw AgeRestrictedException(
             when ((last as? StreamResolveException)?.reason) {
                 StreamResolveException.Reason.AGE_RESTRICTED -> AGE_UNVERIFIED_MESSAGE
-                StreamResolveException.Reason.NETWORK -> "Pas de réseau"
+                StreamResolveException.Reason.NETWORK -> tr(R.string.no_network)
                 else -> SIGNED_IN_FAILED_MESSAGE
             },
             last,
@@ -286,7 +293,7 @@ class YouTubeEngine(
     }
 
     private fun com.metrolist.innertubex.extraction.ExtractedStream.toResolved(videoId: String): ResolvedStream {
-        if (!audioUrl.startsWith("https://")) throw StreamUnavailableException("Format de flux non pris en charge")
+        if (!audioUrl.startsWith("https://")) throw StreamUnavailableException(tr(R.string.stream_format_not_supported))
         val s = this
         return ResolvedStream(
             videoId = videoId,
@@ -361,8 +368,8 @@ class YouTubeEngine(
         val ANONYMOUS_FALLBACK_CLIENTS = listOf("TVHTML5_SAMSUNG")
         /** Clients qui donnent un flux direct à un compte connecté (vérifié en novembre 2026). */
         val SIGNED_IN_CLIENTS = listOf("TVHTML5_DOWNGRADED", "TVHTML5_SAMSUNG", "WEB_CREATOR")
-        const val AGE_UNVERIFIED_MESSAGE = "Ton compte YouTube n'a pas confirmé que tu es majeur"
-        const val SIGNED_IN_FAILED_MESSAGE = "YouTube refuse ce titre même avec ton compte : reconnecte-le dans les réglages"
+        val AGE_UNVERIFIED_MESSAGE get() = tr(R.string.your_youtube_account_hasnt_confirmed)
+        val SIGNED_IN_FAILED_MESSAGE get() = tr(R.string.youtube_refuses_this_track_even_with)
         const val DEFAULT_LIFETIME_MS = 5 * 3_600_000L
         const val MAX_RESPONSE_BYTES = 4 * 1024 * 1024
         val RawJson = Json { ignoreUnknownKeys = true }

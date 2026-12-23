@@ -5,6 +5,8 @@ import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.update.ApkInstaller
 import fr.lulu.unison.update.ApkTarget
 import fr.lulu.unison.update.GhRelease
@@ -86,7 +88,7 @@ class MicroGInstaller(private val context: Context, private val http: OkHttpClie
 
     private fun find(): Release = latest ?: run {
         val gh = GitHub.latest(http, MicroGRelease.REPO)
-        val release = gh?.let { MicroGRelease.pick(it, Build.SUPPORTED_ABIS.first()) } ?: error("Aucune version sûre de microG RE n'a été trouvée.")
+        val release = gh?.let { MicroGRelease.pick(it, Build.SUPPORTED_ABIS.first()) } ?: error(tr(R.string.no_safe_version_of_microg_re_was))
         release.also { latest = it; _sizeBytes.value = it.sizeBytes }
     }
 
@@ -99,7 +101,7 @@ class MicroGInstaller(private val context: Context, private val http: OkHttpClie
         // en quelques secondes ; passé ce délai, on rend la main (un succès tardif sera quand même noté).
         if (!installed && s == MicroGState.Installing) waiting = scope.launch {
             delay(INSTALL_WAIT_MS)
-            _state.compareAndSet(MicroGState.Installing, MicroGState.Failed("L'installation n'a pas abouti."))
+            _state.compareAndSet(MicroGState.Installing, MicroGState.Failed(tr(R.string.the_installation_didnt_complete)))
         }
         if (installed) { if (s != MicroGState.Installed) finished() } else if (s == MicroGState.Installed) _state.value = MicroGState.Absent
     }
@@ -148,8 +150,8 @@ class MicroGInstaller(private val context: Context, private val http: OkHttpClie
 
     private fun verify(file: File) {
         val info = context.packageManager.getPackageArchiveInfo(file.path, PackageManager.GET_SIGNING_CERTIFICATES)
-        check(info != null && info.packageName == MicroGRelease.PACKAGE) { "Ce fichier n'est pas microG RE." }
-        check(MicroGRelease.isTrusted(info.signingInfo?.apkContentsSigners.orEmpty().map { it.toByteArray() })) { "La signature de microG RE n'est pas celle attendue." }
+        check(info != null && info.packageName == MicroGRelease.PACKAGE) { tr(R.string.this_file_isnt_microg_re) }
+        check(MicroGRelease.isTrusted(info.signingInfo?.apkContentsSigners.orEmpty().map { it.toByteArray() })) { tr(R.string.microg_res_signature_isnt_the_expected) }
     }
 
     /** Résultat renvoyé par le système (voir [fr.lulu.unison.update.UpdateInstallReceiver]). */
@@ -157,11 +159,11 @@ class MicroGInstaller(private val context: Context, private val http: OkHttpClie
         when (status) {
             PackageInstaller.STATUS_SUCCESS -> finished()
             // Le fichier reste là : réessayer ne le télécharge pas de nouveau.
-            PackageInstaller.STATUS_FAILURE_ABORTED -> _state.value = MicroGState.Failed("L'installation a été annulée.")
+            PackageInstaller.STATUS_FAILURE_ABORTED -> _state.value = MicroGState.Failed(tr(R.string.the_installation_was_canceled))
             else -> {
                 Log.w(TAG, "installation refusée ($status) : $message")
                 clean()
-                _state.value = MicroGState.Failed("Android a refusé l'installation.")
+                _state.value = MicroGState.Failed(tr(R.string.android_refused_the_installation))
             }
         }
     }
@@ -175,7 +177,7 @@ class MicroGInstaller(private val context: Context, private val http: OkHttpClie
                 if (MicroG.installed(context)) { _state.value = MicroGState.Installed; return@launch }
                 delay(500)
             }
-            _state.value = MicroGState.Failed("microG RE est installé, mais ne répond pas. Ouvre-le une fois, puis réessaie.")
+            _state.value = MicroGState.Failed(tr(R.string.microg_re_is_installed_but_not))
         }
     }
 
@@ -183,7 +185,7 @@ class MicroGInstaller(private val context: Context, private val http: OkHttpClie
         Log.w(TAG, "microG", e)
         clean()
         latest = null
-        _state.value = MicroGState.Failed((e as? IllegalStateException)?.message ?: "Téléchargement impossible, vérifie ta connexion.")
+        _state.value = MicroGState.Failed((e as? IllegalStateException)?.message ?: tr(R.string.download_failed_check_your_connection))
     }
 
     private fun clean() { runCatching { dir.listFiles()?.forEach { it.delete() } } }

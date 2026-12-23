@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import androidx.annotation.StringRes
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import android.view.ViewTreeObserver
 import android.view.View
@@ -40,6 +42,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntOffset
 import fr.lulu.unison.BuildConfig
+import fr.lulu.unison.i18n.Texts
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.ui.components.PlayPauseButton
 import kotlinx.coroutines.launch
 import androidx.compose.animation.core.tween
@@ -184,6 +188,8 @@ class MainActivity : ComponentActivity() {
         // Avec les trois boutons, garde le voile du système derrière eux.
         window.isNavigationBarContrastEnforced = true
         super.onCreate(savedInstanceState)
+        // Un changement de langue recrée l'activité : les textes de l'app doivent déjà suivre.
+        Texts.refresh()
         if (savedInstanceState == null) read(intent)
         onboarding.decide(openedByLink = incoming != null)
         holdSplash()
@@ -240,10 +246,10 @@ private val nearbyPermissions = arrayOf(
     Manifest.permission.NEARBY_WIFI_DEVICES,
 )
 
-private enum class Tab(val route: String, val label: String, val line: Int, val fill: Int) {
-    Home("home", "Accueil", R.drawable.ic_home_line, R.drawable.ic_home_fill),
-    Search("search", "Recherche", R.drawable.ic_search_line, R.drawable.ic_search_fill),
-    Library("library", "Bibliothèque", R.drawable.ic_library_line, R.drawable.ic_library_fill),
+private enum class Tab(val route: String, @param:StringRes val label: Int, val line: Int, val fill: Int) {
+    Home("home", R.string.tab_home, R.drawable.ic_home_line, R.drawable.ic_home_fill),
+    Search("search", R.string.tab_search, R.drawable.ic_search_line, R.drawable.ic_search_fill),
+    Library("library", R.string.tab_library, R.drawable.ic_library_line, R.drawable.ic_library_fill),
 }
 
 /** Verre posé sur le contenu qui défile : flou de ce qu'il y a derrière, voile sombre, liseré. */
@@ -312,7 +318,7 @@ private fun App(vm: AppViewModel, onboarding: OnboardingViewModel, incoming: Str
         val info = JoinInfo.parse(raw) ?: return false
         scanning = false; togetherOpen = true
         if (BuildConfig.FOSS && info.transport == TransportKind.NEARBY) {
-            vm.toast("Cette session utilise Nearby, absent de la version FOSS. Demande une invitation « Sur le même Wi-Fi ».")
+            vm.toast(tr(R.string.this_session_uses_nearby_which_the_foss))
             return true
         }
         withTransportPermissions(info.transport) { vm.join(info) }
@@ -332,10 +338,10 @@ private fun App(vm: AppViewModel, onboarding: OnboardingViewModel, incoming: Str
         onboarding.postpone()
         // Le quiz Wrapped d'un ami (lien unison://wrapped?d=…), reçu par un partage ou ouvert depuis un message.
         WrappedShare.extract(text)?.let { data ->
-            if (WrappedShare.decode(data) != null) navController.navigate("quiz/${Uri.encode(data)}") else vm.toast("Quiz illisible")
+            if (WrappedShare.decode(data) != null) navController.navigate("quiz/${Uri.encode(data)}") else vm.toast(tr(R.string.unreadable_quiz))
             return@LaunchedEffect
         }
-        if (!join(text) && !vm.handleIncoming(text)) vm.toast("Lien non reconnu")
+        if (!join(text) && !vm.handleIncoming(text)) vm.toast(tr(R.string.link_not_recognized))
         else if (JoinInfo.inspect(text) is JoinInfo.Companion.Parsed.Outdated) togetherOpen = true
     }
 
@@ -555,7 +561,7 @@ private fun MiniPlayer(vm: AppViewModel, track: Track, onOpen: () -> Unit) {
                 }
             }
             PlayPauseButton(playing, buffering = player.buffering && playing, onClick = vm::togglePlay, modifier = Modifier.size(44.dp), iconSize = 26.dp)
-            IconBtn(R.drawable.ic_next_fill, "Suivant", { vm.send(Cmd.Skip) }, iconSize = 24.dp)
+            IconBtn(R.drawable.ic_next_fill, tr(R.string.next_track_button), { vm.send(Cmd.Skip) }, iconSize = 24.dp)
         }
         if (duration > 0) {
             // Calque à part : l'avancement redessine ces 2 dp, pas le verre flouté du mini-lecteur.
@@ -676,7 +682,7 @@ private fun BottomBar(navController: NavHostController, backdrop: Backdrop) {
                         Modifier.graphicsLayer { scaleX = bounce.value; scaleY = bounce.value },
                         tint = if (isSelected) Ink.Primary else Ink.Tertiary, size = 24.dp,
                     )
-                    Text(tab.label, style = Type.Caption, color = if (isSelected) Ink.Primary else Ink.Tertiary, modifier = Modifier.padding(top = 2.dp))
+                    Text(stringResource(tab.label), style = Type.Caption, color = if (isSelected) Ink.Primary else Ink.Tertiary, modifier = Modifier.padding(top = 2.dp))
                 }
             }
         }

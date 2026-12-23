@@ -26,10 +26,12 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.source.SourceHealth
 import fr.lulu.unison.source.SourcePolicy
 import fr.lulu.unison.ui.AddSourceUi
@@ -84,10 +86,10 @@ fun SourcesPanel(vm: AppViewModel) {
     fun move(from: Int, to: Int) = vm.reorderSources(sources.map { it.id }.toMutableList().apply { add(to, removeAt(from)) })
 
     GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
-        Text("D'où vient le son", style = Type.Row, color = Ink.Primary)
+        Text(stringResource(R.string.where_the_sound_comes_from), style = Type.Row, color = Ink.Primary)
         Text(
-            if (sources.isEmpty()) "Tout vient de YouTube Music. Ajoute une source pour y lire les titres qu'elle propose."
-            else "Chaque titre est demandé à la première source, puis à la suivante si elle ne l'a pas ou ne répond pas. Glisse-les pour changer l'ordre. L'accueil, les artistes, les albums et la radio restent ceux de YouTube Music.",
+            if (sources.isEmpty()) stringResource(R.string.everything_comes_from_youtube_music_add)
+            else stringResource(R.string.each_track_is_requested_from_the_first),
             style = Type.Caption, color = Ink.Tertiary,
         )
         Spacer(Modifier.height(8.dp))
@@ -106,10 +108,10 @@ fun SourcesPanel(vm: AppViewModel) {
                         handle = if (sources.size < 2) null else Modifier
                             .draggableHandle(onDragStarted = { haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) })
                             .semantics {
-                                contentDescription = "Déplacer ${s.name}"
+                                contentDescription = tr(R.string.move, s.name)
                                 customActions = listOfNotNull(
-                                    if (index > 0) CustomAccessibilityAction("Monter") { move(index, index - 1); true } else null,
-                                    if (index < sources.lastIndex) CustomAccessibilityAction("Descendre") { move(index, index + 1); true } else null,
+                                    if (index > 0) CustomAccessibilityAction(tr(R.string.move_up)) { move(index, index - 1); true } else null,
+                                    if (index < sources.lastIndex) CustomAccessibilityAction(tr(R.string.move_down)) { move(index, index + 1); true } else null,
                                 )
                             },
                     )
@@ -123,7 +125,7 @@ fun SourcesPanel(vm: AppViewModel) {
             Box(Modifier.padding(vertical = 10.dp).fillMaxWidth().height(0.5.dp).background(Ink.Hairline))
             Row(
                 Modifier.fillMaxWidth()
-                    .semantics(mergeDescendants = true) { role = Role.Switch; stateDescription = if (on) "Activé" else "Désactivé" }
+                    .semantics(mergeDescendants = true) { role = Role.Switch; stateDescription = if (on) tr(R.string.state_on) else tr(R.string.state_off) }
                     .pressable(scale = 0.99f) { if (!alone) vm.setFallbackToYouTube(!settings.fallbackToYouTube) }
                     .padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -132,9 +134,9 @@ fun SourcesPanel(vm: AppViewModel) {
                     Text("YouTube Music", style = Type.Row, color = Ink.Primary)
                     Text(
                         when {
-                            alone -> "Aucune source activée : tout vient d'ici."
-                            on -> "En dernier recours. À plusieurs, tout le monde l'utilise pour rester synchronisé."
-                            else -> "Désactivé : un titre absent de tes sources ne se lit pas. À plusieurs, tout le monde l'utilise quand même."
+                            alone -> stringResource(R.string.no_source_turned_on_everything_comes)
+                            on -> stringResource(R.string.as_a_last_resort_in_a_group)
+                            else -> stringResource(R.string.off_a_track_missing_from_your_sources)
                         },
                         style = Type.Caption, color = Ink.Tertiary,
                     )
@@ -143,7 +145,7 @@ fun SourcesPanel(vm: AppViewModel) {
             }
         }
         Spacer(Modifier.height(10.dp))
-        GlassButton("Ajouter une source", vm::startAddSource, Modifier.fillMaxWidth(), icon = R.drawable.ic_add_line)
+        GlassButton(stringResource(R.string.add_a_source), vm::startAddSource, Modifier.fillMaxWidth(), icon = R.drawable.ic_add_line)
     }
 
     val adding by vm.addSource.collectAsStateWithLifecycle()
@@ -151,15 +153,15 @@ fun SourcesPanel(vm: AppViewModel) {
 
     removing?.let { s ->
         DialogCard({ removing = null }) {
-            Text("Retirer « ${s.name} » ?", style = Type.Heading, color = Ink.Primary)
+            Text(stringResource(R.string.remove_source_question, s.name), style = Type.Heading, color = Ink.Primary)
             Text(
-                "Les titres trouvés dans cette source restent dans ta bibliothèque ; ils se liront sur tes autres sources ou sur YouTube Music quand c'est possible.",
+                stringResource(R.string.tracks_found_in_this_source_stay_in),
                 style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(top = 8.dp),
             )
             Spacer(Modifier.height(20.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-                GlassButton("Annuler", { removing = null })
-                PrimaryButton("Retirer", { vm.removeSource(s.id); removing = null })
+                GlassButton(stringResource(R.string.cancel), { removing = null })
+                PrimaryButton(stringResource(R.string.remove), { vm.removeSource(s.id); removing = null })
             }
         }
     }
@@ -176,7 +178,7 @@ private fun SourceRow(
             if (handle != null) Box(handle.size(40.dp), contentAlignment = Alignment.CenterStart) { Glyph(R.drawable.ic_handle_line, tint = Ink.Tertiary, size = 20.dp) }
             Row(
                 Modifier.weight(1f)
-                    .semantics(mergeDescendants = true) { role = Role.Switch; stateDescription = if (s.enabled) "Activée" else "Désactivée" }
+                    .semantics(mergeDescendants = true) { role = Role.Switch; stateDescription = if (s.enabled) tr(R.string.state_on_feminine) else tr(R.string.state_off_feminine) }
                     .pressable(scale = 0.99f, onClick = onToggle).padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -186,11 +188,11 @@ private fun SourceRow(
                         listOfNotNull(s.version.ifBlank { null }?.let { "v$it" }, hostOf(s.baseUrl)).joinToString(" · "),
                         style = Type.Caption, color = Ink.Tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
-                    if (s.enabled) HealthLine(health) else Text("Désactivée", style = Type.Caption, color = Ink.Tertiary)
+                    if (s.enabled) HealthLine(health) else Text(stringResource(R.string.state_off_feminine), style = Type.Caption, color = Ink.Tertiary)
                 }
                 Toggle(s.enabled)
             }
-            IconBtn(R.drawable.ic_delete_line, "Retirer ${s.name}", onRemove, size = 40.dp, iconSize = 18.dp, tint = Ink.Tertiary)
+            IconBtn(R.drawable.ic_delete_line, stringResource(R.string.remove_source_description, s.name), onRemove, size = 40.dp, iconSize = 18.dp, tint = Ink.Tertiary)
         }
         if (s.enabled && s.qualityOptions.size > 1) {
             val picked = s.pickedQuality ?: s.defaults["quality"]
@@ -208,10 +210,10 @@ private fun SourceRow(
 @Composable
 private fun HealthLine(h: SourceHealth?) {
     val (text, color) = when (h) {
-        null -> "Test en cours…" to Ink.Tertiary
-        SourceHealth.Ok -> "En ligne" to Ink.Accent
-        is SourceHealth.Unreachable -> "Injoignable : ${h.reason}" to Ink.Secondary
-        is SourceHealth.Rejected -> "Refusée : ${h.reason}" to Ink.Danger
+        null -> stringResource(R.string.testing) to Ink.Tertiary
+        SourceHealth.Ok -> stringResource(R.string.online) to Ink.Accent
+        is SourceHealth.Unreachable -> stringResource(R.string.unreachable_because, h.reason) to Ink.Secondary
+        is SourceHealth.Rejected -> stringResource(R.string.refused_because, h.reason) to Ink.Danger
     }
     Text(text, style = Type.Caption, color = color, maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
@@ -225,9 +227,9 @@ private fun AddSourceDialog(ui: AddSourceUi, vm: AppViewModel) {
             var value by remember(ui) { mutableStateOf(TextFieldValue(ui.url, TextRange(ui.url.length))) }
             val requester = remember { FocusRequester() }
             LaunchedEffect(Unit) { runCatching { requester.requestFocus() } }
-            Text("Ajouter une source", style = Type.Heading, color = Ink.Primary)
+            Text(stringResource(R.string.add_a_source), style = Type.Heading, color = Ink.Primary)
             Text(
-                "Adresse du manifest de la source (https://…, ou http://127.0.0.1… pour une app de ce téléphone). Unison lit son manifest et fait une recherche d'essai avant de te demander confirmation.",
+                stringResource(R.string.address_of_the_sources_manifest_https),
                 style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(top = 6.dp),
             )
             Spacer(Modifier.height(14.dp))
@@ -247,33 +249,33 @@ private fun AddSourceDialog(ui: AddSourceUi, vm: AppViewModel) {
             ui.error?.let { Text(it, style = Type.Caption, color = Ink.Danger, modifier = Modifier.padding(top = 8.dp)) }
             Spacer(Modifier.height(20.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-                GlassButton("Annuler", vm::dismissAddSource)
-                PrimaryButton("Vérifier", { vm.inspectSource(value.text) }, enabled = value.text.isNotBlank())
+                GlassButton(stringResource(R.string.cancel), vm::dismissAddSource)
+                PrimaryButton(stringResource(R.string.check), { vm.inspectSource(value.text) }, enabled = value.text.isNotBlank())
             }
         }
         is AddSourceUi.Checking -> DialogCard(vm::dismissAddSource) {
-            Text("Vérification de la source…", style = Type.Heading, color = Ink.Primary)
+            Text(stringResource(R.string.checking_the_source), style = Type.Heading, color = Ink.Primary)
             Text(hostOf(ui.url.trim()), style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp))
             Spinner()
             Spacer(Modifier.height(16.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { GlassButton("Annuler", vm::dismissAddSource) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { GlassButton(stringResource(R.string.cancel), vm::dismissAddSource) }
         }
         is AddSourceUi.Confirm -> DialogCard(vm::dismissAddSource) {
             val c = ui.inspection.config
             val m = ui.inspection.manifest
             val ok = ui.inspection.health == SourceHealth.Ok
-            Text("Ajouter « ${c.name} » ?", style = Type.Heading, color = Ink.Primary)
+            Text(stringResource(R.string.add_source_question, c.name), style = Type.Heading, color = Ink.Primary)
             Column(Modifier.padding(top = 12.dp).heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
-                Fact("Nom", c.name)
-                Fact("Identifiant", m.id)
-                Fact("Version", c.version.ifBlank { "non indiquée" })
-                Fact("Adresse", c.baseUrl)
-                Fact("Fonctions", (m.resources.ifEmpty { listOf("search", "stream") }).joinToString(", "))
-                Fact("Téléchargements", if (c.allowDownloads) "autorisés" else "non autorisés par la source")
-                Fact("Test de santé", when (val h = ui.inspection.health) {
-                    SourceHealth.Ok -> "réussi"
-                    is SourceHealth.Unreachable -> "échec : ${h.reason}"
-                    is SourceHealth.Rejected -> "échec : ${h.reason}"
+                Fact(stringResource(R.string.name), c.name)
+                Fact(stringResource(R.string.identifier), m.id)
+                Fact(stringResource(R.string.version), c.version.ifBlank { stringResource(R.string.not_specified) })
+                Fact(stringResource(R.string.address), c.baseUrl)
+                Fact(stringResource(R.string.features), (m.resources.ifEmpty { listOf("search", "stream") }).joinToString(", "))
+                Fact(stringResource(R.string.download_channel), if (c.allowDownloads) stringResource(R.string.allowed) else stringResource(R.string.not_allowed_by_the_source))
+                Fact(stringResource(R.string.health_check), when (val h = ui.inspection.health) {
+                    SourceHealth.Ok -> stringResource(R.string.passed)
+                    is SourceHealth.Unreachable -> stringResource(R.string.failed, h.reason)
+                    is SourceHealth.Rejected -> stringResource(R.string.failed, h.reason)
                 }, if (ok) Ink.Accent else Ink.Danger)
                 Box(Modifier.padding(top = 12.dp).fillMaxWidth().clip(Radius.Control).background(Ink.Fill).padding(12.dp)) {
                     Text(SOURCE_WARNING, style = Type.Caption, color = Ink.Secondary)
@@ -281,8 +283,8 @@ private fun AddSourceDialog(ui: AddSourceUi, vm: AppViewModel) {
             }
             Spacer(Modifier.height(18.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-                GlassButton("Annuler", vm::dismissAddSource)
-                PrimaryButton("Ajouter", vm::confirmSource, enabled = ok)
+                GlassButton(stringResource(R.string.cancel), vm::dismissAddSource)
+                PrimaryButton(stringResource(R.string.add), vm::confirmSource, enabled = ok)
             }
         }
     }
@@ -297,10 +299,8 @@ private fun Fact(label: String, value: String, color: Color = Ink.Primary) {
 }
 
 /** Avertissement montré avant d'ajouter une source. */
-internal const val SOURCE_WARNING =
-    "Unison ne contrôle pas cette source et ne vérifie pas ce qu'elle diffuse. Tu es seul responsable de la légalité " +
-        "des contenus que tu écoutes ou télécharges par son intermédiaire, et du respect de ses conditions d'utilisation. " +
-        "La source reçoit tes recherches, les titres que tu écoutes et ton adresse IP ; rien d'autre (ni ton nom ni ton profil)."
+internal val SOURCE_WARNING get() =
+    tr(R.string.source_warning)
 
 /** Hôte d'une adresse, pour l'affichage. */
 internal fun hostOf(url: String): String = url.substringAfter("://").substringBefore('/').substringBefore('?')

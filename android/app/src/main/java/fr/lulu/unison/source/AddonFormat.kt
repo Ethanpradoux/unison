@@ -1,5 +1,7 @@
 package fr.lulu.unison.source
 
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.model.Track
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -60,13 +62,13 @@ object AddonFormat {
 
     fun parseManifest(text: String): Parsed<Manifest> {
         val o = runCatching { json.parseToJsonElement(text) }.getOrNull() as? JsonObject
-            ?: return Parsed.Invalid("Ce n'est pas un manifest de source (JSON attendu)")
+            ?: return Parsed.Invalid(tr(R.string.this_isnt_a_source_manifest_json))
         if (o.containsKey("modules") || o.keys.any { it.startsWith("category:") }) {
-            return Parsed.Invalid("Index de modules à exécuter : non pris en charge (Unison n'exécute aucun code distant)")
+            return Parsed.Invalid(tr(R.string.index_of_executable_modules_not))
         }
-        val id = o.str("id")?.take(MAX_ID)?.takeIf { it.isNotBlank() } ?: return Parsed.Invalid("Manifest sans identifiant (« id »)")
+        val id = o.str("id")?.take(MAX_ID)?.takeIf { it.isNotBlank() } ?: return Parsed.Invalid(tr(R.string.manifest_without_an_identifier_id))
         val resources = (o["resources"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNullSafe()?.lowercase() }?.take(16).orEmpty()
-        if (resources.isNotEmpty() && "search" !in resources) return Parsed.Invalid("La source ne propose pas la recherche (« search »)")
+        if (resources.isNotEmpty() && "search" !in resources) return Parsed.Invalid(tr(R.string.the_source_doesnt_offer_search_search))
         val settings = (o["settings"] as? JsonArray)?.take(16).orEmpty().mapNotNull { it as? JsonObject }
         val defaults = LinkedHashMap<String, String>()
         var options = emptyList<QualityOption>()
@@ -107,13 +109,13 @@ object AddonFormat {
     /** Titres d'une réponse de recherche ; les lignes sans identifiant ou sans titre sont ignorées. */
     fun parseSearch(text: String, configId: String): Parsed<List<Row>> {
         val root = runCatching { json.parseToJsonElement(text) }.getOrNull()
-            ?: return Parsed.Invalid("Réponse de recherche illisible")
+            ?: return Parsed.Invalid(tr(R.string.unreadable_search_response))
         val items = when (root) {
             is JsonObject -> root["tracks"] as? JsonArray ?: (root["results"] as? JsonArray)
             is JsonArray -> root
             else -> null
-        } ?: return if (root is JsonObject && root.str("error") != null) Parsed.Invalid("La source a répondu par une erreur")
-        else Parsed.Invalid("Réponse de recherche sans liste de titres (« tracks »)")
+        } ?: return if (root is JsonObject && root.str("error") != null) Parsed.Invalid(tr(R.string.the_source_replied_with_an_error))
+        else Parsed.Invalid(tr(R.string.search_response_without_a_track_list))
         val rows = items.asSequence().mapNotNull { it as? JsonObject }.mapNotNull { row(it, configId) }
             .distinctBy { it.trackId }.take(MAX_TRACKS).toList()
         return Parsed.Ok(rows)
@@ -173,7 +175,7 @@ object AddonFormat {
 
     fun parseStream(text: String): Parsed<Stream> {
         val o = runCatching { json.parseToJsonElement(text) }.getOrNull() as? JsonObject
-            ?: return Parsed.Invalid("Réponse de flux illisible")
+            ?: return Parsed.Invalid(tr(R.string.unreadable_stream_response))
         return Parsed.Ok(stream(o, o.str("url")))
     }
 

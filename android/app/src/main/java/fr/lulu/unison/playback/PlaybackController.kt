@@ -13,6 +13,8 @@ import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.Timeline
 import androidx.media3.exoplayer.DecoderReuseEvaluation
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.source.DecodedFormat
 import fr.lulu.unison.source.QualityLabel
 import fr.lulu.unison.source.QualityTier
@@ -426,8 +428,8 @@ class PlaybackController(
             .setUri(Uri.parse(TrackUri.build(refOf(t))))
             .setMediaMetadata(
                 MediaMetadata.Builder()
-                    .setTitle(if (hidden) "Blind test" else t.title)
-                    .setArtist(if (hidden) "Quel est ce titre ?" else t.artist)
+                    .setTitle(if (hidden) tr(R.string.blind_test) else t.title)
+                    .setArtist(if (hidden) tr(R.string.whats_this_track) else t.artist)
                     .setAlbumTitle(if (hidden) null else t.album.ifBlank { null })
                     .setArtworkUri(if (hidden) null else t.cover.takeIf { it.isNotBlank() }?.let { Uri.parse(YtParser.resize(it, 544)) })
                     .build(),
@@ -757,7 +759,7 @@ class PlaybackController(
         // ci-dessous est immédiate.
         val resolving = ResolvingDataSource.Factory(cached) { spec ->
             if (spec.uri.scheme != TrackUri.SCHEME) return@Factory spec
-            val ref = TrackUri.parse(spec.uri.toString()) ?: throw StreamUnavailableException("Titre invalide")
+            val ref = TrackUri.parse(spec.uri.toString()) ?: throw StreamUnavailableException(tr(R.string.invalid_track))
             val id = ref.id
             if (downloads.awaitComplete(id)) {
                 main.post { loudness[id] = downloads.loudnessOf(id); applyVolume() }
@@ -765,7 +767,7 @@ class PlaybackController(
             }
             val stream = runBlocking { streams.resolve(ref, settings.quality.toRequest()) }
             // Le format a changé depuis la préparation : l'erreur fait repartir le titre avec le bon.
-            if (stream.transport != Transport.PROGRESSIVE) throw java.io.IOException("Format du flux changé")
+            if (stream.transport != Transport.PROGRESSIVE) throw java.io.IOException(tr(R.string.the_stream_format_has_changed))
             main.post { loudness[id] = stream.loudnessDb; applyVolume(); declare(id, stream) }
             spec.buildUpon()
                 .setUri(Uri.parse(stream.url))
@@ -1010,7 +1012,7 @@ class PlaybackController(
                 }
                 return
             }
-            _state.update { it.copy(error = if (unavailable) "Titre indisponible" else "Lecture impossible, vérifie ta connexion", buffering = false) }
+            _state.update { it.copy(error = if (unavailable) tr(R.string.track_unavailable) else tr(R.string.cant_play_check_your_connection), buffering = false) }
             if (!sessions.isHost) return
             // Un titre illisible ne doit pas bloquer la file ; trois de suite, c'est sans doute le réseau.
             // En blind test il n'y a pas de pause : la manche passe toujours, l'écran dit pourquoi.
@@ -1067,8 +1069,8 @@ class PlaybackController(
         const val PREFETCH_RETRY_MS = 15_000L
         /** Titres de la file cherchés à l'avance dans la source choisie. */
         const val LOOKAHEAD = 3
-        const val OFFLINE_MISSING = "Hors ligne : titre non téléchargé"
-        const val OFFLINE_NOTHING = "Hors ligne : aucun titre téléchargé à suivre"
+        val OFFLINE_MISSING get() = tr(R.string.offline_track_not_downloaded)
+        val OFFLINE_NOTHING get() = tr(R.string.offline_no_downloaded_track_up_next)
         val EXPIRED_CODES = setOf(403, 410)
     }
 }
@@ -1146,7 +1148,7 @@ private class OfflineFirstDataSource(
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
-        current?.read(buffer, offset, length) ?: throw java.io.IOException("Source fermée")
+        current?.read(buffer, offset, length) ?: throw java.io.IOException(tr(R.string.source_closed))
 
     override fun getUri(): Uri? = current?.uri
 

@@ -45,6 +45,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -232,7 +233,7 @@ fun TrackRow(
         }
         Row(
             Modifier.fillMaxSize()
-                .then(if (onSwipe != null && selected == null) Modifier.swipeToAct(offset, threshold, "Lire ensuite", onSwipe) else Modifier)
+                .then(if (onSwipe != null && selected == null) Modifier.swipeToAct(offset, threshold, stringResource(R.string.play_next), onSwipe) else Modifier)
                 .pressable(scale = 0.985f, onLongClick = onLongClick, onClick = onClick).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -269,7 +270,7 @@ fun TrackRow(
             if (trailing != null) trailing()
             else {
                 if (track.durationMs > 0) Text(formatTime(track.durationMs), style = Type.Time, color = Ink.Tertiary, modifier = Modifier.padding(start = 10.dp))
-                if (onMore != null && selected == null) IconBtn(R.drawable.ic_more_line, "Plus d'options", onMore, size = 40.dp, iconSize = 20.dp, tint = Ink.Secondary)
+                if (onMore != null && selected == null) IconBtn(R.drawable.ic_more_line, stringResource(R.string.more_options), onMore, size = 40.dp, iconSize = 20.dp, tint = Ink.Secondary)
             }
         }
     }
@@ -461,7 +462,7 @@ fun Notice(
 @Composable
 fun TopBar(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}) {
     Row(modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (onBack != null) IconBtn(R.drawable.ic_left_line, "Retour", onBack)
+        if (onBack != null) IconBtn(R.drawable.ic_left_line, stringResource(R.string.back), onBack)
         else Spacer(Modifier.width(14.dp))
         Text(title, style = Type.Title, color = Ink.Primary, modifier = Modifier.weight(1f).padding(horizontal = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         actions()

@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.lulu.unison.R
@@ -31,21 +32,21 @@ fun DeviceSheet(vm: AppViewModel, onDismiss: () -> Unit) {
     val target by vm.remoteTarget.collectAsStateWithLifecycle()
     val auto by vm.autoResume.collectAsStateWithLifecycle()
     Sheet(onDismiss) {
-        SheetAction(R.drawable.ic_phone_line, "Reprendre ici au démarrage", detail = if (auto) "Activé" else "Désactivé") {
+        SheetAction(R.drawable.ic_phone_line, stringResource(R.string.resume_here_on_launch), detail = if (auto) stringResource(R.string.state_on) else stringResource(R.string.state_off)) {
             vm.setAutomaticResume(!auto)
         }
-        Text("Écouter sur", style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
-        SheetAction(R.drawable.ic_phone_line, "Ce téléphone", tint = if (target == null) Ink.Accent else Ink.Primary) {
+        Text(stringResource(R.string.listen_on), style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
+        SheetAction(R.drawable.ic_phone_line, stringResource(R.string.this_phone), tint = if (target == null) Ink.Accent else Ink.Primary) {
             vm.playOn(null); onDismiss()
         }
         devices.forEach { d ->
             val tint = when { target == d.id -> Ink.Accent; d.pickable -> Ink.Primary; else -> Ink.Tertiary }
-            SheetAction(R.drawable.ic_headphone_line, d.name, tint = tint, detail = if (d.pickable) null else "À mettre à jour") {
+            SheetAction(R.drawable.ic_headphone_line, d.name, tint = tint, detail = if (d.pickable) null else stringResource(R.string.update_needed)) {
                 if (d.pickable) { vm.playOn(d.id); onDismiss() }
             }
         }
         if (devices.isEmpty()) Text(
-            "Ouvre Unison sur ton PC, avec le même compte.",
+            stringResource(R.string.open_unison_on_your_pc_with_the),
             style = Type.Body, color = Ink.Tertiary, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
         )
     }
@@ -73,9 +74,9 @@ fun DevicePill(vm: AppViewModel, modifier: Modifier = Modifier) {
             Spacer(Modifier.width(12.dp))
             Text(
                 when {
-                    chosen != null -> "Écoute sur ${chosen.name}"
-                    playing != null -> "${playing.name} joue de la musique · le piloter"
-                    else -> "${pickable.first().name} est connecté · choisir où écouter"
+                    chosen != null -> stringResource(R.string.listening_on, chosen.name)
+                    playing != null -> stringResource(R.string.is_playing_music_control_it, playing.name)
+                    else -> stringResource(R.string.is_connected_choose_where_to_listen, pickable.first().name)
                 },
                 style = Type.Row, color = if (chosen != null) Ink.Accent else Ink.Primary,
             )

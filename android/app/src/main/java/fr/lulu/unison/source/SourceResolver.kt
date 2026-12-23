@@ -1,6 +1,8 @@
 package fr.lulu.unison.source
 
 import android.util.Log
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.library.LocalTrackId
 import fr.lulu.unison.model.Track
 import fr.lulu.unison.youtube.Quality
@@ -129,10 +131,10 @@ class SourceResolver(
             if (others.isNotEmpty()) {
                 attempt(budget) { findFirst(others, ref, request) }?.let { return served(ref.id, it.source, it.trackId, it.info) }
             }
-            if (!s.fallbackToYouTube && imp != null) throw StreamUnavailableException("Titre indisponible dans la source")
+            if (!s.fallbackToYouTube && imp != null) throw StreamUnavailableException(tr(R.string.track_unavailable_in_the_source))
             val ytId = matchIn(youtube, SourceIds.YOUTUBE, ref, budget)
-                ?: throw StreamUnavailableException("Titre introuvable sur YouTube Music")
-            return served(ref.id, youtube, ytId, youtube.stream(ytId, request) ?: throw StreamUnavailableException("Titre indisponible"))
+                ?: throw StreamUnavailableException(tr(R.string.track_not_found_on_youtube_music))
+            return served(ref.id, youtube, ytId, youtube.stream(ytId, request) ?: throw StreamUnavailableException(tr(R.string.track_unavailable)))
         }
 
         // Élément du lecteur déjà passé sur la source : rouvert (saut, nouvel essai), il en garde le fichier, même si
@@ -153,7 +155,7 @@ class SourceResolver(
                     ?: if (s.fallbackToYouTube) null else findFirst(sources, ref, request)
             }
             if (f != null) return served(ref.id, f.source, f.trackId, f.info)
-            if (!s.fallbackToYouTube) throw StreamUnavailableException("Titre absent de tes sources")
+            if (!s.fallbackToYouTube) throw StreamUnavailableException(tr(R.string.track_missing_from_your_sources))
         }
         val info = try {
             youtube.stream(ref.id, request)
@@ -162,7 +164,7 @@ class SourceResolver(
             val f = attempt(budget) { findFirst(sources, ref, request) } ?: throw e
             return served(ref.id, f.source, f.trackId, f.info)
         }
-        return served(ref.id, youtube, ref.id, info ?: throw StreamUnavailableException("Titre indisponible"))
+        return served(ref.id, youtube, ref.id, info ?: throw StreamUnavailableException(tr(R.string.track_unavailable)))
     }
 
     /**
@@ -176,7 +178,7 @@ class SourceResolver(
             attempt(budget) { matchIn(youtube, SourceIds.YOUTUBE, ref, budget)?.let { id -> youtube.stream(id, request)?.let { id to it } } }
                 ?.let { (id, info) -> return served(ref.id, youtube, id, info) }
         }
-        if (file == null) throw StreamUnavailableException("Fichier absent de ce téléphone")
+        if (file == null) throw StreamUnavailableException(tr(R.string.file_missing_from_this_phone))
         return StreamInfo(url = file, expiresAtMs = Long.MAX_VALUE, sourceId = SourceIds.LOCAL, cacheKey = ref.id)
     }
 

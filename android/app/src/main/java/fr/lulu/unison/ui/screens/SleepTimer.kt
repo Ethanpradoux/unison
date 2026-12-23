@@ -10,12 +10,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
+import fr.lulu.unison.i18n.trn
 import fr.lulu.unison.playback.SleepTimer
 import fr.lulu.unison.ui.AppViewModel
 import fr.lulu.unison.ui.theme.Ink
@@ -33,13 +36,13 @@ fun rememberSleepLabel(vm: AppViewModel): String? {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) {
             val left = vm.sleepTimerRemainingMs()
             value = when {
-                left == null -> "à la fin du titre"
+                left == null -> tr(R.string.sleep_at_track_end)
                 left >= 3_600_000 -> {
                     val minutes = (left + 59_999) / 60_000
-                    if (minutes % 60 == 0L) "dans ${minutes / 60} h" else "dans ${minutes / 60} h ${"%02d".format(minutes % 60)}"
+                    if (minutes % 60 == 0L) tr(R.string.sleep_in_hours, minutes / 60) else tr(R.string.sleep_in_hours_minutes, minutes / 60, "%02d".format(minutes % 60))
                 }
-                left >= 60_000 -> "dans ${(left + 59_999) / 60_000} min"
-                else -> "dans ${(left + 999) / 1_000} s"
+                left >= 60_000 -> tr(R.string.sleep_in_minutes, (left + 59_999) / 60_000)
+                else -> tr(R.string.sleep_in_seconds, (left + 999) / 1_000)
             }
             delay(1_000)
         } }
@@ -53,7 +56,7 @@ fun SleepTimerSheet(vm: AppViewModel, onDismiss: () -> Unit) {
     var custom by remember { mutableStateOf(false) }
     if (custom) {
         TextPrompt(
-            "Durée du minuteur", "Minutes (1 à ${SleepTimer.MAX_MIN})", confirm = "Lancer", numeric = true,
+            stringResource(R.string.timer_duration), stringResource(R.string.minutes_1_to, SleepTimer.MAX_MIN), confirm = stringResource(R.string.start), numeric = true,
             valid = { (it.toIntOrNull() ?: 0) >= 1 }, onDismiss = { custom = false },
         ) { text ->
             val minutes = text.toIntOrNull()?.takeIf { it >= 1 }
@@ -61,18 +64,18 @@ fun SleepTimerSheet(vm: AppViewModel, onDismiss: () -> Unit) {
         }
     }
     Sheet(onDismiss) {
-        Text("Minuteur de sommeil", style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
+        Text(stringResource(R.string.sleep_timer), style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
         Text(
-            if (label == null) "La musique baisse doucement, puis s'arrête." else "Arrêt $label",
+            if (label == null) stringResource(R.string.the_music_fades_out_then_stops) else stringResource(R.string.stops, label),
             style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(horizontal = 22.dp).padding(bottom = 8.dp),
         )
         Column {
             SleepTimer.PRESETS_MIN.forEach { min ->
-                SheetAction(R.drawable.ic_time_line, if (min == 60) "1 heure" else "$min minutes") { vm.startSleepTimer(min); onDismiss() }
+                SheetAction(R.drawable.ic_time_line, if (min == 60) trn(R.plurals.n_hours, 1) else stringResource(R.string.minutes, min)) { vm.startSleepTimer(min); onDismiss() }
             }
-            SheetAction(R.drawable.ic_edit_line, "Durée personnalisée…") { custom = true }
-            SheetAction(R.drawable.ic_music_line, "À la fin du titre") { vm.sleepAtTrackEnd(); onDismiss() }
-            if (label != null) SheetAction(R.drawable.ic_close_line, "Désactiver le minuteur", tint = Ink.Danger) { vm.cancelSleepTimer(); onDismiss() }
+            SheetAction(R.drawable.ic_edit_line, stringResource(R.string.custom_duration)) { custom = true }
+            SheetAction(R.drawable.ic_music_line, stringResource(R.string.sleep_at_track_end_option)) { vm.sleepAtTrackEnd(); onDismiss() }
+            if (label != null) SheetAction(R.drawable.ic_close_line, stringResource(R.string.turn_off_the_timer), tint = Ink.Danger) { vm.cancelSleepTimer(); onDismiss() }
         }
     }
 }

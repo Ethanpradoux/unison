@@ -14,6 +14,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import fr.lulu.unison.R
@@ -87,50 +88,47 @@ fun UnisonAccountPanel(vm: AppViewModel) {
             val sync by vm.librarySync.ui.collectAsStateWithLifecycle()
             Text(
                 when {
-                    sync.otherAccount -> "En attente de ton choix"
-                    sync.busy -> "Synchronisation…"
+                    sync.otherAccount -> stringResource(R.string.waiting_for_your_choice)
+                    sync.busy -> stringResource(R.string.syncing)
                     sync.error != null -> sync.error!!
-                    sync.lastAt == 0L -> "Connecté"
+                    sync.lastAt == 0L -> stringResource(R.string.connected)
                     sync.refused.isNotEmpty() ->
-                        "Bibliothèque à jour, sauf ces playlists, trop longues ou trop nombreuses pour le compte : ${sync.refused.joinToString()}"
-                    else -> "Bibliothèque à jour"
+                        stringResource(R.string.library_up_to_date_except_these, sync.refused.joinToString())
+                    else -> stringResource(R.string.library_up_to_date)
                 },
                 style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(top = 4.dp),
             )
             if (sync.otherAccount) {
                 // Ce téléphone était relié à un autre compte : on ne mélange rien sans demander.
                 Text(
-                    "Ce téléphone a encore la bibliothèque d'un autre compte (favoris, playlists, historique). " +
-                        "Que veux-tu en faire ? L'effacer ne change rien sur l'autre compte, et laisse ici les albums enregistrés, " +
-                        "les artistes suivis et les téléchargements.",
+                    stringResource(R.string.other_account_library),
                     style = Type.Caption, color = Ink.Secondary, modifier = Modifier.padding(top = 8.dp),
                 )
                 Spacer(Modifier.height(14.dp))
-                PrimaryButton("L'ajouter à ce compte", { vm.adoptLibrary(keepHere = true) }, Modifier.fillMaxWidth(), enabled = !busy)
+                PrimaryButton(stringResource(R.string.add_it_to_this_account), { vm.adoptLibrary(keepHere = true) }, Modifier.fillMaxWidth(), enabled = !busy)
                 Spacer(Modifier.height(10.dp))
-                GlassButton("L'effacer de ce téléphone", { vm.adoptLibrary(keepHere = false) }, Modifier.fillMaxWidth(), tint = Ink.Danger, enabled = !busy)
+                GlassButton(stringResource(R.string.erase_it_from_this_phone), { vm.adoptLibrary(keepHere = false) }, Modifier.fillMaxWidth(), tint = Ink.Danger, enabled = !busy)
                 Spacer(Modifier.height(10.dp))
             } else Text(
-                "Ton historique, tes favoris et tes playlists se synchronisent avec tes autres appareils.",
+                stringResource(R.string.your_history_favorites_and_playlists),
                 style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(top = 8.dp),
             )
             Spacer(Modifier.height(14.dp))
-            PrimaryButton("Synchroniser maintenant", { vm.syncLibrary() }, Modifier.fillMaxWidth(), enabled = !sync.busy && !sync.otherAccount)
+            PrimaryButton(stringResource(R.string.sync_now), { vm.syncLibrary() }, Modifier.fillMaxWidth(), enabled = !sync.busy && !sync.otherAccount)
             Spacer(Modifier.height(10.dp))
-            GlassButton("Se déconnecter", { vm.signOutUnison() }, Modifier.fillMaxWidth(), enabled = !busy)
+            GlassButton(stringResource(R.string.sign_out), { vm.signOutUnison() }, Modifier.fillMaxWidth(), enabled = !busy)
             Spacer(Modifier.height(10.dp))
             if (!confirmDelete) {
-                GlassButton("Supprimer mon compte", { confirmDelete = true }, Modifier.fillMaxWidth(), tint = Ink.Danger, enabled = !busy)
+                GlassButton(stringResource(R.string.delete_my_account), { confirmDelete = true }, Modifier.fillMaxWidth(), tint = Ink.Danger, enabled = !busy)
             } else {
                 Text(
-                    "Ton compte et tout ce qui a été synchronisé (historique, favoris, playlists) seront effacés du serveur, " +
-                        "définitivement. Ce qui est sur ce téléphone reste.",
+                    stringResource(R.string.your_account_and_everything_that_was),
                     style = Type.Caption, color = Ink.Secondary,
                 )
                 Spacer(Modifier.height(10.dp))
-                GlassButton(if (busy) "Suppression…" else "Supprimer définitivement", { vm.deleteUnisonAccount() }, Modifier.fillMaxWidth(), tint = Ink.Danger, enabled = !busy)
+                GlassButton(if (busy) stringResource(R.string.deleting) else stringResource(R.string.delete_permanently), { vm.deleteUnisonAccount() }, Modifier.fillMaxWidth(), tint = Ink.Danger, enabled = !busy)
                 Spacer(Modifier.height(10.dp))
-                GlassButton("Annuler", { confirmDelete = false }, Modifier.fillMaxWidth(), enabled = !busy)
+                GlassButton(stringResource(R.string.cancel), { confirmDelete = false }, Modifier.fillMaxWidth(), enabled = !busy)
             }
             message?.let { Text(it, style = Type.Caption, color = Ink.Secondary, modifier = Modifier.padding(top = 10.dp)) }
             PrivacyLink { uri.openUri(PRIVACY_URL) }
@@ -151,41 +149,42 @@ private fun SignInForm(
             contentAlignment = Alignment.Center,
         ) { Icon(painterResource(R.drawable.ic_user_fill), null, Modifier.size(30.dp), tint = Ink.Accent) }
         Text(
-            if (creating) "Crée ton compte" else "Content de te revoir",
+            if (creating) stringResource(R.string.create_your_account) else stringResource(R.string.welcome_back),
             style = Type.Title, color = Ink.Primary, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp),
         )
         Text(
-            "Retrouve ton historique, tes favoris et tes playlists sur tous tes appareils.",
+            stringResource(R.string.find_your_history_favorites_and),
             style = Type.Caption, color = Ink.Tertiary, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp, start = 12.dp, end = 12.dp),
         )
         Spacer(Modifier.height(22.dp))
         Row(Modifier.fillMaxWidth().clip(Radius.Control).background(Ink.Fill).padding(3.dp)) {
-            ModeTab("Connexion", !creating, Modifier.weight(1f)) { onMode(false) }
-            ModeTab("Créer un compte", creating, Modifier.weight(1f)) { onMode(true) }
+            ModeTab(stringResource(R.string.sign_in_tab), !creating, Modifier.weight(1f)) { onMode(false) }
+            ModeTab(stringResource(R.string.create_account), creating, Modifier.weight(1f)) { onMode(true) }
         }
         Spacer(Modifier.height(18.dp))
-        Field(email, onEmail, "E-mail", KeyboardType.Email, R.drawable.ic_mail_line, ImeAction.Next)
+        Field(email, onEmail, stringResource(R.string.email), KeyboardType.Email, R.drawable.ic_mail_line, ImeAction.Next)
         Spacer(Modifier.height(12.dp))
         Field(
-            password, onPassword, "Mot de passe", KeyboardType.Password, R.drawable.ic_lock_line, ImeAction.Done,
+            password, onPassword, stringResource(R.string.password), KeyboardType.Password, R.drawable.ic_lock_line, ImeAction.Done,
             reveal = visible, onReveal = { visible = !visible }, onDone = { if (ready) onSubmit() },
         )
         Text(
-            if (creating) "6 caractères minimum." else " ",
+            if (creating) stringResource(R.string.at_least_6_characters) else " ",
             style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp),
         )
         if (message != null) Text(message, style = Type.Caption, color = Ink.Secondary, modifier = Modifier.fillMaxWidth().padding(top = 6.dp, start = 4.dp))
         Spacer(Modifier.height(16.dp))
         PrimaryButton(
-            if (busy) (if (creating) "Création…" else "Connexion…") else if (creating) "Créer mon compte" else "Se connecter",
+            if (busy) (if (creating) stringResource(R.string.creating) else stringResource(R.string.signing_in)) else if (creating) stringResource(R.string.create_my_account) else stringResource(R.string.sign_in),
             onSubmit, Modifier.fillMaxWidth(), enabled = ready,
         )
         Text(
-            "Sans compte, rien ne quitte ton téléphone." + if (creating) " En créant un compte, tu acceptes la politique de confidentialité." else "",
+            if (creating) stringResource(R.string.without_account_terms)
+            else stringResource(R.string.without_an_account_nothing_leaves_your),
             style = Type.Caption, color = Ink.Tertiary, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 18.dp, start = 8.dp, end = 8.dp),
         )
         Text(
-            "Politique de confidentialité",
+            stringResource(R.string.privacy_policy),
             style = Type.Caption.copy(textDecoration = TextDecoration.Underline), color = Ink.Accent,
             modifier = Modifier.padding(top = 8.dp, bottom = 12.dp).clickable(onClick = onPrivacy),
         )
@@ -230,7 +229,7 @@ private fun Field(
         }
         if (onReveal != null) IconBtn(
             if (reveal) R.drawable.ic_eye_off_line else R.drawable.ic_eye_line,
-            if (reveal) "Masquer le mot de passe" else "Afficher le mot de passe",
+            if (reveal) stringResource(R.string.hide_password) else stringResource(R.string.show_password),
             onReveal, size = 44.dp, iconSize = 20.dp, tint = Ink.Secondary,
         )
     }
@@ -239,7 +238,7 @@ private fun Field(
 @Composable
 private fun PrivacyLink(open: () -> Unit) {
     Text(
-        "Politique de confidentialité",
+        stringResource(R.string.privacy_policy),
         style = Type.Caption.copy(textDecoration = TextDecoration.Underline),
         color = Ink.Accent,
         modifier = Modifier.padding(top = 10.dp).clickable(onClick = open),

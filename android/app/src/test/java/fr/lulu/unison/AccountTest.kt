@@ -19,6 +19,8 @@ import java.net.InetSocketAddress
 
 /** Le compte face à un faux serveur d'authentification qui répond comme Supabase. */
 class AccountTest {
+    init { FileTexts.french() }
+
     @get:Rule val tmp = TemporaryFolder()
 
     private var reply = 200 to ""

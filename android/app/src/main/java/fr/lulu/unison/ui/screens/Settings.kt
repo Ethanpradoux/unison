@@ -1,8 +1,21 @@
 package fr.lulu.unison.ui.screens
 
+import android.app.LocaleManager
+import android.os.LocaleList
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import fr.lulu.unison.i18n.AppLanguage
+import fr.lulu.unison.i18n.Texts
+import fr.lulu.unison.i18n.tr
+import fr.lulu.unison.i18n.trn
 import fr.lulu.unison.update.GITHUB_RELEASES
 import fr.lulu.unison.ui.components.Glyph
 import androidx.compose.foundation.background
@@ -76,21 +89,24 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.launch
-import java.util.Locale
+
 
 /** Pages des réglages : l'accueil les range par thème, chacune s'ouvre à part. */
-enum class SettingsPage(val route: String, val title: String) {
-    Profile("profil", "Profil"),
-    Unison("unison", "Compte Unison"),
-    Playback("lecture", "Lecture"),
-    Sources("sources", "Sources audio"),
-    Account("compte", "Compte YouTube"),
-    Storage("stockage", "Téléchargements et stockage"),
-    LocalFiles("fichiers", "Fichiers du téléphone"),
-    Appearance("apparence", "Apparence"),
-    About("a-propos", "À propos"),
-    Developer("developpeur", "Développeur"),
+enum class SettingsPage(val route: String, @param:StringRes private val titleRes: Int) {
+    Profile("profil", R.string.profile),
+    Unison("unison", R.string.unison_account),
+    Playback("lecture", R.string.playback),
+    Sources("sources", R.string.audio_sources),
+    Account("compte", R.string.youtube_account),
+    Storage("stockage", R.string.downloads_and_storage),
+    LocalFiles("fichiers", R.string.files_on_this_phone),
+    Appearance("apparence", R.string.appearance),
+    Language("langue", R.string.language),
+    About("a-propos", R.string.about),
+    Developer("developpeur", R.string.developer),
     ;
+
+    val title: String get() = tr(titleRes)
 
     companion object {
         fun of(route: String?) = entries.firstOrNull { it.route == route }
@@ -111,7 +127,7 @@ fun SettingsScreen(vm: AppViewModel) {
     val wrapped by vm.wrappedHome.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        TopBar("Réglages", onBack = nav.back)
+        TopBar(stringResource(R.string.settings), onBack = nav.back)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.Gutter).padding(bottom = LocalBottomInset.current + 24.dp)) {
             val p = profile
             if (BuildConfig.FOSS) FossCard()
@@ -124,69 +140,71 @@ fun SettingsScreen(vm: AppViewModel) {
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(p?.name.orEmpty(), style = Type.Title, color = Ink.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("Ton nom et ta couleur en écoute partagée", style = Type.Caption, color = Ink.Tertiary)
+                    Text(stringResource(R.string.your_name_and_color_when_listening), style = Type.Caption, color = Ink.Tertiary)
                 }
                 Glyph(R.drawable.ic_right_line, tint = Ink.Tertiary, size = 18.dp)
             }
 
-            Label("Écoute")
+            Label(stringResource(R.string.listening))
             GlassPanel(Modifier.fillMaxWidth()) {
                 PageRow(SettingsPage.Playback, R.drawable.ic_headphone_line, listOfNotNull(
-                    "Qualité ${settings.quality.label.lowercase()}",
-                    "volume égalisé".takeIf { settings.normalizeVolume },
-                    "graves renforcés".takeIf { settings.bassBoostOn },
+                    stringResource(R.string.quality, settings.quality.label.lowercase()),
+                    stringResource(R.string.normalized_volume).takeIf { settings.normalizeVolume },
+                    stringResource(R.string.boosted_bass).takeIf { settings.bassBoostOn },
                 ).joinToString(" · "))
                 RowDivider()
                 PageRow(SettingsPage.Sources, R.drawable.ic_music_line,
-                    (sources.filter { it.enabled }.map { it.name } + "YouTube Music").joinToString(", puis "))
+                    (sources.filter { it.enabled }.map { it.name } + "YouTube Music").joinToString(stringResource(R.string.then)))
                 RowDivider()
-                PageRow(SettingsPage.Account, R.drawable.ic_user_line, login?.account ?: "Non connecté · playlists et titres réservés aux adultes")
+                PageRow(SettingsPage.Account, R.drawable.ic_user_line, login?.account ?: stringResource(R.string.not_connected_playlists_and_age))
             }
 
-            Label("Bibliothèque")
+            Label(stringResource(R.string.tab_library))
             GlassPanel(Modifier.fillMaxWidth()) {
                 if (!BuildConfig.FOSS) {
-                    PageRow(SettingsPage.Unison, R.drawable.ic_user_line, account?.email ?: "Non connecté")
+                    PageRow(SettingsPage.Unison, R.drawable.ic_user_line, account?.email ?: stringResource(R.string.not_connected))
                     RowDivider()
                 }
                 PageRow(SettingsPage.Storage, R.drawable.ic_download_line, listOf(
-                    if (settings.downloadWifiOnly) "Wi-Fi uniquement" else "Wi-Fi et données mobiles",
-                    "cache de ${cacheLabel(settings.cacheMb)}",
+                    if (settings.downloadWifiOnly) stringResource(R.string.wi_fi_only) else stringResource(R.string.wi_fi_and_mobile_data),
+                    stringResource(R.string.cache, cacheLabel(settings.cacheMb)),
                 ).joinToString(" · "))
                 RowDivider()
                 PageRow(SettingsPage.LocalFiles, R.drawable.ic_phone_line,
                     LocalMusic.included(settings.localFolders).takeIf { it.isNotEmpty() }?.joinToString(" · ") { it.trimEnd('/').substringAfterLast('/') }
-                        ?: "Ta musique, depuis les dossiers du téléphone")
+                        ?: stringResource(R.string.your_music_from_the_phones_folders))
                 RowDivider()
-                LinkRow(R.drawable.ic_import_line, "Importer", "Depuis YouTube Music, Deezer ou un fichier CSV", nav.import)
+                LinkRow(R.drawable.ic_import_line, stringResource(R.string.import_action), stringResource(R.string.from_youtube_music_deezer_or_a_csv), nav.import)
                 RowDivider()
-                LinkRow(R.drawable.ic_sparkles_line, "Mes Wrapped", wrapped.unseen?.period.let {
+                LinkRow(R.drawable.ic_sparkles_line, stringResource(R.string.my_wrapped_page), wrapped.unseen?.period.let {
                     when {
-                        it == null -> "Ta musique, mois par mois"
-                        it.isYear -> "Ton année ${it.year} est prête"
-                        else -> "Ton ${it.short} en musique est prêt"
+                        it == null -> stringResource(R.string.your_music_month_by_month)
+                        it.isYear -> stringResource(R.string.your_is_ready, it.year)
+                        else -> stringResource(R.string.your_in_music_is_ready, it.short)
                     }
                 }, nav.wrapped)
             }
 
-            Label("Application")
+            Label(stringResource(R.string.app))
             GlassPanel(Modifier.fillMaxWidth()) {
                 PageRow(SettingsPage.Appearance, R.drawable.ic_sparkles_line, listOf(
-                    if (settings.fullCover) "Pochette plein écran" else "Pochette centrée",
-                    if (settings.animatedBackground) "Fond animé" else "Fond fixe",
-                    if (settings.reduceMotion) "animations réduites" else "animations complètes",
+                    if (settings.fullCover) stringResource(R.string.full_screen_cover) else stringResource(R.string.centered_cover),
+                    if (settings.animatedBackground) stringResource(R.string.animated_background) else stringResource(R.string.static_background),
+                    if (settings.reduceMotion) stringResource(R.string.reduced_animations) else stringResource(R.string.full_animations),
                 ).joinToString(" · "))
                 RowDivider()
-                PageRow(SettingsPage.About, R.drawable.ic_info_line, "Version ${BuildConfig.VERSION_NAME}" +
-                    if (update is UpdateState.Available) " · mise à jour disponible" else "")
+                PageRow(SettingsPage.Language, R.drawable.ic_language_line, stringResource(AppLanguage.current().label))
+                RowDivider()
+                PageRow(SettingsPage.About, R.drawable.ic_info_line, if (update is UpdateState.Available) stringResource(R.string.version_update_available, BuildConfig.VERSION_NAME)
+                    else stringResource(R.string.app_version, BuildConfig.VERSION_NAME))
                 if (devMode) {
                     RowDivider()
-                    PageRow(SettingsPage.Developer, R.drawable.ic_info_line, "Outils de test")
+                    PageRow(SettingsPage.Developer, R.drawable.ic_info_line, stringResource(R.string.testing_tools))
                 }
             }
 
             Text(
-                "Unison n'est affilié ni à YouTube ni à Google.",
+                stringResource(R.string.not_affiliated),
                 style = Type.Caption, color = Ink.Tertiary, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 22.dp),
             )
@@ -201,9 +219,9 @@ private fun FossCard() {
     Column(
         Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(Radius.Panel).background(Ink.Fill).border(0.5.dp, Ink.Accent, Radius.Panel).padding(16.dp),
     ) {
-        Text("Version FOSS", style = Type.Title, color = Ink.Primary)
-        Text("Pour toutes les fonctionnalités, on te conseille la version GitHub.", style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
-        GlassButton("Voir sur GitHub", { runCatching { browser.openUri(GITHUB_RELEASES) } }, Modifier.fillMaxWidth())
+        Text(stringResource(R.string.foss_version), style = Type.Title, color = Ink.Primary)
+        Text(stringResource(R.string.for_all_the_features_we_recommend_the), style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+        GlassButton(stringResource(R.string.view_on_github), { runCatching { browser.openUri(GITHUB_RELEASES) } }, Modifier.fillMaxWidth())
     }
 }
 
@@ -223,6 +241,7 @@ fun SettingsPageScreen(page: SettingsPage, vm: AppViewModel) {
                 SettingsPage.Storage -> StoragePage(vm)
                 SettingsPage.LocalFiles -> LocalFilesPage(vm)
                 SettingsPage.Appearance -> AppearancePage(vm)
+                SettingsPage.Language -> LanguagePage()
                 SettingsPage.About -> AboutPage(vm)
                 SettingsPage.Developer -> DeveloperPage(vm)
             }
@@ -241,12 +260,12 @@ private fun ProfilePage(vm: AppViewModel) {
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(p?.name.orEmpty(), style = Type.Title, color = Ink.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("C'est le nom que voient les autres quand vous écoutez ensemble", style = Type.Caption, color = Ink.Tertiary)
+                Text(stringResource(R.string.this_is_the_name_others_see_when), style = Type.Caption, color = Ink.Tertiary)
             }
-            GlassButton("Modifier", { renaming = true })
+            GlassButton(stringResource(R.string.edit), { renaming = true })
         }
     }
-    Label("Couleur")
+    Label(stringResource(R.string.color))
     GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             AvatarColors.forEach { c ->
@@ -259,7 +278,7 @@ private fun ProfilePage(vm: AppViewModel) {
             }
         }
     }
-    if (renaming) TextPrompt("Ton nom", "Nom affiché", initial = p?.name.orEmpty(), confirm = "Enregistrer", onDismiss = { renaming = false }) { name ->
+    if (renaming) TextPrompt(stringResource(R.string.your_name), stringResource(R.string.display_name), initial = p?.name.orEmpty(), confirm = stringResource(R.string.save), onDismiss = { renaming = false }) { name ->
         renaming = false
         vm.saveProfile(name.take(24), p?.color ?: AvatarColors[5])
     }
@@ -268,17 +287,17 @@ private fun ProfilePage(vm: AppViewModel) {
 @Composable
 private fun PlaybackPage(vm: AppViewModel) {
     val settings by vm.settings.collectAsStateWithLifecycle()
-    Label("Son", top = 4.dp)
+    Label(stringResource(R.string.sound), top = 4.dp)
     GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
-        Text("Qualité audio", style = Type.Row, color = Ink.Primary)
-        Text("« Économie de données » consomme environ trois fois moins en données mobiles", style = Type.Caption, color = Ink.Tertiary)
+        Text(stringResource(R.string.audio_quality), style = Type.Row, color = Ink.Primary)
+        Text(stringResource(R.string.data_saver_uses_about_three_times_less), style = Type.Caption, color = Ink.Tertiary)
         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Quality.entries.forEach { q -> Chip(q.label, settings.quality == q, onClick = { vm.setQuality(q) }) }
         }
         Divider()
-        SwitchRow("Égaliser le volume", "Ramène les titres trop forts au même niveau que les autres", settings.normalizeVolume) { vm.setNormalize(!settings.normalizeVolume) }
+        SwitchRow(stringResource(R.string.normalize_volume), stringResource(R.string.brings_tracks_that_are_too_loud_down), settings.normalizeVolume) { vm.setNormalize(!settings.normalizeVolume) }
         Divider()
-        SwitchRow("Bass Booster", "Renforce les graves sur ce téléphone, sans saturer. S'applique tout de suite.", settings.bassBoostOn) {
+        SwitchRow(stringResource(R.string.bass_booster), stringResource(R.string.boosts_the_bass_on_this_phone_without), settings.bassBoostOn) {
             vm.setBassBoost(!settings.bassBoostOn)
         }
         if (settings.bassBoostOn) {
@@ -287,9 +306,9 @@ private fun PlaybackPage(vm: AppViewModel) {
             }
         }
     }
-    Label("Radio")
+    Label(stringResource(R.string.radio))
     GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
-        SwitchRow("Privilégier mes artistes", "La radio automatique glisse environ un titre sur quatre de tes artistes suivis", settings.preferMyArtists) { vm.setPreferMyArtists(!settings.preferMyArtists) }
+        SwitchRow(stringResource(R.string.favor_my_artists), stringResource(R.string.auto_radio_slips_in_about_one_track), settings.preferMyArtists) { vm.setPreferMyArtists(!settings.preferMyArtists) }
     }
 }
 
@@ -297,18 +316,18 @@ private fun PlaybackPage(vm: AppViewModel) {
 private fun StoragePage(vm: AppViewModel) {
     val nav = LocalNav.current
     val settings by vm.settings.collectAsStateWithLifecycle()
-    Label("Téléchargements", top = 4.dp)
+    Label(stringResource(R.string.download_channel), top = 4.dp)
     GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
-        SwitchRow("Wi-Fi uniquement", "Les téléchargements attendent un réseau Wi-Fi au lieu d'utiliser les données mobiles", settings.downloadWifiOnly) {
+        SwitchRow(stringResource(R.string.wi_fi_only), stringResource(R.string.downloads_wait_for_a_wi_fi_network), settings.downloadWifiOnly) {
             vm.setDownloadWifiOnly(!settings.downloadWifiOnly)
         }
         Divider()
-        GlassButton("Gérer les téléchargements", nav.downloads, Modifier.fillMaxWidth(), icon = R.drawable.ic_download_line)
+        GlassButton(stringResource(R.string.manage_downloads), nav.downloads, Modifier.fillMaxWidth(), icon = R.drawable.ic_download_line)
     }
-    Label("Cache d'écoute")
+    Label(stringResource(R.string.playback_cache))
     GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
-        Text("Titres gardés sur le téléphone", style = Type.Row, color = Ink.Primary)
-        Text("Un titre déjà écouté se relance sans le retélécharger. Pris en compte au prochain lancement.", style = Type.Caption, color = Ink.Tertiary)
+        Text(stringResource(R.string.tracks_kept_on_the_phone), style = Type.Row, color = Ink.Primary)
+        Text(stringResource(R.string.a_track_youve_already_listened_to_plays), style = Type.Caption, color = Ink.Tertiary)
         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(256, 512, 1024, 2048).forEach { mb -> Chip(cacheLabel(mb), settings.cacheMb == mb, onClick = { vm.setCacheMb(mb) }) }
         }
@@ -341,19 +360,19 @@ private fun LocalFilesPage(vm: AppViewModel) {
 
     if (!allowed) {
         GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
-            Text("Accès à ta musique", style = Type.Row, color = Ink.Primary)
+            Text(stringResource(R.string.access_to_your_music), style = Type.Row, color = Ink.Primary)
             Text(
-                "Unison lit les fichiers audio des dossiers que tu choisis, sur place : rien n'est copié ni envoyé.",
+                stringResource(R.string.unison_reads_the_audio_files_in_the),
                 style = Type.Caption, color = Ink.Tertiary,
             )
             Spacer(Modifier.height(14.dp))
-            if (refused) PrimaryButton("Ouvrir les réglages d'Android", onClick = {
+            if (refused) PrimaryButton(stringResource(R.string.open_android_settings), onClick = {
                 context.startActivity(
                     android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
                         .setData(android.net.Uri.fromParts("package", context.packageName, null)),
                 )
             }, modifier = Modifier.fillMaxWidth())
-            else PrimaryButton("Autoriser", onClick = { launcher.launch(Manifest.permission.READ_MEDIA_AUDIO) }, modifier = Modifier.fillMaxWidth())
+            else PrimaryButton(stringResource(R.string.allow), onClick = { launcher.launch(Manifest.permission.READ_MEDIA_AUDIO) }, modifier = Modifier.fillMaxWidth())
         }
         return
     }
@@ -361,16 +380,16 @@ private fun LocalFilesPage(vm: AppViewModel) {
     BackHandler(at.isNotEmpty()) { at = LocalMusic.parentOf(at) }
     val all = folders
     val chosen = settings.localFolders
-    Label(if (at.isEmpty()) "Dossiers" else at.trimEnd('/'), top = 4.dp)
+    Label(if (at.isEmpty()) stringResource(R.string.folders) else at.trimEnd('/'), top = 4.dp)
     GlassPanel(Modifier.fillMaxWidth()) {
         if (at.isNotEmpty()) {
-            LinkRow(R.drawable.ic_left_line, "Retour", LocalMusic.parentOf(at).trimEnd('/').ifEmpty { "Tous les dossiers" }) { at = LocalMusic.parentOf(at) }
+            LinkRow(R.drawable.ic_left_line, stringResource(R.string.back), LocalMusic.parentOf(at).trimEnd('/').ifEmpty { stringResource(R.string.all_folders) }) { at = LocalMusic.parentOf(at) }
             RowDivider()
         }
         when {
             all == null -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { Spinner() }
             all.isEmpty() -> Text(
-                "Aucune musique trouvée sur ce téléphone.", style = Type.Caption, color = Ink.Tertiary,
+                stringResource(R.string.no_music_found_on_this_phone), style = Type.Caption, color = Ink.Tertiary,
                 modifier = Modifier.padding(16.dp),
             )
             else -> {
@@ -389,15 +408,15 @@ private fun LocalFilesPage(vm: AppViewModel) {
         }
     }
     Text(
-        if (chosen.isEmpty()) "Coche les dossiers où est ta musique : leurs sous-dossiers sont compris."
-        else "${plural(tracks.size, "titre")} dans Mes fichiers. Les fichiers ajoutés ensuite apparaissent d'eux-mêmes.",
+        if (chosen.isEmpty()) stringResource(R.string.check_the_folders_where_your_music_is)
+        else trn(R.plurals.n_tracks_in_my_files_files_added_later, tracks.size),
         style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
     )
-    Label("Infos manquantes")
+    Label(stringResource(R.string.missing_info))
     GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
         SwitchRow(
-            "Compléter avec YouTube Music",
-            "Ajoute la pochette, l'artiste ou l'album qui manquent à un fichier quand le même titre est trouvé. Ce que dit le fichier n'est jamais remplacé.",
+            stringResource(R.string.complete_with_youtube_music),
+            stringResource(R.string.adds_the_cover_artist_or_album_a),
             settings.enrichLocal,
         ) { vm.setEnrichLocal(!settings.enrichLocal) }
     }
@@ -423,7 +442,7 @@ private fun FolderRow(folder: AudioFolder, checked: Boolean, partial: Boolean, o
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
             Text(folder.name, style = Type.Row, color = Ink.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(plural(folder.count, "fichier"), style = Type.Caption, color = Ink.Tertiary, maxLines = 1)
+            Text(trn(R.plurals.n_files, folder.count), style = Type.Caption, color = Ink.Tertiary, maxLines = 1)
         }
         if (onOpen != null) Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
             Glyph(R.drawable.ic_right_line, tint = Ink.Tertiary, size = 18.dp)
@@ -434,21 +453,47 @@ private fun FolderRow(folder: AudioFolder, checked: Boolean, partial: Boolean, o
 @Composable
 private fun AppearancePage(vm: AppViewModel) {
     val settings by vm.settings.collectAsStateWithLifecycle()
-    Label("Pochette du lecteur", top = 4.dp)
+    Label(stringResource(R.string.player_cover), top = 4.dp)
     GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
         PlayerCoverChoice(settings.fullCover, onPick = { vm.setFullCover(it) }, Modifier.align(Alignment.CenterHorizontally))
-        Text("Une pochette trop petite pour remplir l'écran reste centrée.", style = Type.Caption, color = Ink.Tertiary)
+        Text(stringResource(R.string.a_cover_too_small_to_fill_the), style = Type.Caption, color = Ink.Tertiary)
     }
-    Label("Animations")
+    Label(stringResource(R.string.animations))
     GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
-        SwitchRow("Fond animé", "Le fond tiré de la pochette ondule doucement. Le couper économise un peu de batterie.", settings.animatedBackground) {
+        SwitchRow(stringResource(R.string.animated_background), stringResource(R.string.the_background_made_from_the_cover), settings.animatedBackground) {
             vm.setAnimatedBackground(!settings.animatedBackground)
         }
         Divider()
-        SwitchRow("Réduire les animations", "La pochette, le lecteur, la barre de lecture, les paroles et le libellé de qualité changent sans transition.", settings.reduceMotion) {
+        SwitchRow(stringResource(R.string.reduce_animations), stringResource(R.string.the_cover_player_progress_bar_lyrics), settings.reduceMotion) {
             vm.setReduceMotion(!settings.reduceMotion)
         }
     }
+}
+
+/** Langue de l'app : celle du téléphone, ou un choix fait ici (le même que dans les réglages d'Android). */
+@Composable
+private fun LanguagePage() {
+    val context = LocalContext.current
+    val chosen = AppLanguage.current()
+    GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(vertical = 8.dp)) {
+        Column(Modifier.selectableGroup()) {
+            AppLanguage.entries.forEach { language ->
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                        .semantics(mergeDescendants = true) { role = Role.RadioButton; selected = language == chosen }
+                        .pressable(scale = 0.99f) { context.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.forLanguageTags(language.tag) }.padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(language.label), style = Type.Row, color = Ink.Primary, modifier = Modifier.weight(1f))
+                    if (language == chosen) Glyph(R.drawable.ic_check_line, tint = Ink.Accent, size = 20.dp)
+                }
+            }
+        }
+    }
+    Text(
+        stringResource(R.string.with_no_choice_made_the_app_follows),
+        style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(horizontal = 4.dp, vertical = 14.dp),
+    )
 }
 
 @Composable
@@ -470,35 +515,35 @@ private fun AboutPage(vm: AppViewModel) {
                         taps = if (now - lastTap > DEV_TAP_WINDOW_MS) 1 else taps + 1
                         lastTap = now
                         when {
-                            devMode -> vm.toast("Le menu développeur est déjà activé")
-                            taps >= DEV_TAPS -> { vm.setDevMode(true); vm.toast("Menu développeur activé"); taps = 0 }
-                            taps >= DEV_TAPS - 3 -> vm.toast("Encore ${DEV_TAPS - taps} appuis pour activer le menu développeur")
+                            devMode -> vm.toast(tr(R.string.the_developer_menu_is_already_on))
+                            taps >= DEV_TAPS -> { vm.setDevMode(true); vm.toast(tr(R.string.developer_menu_turned_on)); taps = 0 }
+                            taps >= DEV_TAPS - 3 -> vm.toast(trn(R.plurals.n_more_taps_to_turn_on_the_developer, DEV_TAPS - taps))
                         }
                     },
                 )
                 Text(
                     when (update) {
-                        UpdateState.Checking -> "Recherche d'une mise à jour…"
-                        UpdateState.UpToDate -> "Tu as la dernière version"
-                        is UpdateState.Available -> "Une nouvelle version est disponible"
-                        else -> if (BuildConfig.FOSS && !autoUpdate) "Mises à jour par F-Droid" else "Mises à jour depuis GitHub"
+                        UpdateState.Checking -> stringResource(R.string.checking_for_updates)
+                        UpdateState.UpToDate -> stringResource(R.string.you_have_the_latest_version)
+                        is UpdateState.Available -> stringResource(R.string.a_new_version_is_available)
+                        else -> if (BuildConfig.FOSS && !autoUpdate) stringResource(R.string.updates_through_f_droid) else stringResource(R.string.updates_from_github)
                     },
                     style = Type.Caption, color = Ink.Tertiary,
                 )
             }
-            if (!BuildConfig.FOSS || autoUpdate) GlassButton("Vérifier", { vm.updates.check(manual = true) }, enabled = update !is UpdateState.Checking)
+            if (!BuildConfig.FOSS || autoUpdate) GlassButton(stringResource(R.string.check), { vm.updates.check(manual = true) }, enabled = update !is UpdateState.Checking)
         }
         Divider()
         if (BuildConfig.FOSS) {
-            SwitchRow("Mises à jour automatiques", "Depuis GitHub. Elles ne passent pas par les vérifications de F-Droid.", autoUpdate) { vm.setAutoUpdate(!autoUpdate) }
+            SwitchRow(stringResource(R.string.automatic_updates), stringResource(R.string.from_github_they_dont_go_through_f), autoUpdate) { vm.setAutoUpdate(!autoUpdate) }
             Divider()
         }
-        GlassButton("Envoyer Unison à un ami", { vm.shareApp(context) }, Modifier.fillMaxWidth(), icon = R.drawable.ic_share_line)
+        GlassButton(stringResource(R.string.send_unison_to_a_friend), { vm.shareApp(context) }, Modifier.fillMaxWidth(), icon = R.drawable.ic_share_line)
         Spacer(Modifier.height(10.dp))
-        GlassButton("Revoir la présentation", { nav.onboarding(OnboardingFlow.FULL) }, Modifier.fillMaxWidth(), icon = R.drawable.ic_sparkles_line)
+        GlassButton(stringResource(R.string.replay_the_introduction), { nav.onboarding(OnboardingFlow.FULL) }, Modifier.fillMaxWidth(), icon = R.drawable.ic_sparkles_line)
     }
     Text(
-        "Unison n'est affilié ni à YouTube ni à Google. Fond animé : Kawarp, de Better Lyrics. Icônes : Mingcute.",
+        stringResource(R.string.not_affiliated_and_credits),
         style = Type.Caption, color = Ink.Tertiary, textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 22.dp),
     )
@@ -512,26 +557,26 @@ private fun DeveloperPage(vm: AppViewModel) {
     val nav = LocalNav.current
     val noMin by vm.devWrappedNoMin.collectAsStateWithLifecycle()
     val home by vm.wrappedHome.collectAsStateWithLifecycle()
-    Label("Wrapped")
+    Label(stringResource(R.string.wrapped))
     GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
         val now = remember { java.time.LocalDate.now() }
         val month = WrappedPeriod(now.year, now.monthValue)
-        GlassButton("Ouvrir le Wrapped de ${month.label}", { nav.wrappedStory(month.key) }, Modifier.fillMaxWidth())
+        GlassButton(stringResource(R.string.open_the_wrapped_for, month.label), { nav.wrappedStory(month.key) }, Modifier.fillMaxWidth())
         Spacer(Modifier.height(10.dp))
-        GlassButton("Ouvrir le Wrapped ${now.year}", { nav.wrappedStory(WrappedPeriod(now.year).key) }, Modifier.fillMaxWidth())
+        GlassButton(stringResource(R.string.open_the_wrapped, now.year), { nav.wrappedStory(WrappedPeriod(now.year).key) }, Modifier.fillMaxWidth())
         Spacer(Modifier.height(10.dp))
-        GlassButton("Marquer les Wrapped comme non lus", { vm.resetWrappedSeen(); vm.toast("Wrapped de nouveau non lus") }, Modifier.fillMaxWidth())
+        GlassButton(stringResource(R.string.mark_wrapped_as_unread), { vm.resetWrappedSeen(); vm.toast(tr(R.string.wrapped_marked_as_unread_again)) }, Modifier.fillMaxWidth())
         Divider()
-        SwitchRow("Ignorer le minimum d'écoutes", "Un Wrapped s'ouvre dès une seule écoute au lieu de ${WrappedStats.MIN_PLAYS}.", noMin) { vm.setDevWrappedNoMin(!noMin) }
-        Text("${home.entries.sumOf { it.plays }} écoutes enregistrées sur ${home.entries.size} périodes", style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(top = 8.dp))
+        SwitchRow(stringResource(R.string.ignore_the_minimum_number_of_plays), stringResource(R.string.a_wrapped_opens_from_a_single_play, WrappedStats.MIN_PLAYS), noMin) { vm.setDevWrappedNoMin(!noMin) }
+        Text(stringResource(R.string.plays_recorded_periods, home.entries.sumOf { it.plays }, home.entries.size), style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(top = 8.dp))
     }
-    Label("Menu")
+    Label(stringResource(R.string.menu))
     GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
-        GlassButton("Masquer le menu développeur", { vm.setDevMode(false); nav.back() }, Modifier.fillMaxWidth(), tint = Ink.Danger)
+        GlassButton(stringResource(R.string.hide_the_developer_menu), { vm.setDevMode(false); nav.back() }, Modifier.fillMaxWidth(), tint = Ink.Danger)
     }
 }
 
-private fun cacheLabel(mb: Int) = if (mb >= 1024) "${mb / 1024} Go" else "$mb Mo"
+private fun cacheLabel(mb: Int) = if (mb >= 1024) tr(R.string.size_gb, mb / 1024) else tr(R.string.size_mb, mb)
 
 /** Ligne de l'accueil des réglages : icône, titre, résumé de ce qui est choisi, chevron. */
 @Composable
@@ -594,7 +639,7 @@ fun UpdateCard(state: UpdateState, onDownload: (Release) -> Unit, onGrantPermiss
         ) {
             when (state) {
                 is UpdateState.Available -> {
-                    Text("Nouvelle version disponible", style = Type.Heading, color = Ink.Primary, textAlign = TextAlign.Center)
+                    Text(stringResource(R.string.new_version_available), style = Type.Heading, color = Ink.Primary, textAlign = TextAlign.Center)
                     Text("Unison ${state.release.version} · ${megabytes(state.release.sizeBytes)}", style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(top = 4.dp))
                     if (state.release.notes.isNotBlank()) {
                         Column(Modifier.padding(top = 14.dp).fillMaxWidth().heightIn(max = 180.dp).verticalScroll(rememberScrollState())) {
@@ -602,40 +647,40 @@ fun UpdateCard(state: UpdateState, onDownload: (Release) -> Unit, onGrantPermiss
                         }
                     }
                     Row(Modifier.padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        GlassButton("Plus tard", onLater)
-                        PrimaryButton("Télécharger", { onDownload(state.release) })
+                        GlassButton(stringResource(R.string.later), onLater)
+                        PrimaryButton(stringResource(R.string.download), { onDownload(state.release) })
                     }
                 }
                 is UpdateState.Downloading -> {
-                    Text("Téléchargement…", style = Type.Heading, color = Ink.Primary)
+                    Text(stringResource(R.string.downloading), style = Type.Heading, color = Ink.Primary)
                     Box(Modifier.padding(top = 18.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(Ink.FillStrong)) {
                         Box(Modifier.fillMaxWidth(state.progress ?: 0.08f).height(6.dp).clip(RoundedCornerShape(50)).background(Color.White))
                     }
-                    Text(state.progress?.let { "${(it * 100).toInt()} %" } ?: "Connexion à GitHub…", style = Type.Caption, color = Ink.Secondary, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
-                    GlassButton("Annuler", onCancel)
+                    Text(state.progress?.let { stringResource(R.string.percent, (it * 100).toInt()) } ?: stringResource(R.string.connecting_to_github), style = Type.Caption, color = Ink.Secondary, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
+                    GlassButton(stringResource(R.string.cancel), onCancel)
                 }
                 is UpdateState.NeedsPermission -> {
-                    Text("Autorisation requise", style = Type.Heading, color = Ink.Primary)
+                    Text(stringResource(R.string.permission_required), style = Type.Heading, color = Ink.Primary)
                     Text(
-                        "Pour installer la mise à jour, autorise Unison à installer des applications dans les réglages Android, puis reviens ici : l'installation reprendra toute seule.",
+                        stringResource(R.string.to_install_the_update_allow_unison_to),
                         style = Type.Body, color = Ink.Secondary, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp),
                     )
                     Row(Modifier.padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        GlassButton("Plus tard", onLater)
-                        PrimaryButton("Autoriser", onGrantPermission)
+                        GlassButton(stringResource(R.string.later), onLater)
+                        PrimaryButton(stringResource(R.string.allow), onGrantPermission)
                     }
                 }
                 is UpdateState.Installing -> {
-                    Text("Installation de la ${state.release.version}…", style = Type.Heading, color = Ink.Primary, textAlign = TextAlign.Center)
-                    Text("Confirme l'installation si Android te le demande.", style = Type.Body, color = Ink.Secondary, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp))
+                    Text(stringResource(R.string.installing_version, state.release.version), style = Type.Heading, color = Ink.Primary, textAlign = TextAlign.Center)
+                    Text(stringResource(R.string.confirm_the_installation_if_android), style = Type.Body, color = Ink.Secondary, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp))
                     Spinner()
                 }
                 is UpdateState.Failed -> {
-                    Text("Mise à jour impossible", style = Type.Heading, color = Ink.Primary)
+                    Text(stringResource(R.string.update_failed), style = Type.Heading, color = Ink.Primary)
                     Text(state.message, style = Type.Body, color = Ink.Secondary, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
                     Row(Modifier.padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        GlassButton("Fermer", onLater)
-                        state.release?.let { r -> PrimaryButton("Réessayer", { onDownload(r) }) }
+                        GlassButton(stringResource(R.string.close), onLater)
+                        state.release?.let { r -> PrimaryButton(stringResource(R.string.try_again), { onDownload(r) }) }
                     }
                 }
                 else -> Unit
@@ -644,11 +689,10 @@ fun UpdateCard(state: UpdateState, onDownload: (Release) -> Unit, onGrantPermiss
     }
 }
 
-private fun megabytes(bytes: Long) = String.format(Locale.FRANCE, "%.1f Mo", bytes / 1_048_576.0)
+private fun megabytes(bytes: Long) = tr(R.string.size_mb, "%.1f".format(Texts.locale.value, bytes / 1_048_576.0))
 
 /** Garde le texte lisible : retire les titres, la mise en gras et les citations Markdown. */
 private fun cleanNotes(md: String) = md.lines()
     .map { it.trim().trimStart('#', '>', ' ').replace("**", "").replace("`", "") }
     .filter { it.isNotBlank() && !it.startsWith("Signature SHA") }
     .joinToString("\n")
-private fun plural(n: Int, word: String) = if (n <= 1) "$n $word" else "$n ${word}s"

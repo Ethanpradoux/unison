@@ -19,6 +19,8 @@ import java.time.ZoneId
 import kotlin.random.Random
 
 class WrappedTest {
+    init { FileTexts.french() }
+
     private val zone = ZoneId.of("Europe/Paris")
 
     private fun at(y: Int, m: Int, d: Int, h: Int = 12, min: Int = 0) =

@@ -3,6 +3,11 @@ package fr.lulu.unison.ui
 import coil3.request.SuccessResult
 import coil3.request.ImageRequest
 import coil3.SingletonImageLoader
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.Texts
+import fr.lulu.unison.i18n.tr
+import fr.lulu.unison.i18n.trackCountLabel
+import fr.lulu.unison.i18n.trn
 import kotlinx.coroutines.CancellationException
 import fr.lulu.unison.youtube.YouTubeLogin
 import fr.lulu.unison.youtube.MicroG
@@ -81,6 +86,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.SharingStarted
@@ -189,14 +195,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun startSleepTimer(minutes: Int) {
         graph.playback.sleep.startIn(minutes)
         val shown = minutes.coerceIn(1, SleepTimer.MAX_MIN)
-        toast("La musique s'arrêtera dans " + when {
-            shown < 60 -> "$shown min"
-            shown % 60 == 0 -> if (shown == 60) "1 heure" else "${shown / 60} heures"
-            else -> "${shown / 60} h ${"%02d".format(shown % 60)}"
-        })
+        toast(tr(R.string.music_will_stop_in, when {
+            shown < 60 -> tr(R.string.duration_minutes, shown)
+            shown % 60 == 0 -> trn(R.plurals.n_hours, shown / 60)
+            else -> tr(R.string.duration_hours_minutes, shown / 60, "%02d".format(shown % 60))
+        }))
     }
-    fun sleepAtTrackEnd() { graph.playback.sleep.startAtTrackEnd(); toast("La musique s'arrêtera à la fin du titre") }
-    fun cancelSleepTimer() { graph.playback.sleep.cancel(); toast("Minuteur désactivé") }
+    fun sleepAtTrackEnd() { graph.playback.sleep.startAtTrackEnd(); toast(tr(R.string.music_will_stop_at_the_end_of)) }
+    fun cancelSleepTimer() { graph.playback.sleep.cancel(); toast(tr(R.string.sleep_timer_off)) }
 
     // Morceaux du snapshot de session, pour que chaque écran ne se recompose qu'à ce qui le concerne
     // (le snapshot entier change à chaque mouvement de file, d'ancre ou de membre).
@@ -248,16 +254,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // Un fichier de ce téléphone ne peut pas se lire chez les autres joueurs.
         val tracks = if (sessions.snapshot.value.shared) chosen.filterNot { LocalTrackId.isLocal(it.id) } else chosen
         if (config.impostor && (sessions.snapshot.value.members.size < 3 || config.rounds < 2)) {
-            toast("Il faut trois joueurs et au moins deux manches")
+            toast(tr(R.string.you_need_three_players_and_at_least))
             return
         }
         if (!config.lyrics) return send(Cmd.BlindStart(tracks, config))
         val session = sessions.snapshot.value.sessionId
-        toast("Préparation des paroles…")
+        toast(tr(R.string.preparing_the_lyrics))
         preparingLyrics = viewModelScope.launch {
             val questions = fr.lulu.unison.session.lyricQuestions(tracks, config) { track -> runCatching { graph.lyrics.lyricsFor(track) }.getOrNull() }
             if (sessions.snapshot.value.sessionId != session) return@launch
-            if (questions.isEmpty()) toast("Aucune parole exploitable dans cette sélection")
+            if (questions.isEmpty()) toast(tr(R.string.no_usable_lyrics_in_this_selection))
             else send(Cmd.BlindStart(tracks, config, questions))
         }
     }
@@ -285,16 +291,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * repli pour une bibliothèque qui n'a pas encore d'écoutes : favoris, plus écoutés, playlists, albums
      * enregistrés, téléchargements.
      */
-    private val places: Flow<Pair<Map<String, PlayContext>, List<PlayContext>>> = combine(
+    private val places: Flow<Pair<Map<String, PlayContext>, List<PlayContext>>> = Texts.locale.flatMapLatest { places() }
+
+    private fun places() = combine(
         library.playlists, library.saved, library.favorites, library.mostPlayed, library.downloads,
     ) { lists, saved, favs, most, dls ->
         val done = dls.count { it.state == DownloadState.DONE }
         val cold = buildList {
-            if (favs.isNotEmpty()) add(PlayContext.Favorites.copy(subtitle = titles(favs.size)))
-            if (most.size >= 5) add(PlayContext.MostPlayed.copy(subtitle = titles(most.size)))
-            lists.forEach { add(PlayContext.playlist(it.pid, it.name, it.cover, titles(it.count))) }
-            saved.forEach { add(PlayContext.collection(it.browseId, it.title, it.subtitle.ifBlank { if (it.isAlbum) "Album" else "Playlist" }, it.thumbnail, it.isAlbum)) }
-            if (done > 0) add(PlayContext.Downloads.copy(subtitle = titles(done)))
+            if (favs.isNotEmpty()) add(PlayContext.Favorites.copy(subtitle = trackCountLabel(favs.size)))
+            if (most.size >= 5) add(PlayContext.MostPlayed.copy(subtitle = trackCountLabel(most.size)))
+            lists.forEach { add(PlayContext.playlist(it.pid, it.name, it.cover, trackCountLabel(it.count))) }
+            saved.forEach { add(PlayContext.collection(it.browseId, it.title, it.subtitle.ifBlank { if (it.isAlbum) tr(R.string.album) else tr(R.string.playlist) }, it.thumbnail, it.isAlbum)) }
+            if (done > 0) add(PlayContext.Downloads.copy(subtitle = trackCountLabel(done)))
         }
         cold.associateBy { it.key } to cold
     }
@@ -404,7 +412,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun undoRemoval() {
         val restore = undoQueue.value ?: return
         undoQueue.value = null
-        if (sessions.active.value !== sessions.local || !restore()) toast("La file a changé, annulation impossible")
+        if (sessions.active.value !== sessions.local || !restore()) toast(tr(R.string.the_queue_has_changed_cant_undo))
     }
 
     private val devicesPrefs = app.getSharedPreferences("devices", 0)
@@ -426,7 +434,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 track.id.startsWith("local:") || track.id.startsWith("blind:")) return@launch
             graph.remote.send(device.id, fr.lulu.unison.account.Remote.Action.Pause)
             sessions.local.playAt(track, device.positionMs)
-            toast("Lecture reprise depuis ${device.name}")
+            toast(tr(R.string.playback_resumed_from, device.name))
         }
     }
     /** « Précédent » relancerait le titre en cours au lieu de revenir au titre d'avant. */
@@ -440,7 +448,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun play(tracks: List<Track>, index: Int = 0, from: PlayContext? = null) {
         val track = tracks.getOrNull(index) ?: return
         if (snapshot.value.shared && snapshot.value.anchor.item != null) {
-            send(Cmd.AddTrack(track)); toast("Ajouté à la file")
+            send(Cmd.AddTrack(track)); toast(tr(R.string.added_to_queue))
         } else {
             launchedFrom(from, tracks, chosen = track.id)
             send(Cmd.PlayTracks(tracks, index))
@@ -471,20 +479,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleShuffle() {
         val on = !snapshot.value.shuffle
         send(Cmd.SetShuffle(on))
-        toast(if (on) "Aléatoire activé" else "Aléatoire désactivé")
+        toast(if (on) tr(R.string.shuffle_on) else tr(R.string.shuffle_off))
     }
 
-    fun playNext(track: Track) { send(Cmd.AddTrack(track, playNext = true)); toast("Sera lu ensuite") }
-    fun addToQueue(track: Track) { send(Cmd.AddTrack(track)); toast("Ajouté à la file") }
+    fun playNext(track: Track) { send(Cmd.AddTrack(track, playNext = true)); toast(tr(R.string.will_play_next)) }
+    fun addToQueue(track: Track) { send(Cmd.AddTrack(track)); toast(tr(R.string.added_to_queue)) }
     fun addAllToQueue(tracks: List<Track>) {
         if (tracks.isEmpty()) return
-        send(Cmd.AddTracks(tracks)); toast("${tracks.size} titres ajoutés à la file")
+        send(Cmd.AddTracks(tracks)); toast(trn(R.plurals.n_tracks_added_to_queue, tracks.size))
     }
 
     fun playAllNext(tracks: List<Track>) {
         if (tracks.isEmpty()) return
         send(Cmd.AddTracks(tracks, playNext = true))
-        toast(if (tracks.size == 1) "Sera lu ensuite" else "${tracks.size} titres seront lus ensuite")
+        toast(if (tracks.size == 1) tr(R.string.will_play_next) else trn(R.plurals.n_tracks_will_play_next, tracks.size))
     }
 
     /** Sélection : tout en favoris, ou tout retiré quand tout y est déjà. */
@@ -492,12 +500,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (tracks.isEmpty()) return@launch
         val on = tracks.any { it.id !in favoriteIds.value }
         tracks.distinctBy { it.id }.forEach { library.setFavorite(it, on) }
-        toast(if (on) "Ajoutés aux favoris" else "Retirés des favoris")
+        toast(if (on) tr(R.string.added_all_to_favorites) else tr(R.string.removed_all_from_favorites))
     }
 
     fun removeFromPlaylist(rowIds: List<Long>) = viewModelScope.launch {
         rowIds.forEach { library.removeFromPlaylist(it) }
-        toast(if (rowIds.size == 1) "Retiré de la playlist" else "${rowIds.size} titres retirés")
+        toast(if (rowIds.size == 1) tr(R.string.removed_from_playlist) else trn(R.plurals.n_tracks_removed, rowIds.size))
     }
 
     /** Lance le titre seul et laisse la radio automatique prolonger la file. */
@@ -529,7 +537,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) { throw e } catch (_: Exception) { toast(OFFLINE); return null }
             ArtistMatch.pick(name, found)?.let { return it.browseId }
         }
-        toast("Page de l'artiste introuvable")
+        toast(tr(R.string.artist_page_not_found))
         return null
     }
 
@@ -538,7 +546,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val hiddenRecommendations = graph.hiddenRecommendations
     fun toggleRecommendation(id: String) {
         graph.toggleRecommendation(id)
-        toast(if (id in hiddenRecommendations.value) "Retiré des recommandations" else "Recommandations réactivées")
+        toast(if (id in hiddenRecommendations.value) tr(R.string.removed_from_recommendations) else tr(R.string.recommendations_turned_back_on))
     }
 
     val hiddenArtists = graph.hiddenArtists
@@ -548,25 +556,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleArtistRecommendation(track: Track) {
         val key = Recommend.mainArtist(track).ifEmpty { return }
         graph.toggleArtistRecommendation(key)
-        toast(if (key in hiddenArtists.value) "Cet artiste ne te sera plus recommandé" else "Recommandations réactivées")
+        toast(if (key in hiddenArtists.value) tr(R.string.this_artist_wont_be_recommended_anymore) else tr(R.string.recommendations_turned_back_on))
     }
 
     fun toggleFavorite(track: Track) = viewModelScope.launch {
         val on = track.id !in favoriteIds.value
         library.setFavorite(track, on)
-        toast(if (on) "Ajouté aux favoris" else "Retiré des favoris")
+        toast(if (on) tr(R.string.added_to_favorites) else tr(R.string.removed_from_favorites))
     }
 
     fun createPlaylist(name: String, with: List<Track> = emptyList()) = viewModelScope.launch {
         if (name.isBlank()) return@launch
         val pid = library.createPlaylist(name)
         if (with.isNotEmpty()) library.addToPlaylist(pid, with)
-        toast("Playlist « ${name.trim()} » créée")
+        toast(tr(R.string.playlist_created, name.trim()))
     }
 
     fun addToPlaylist(playlist: PlaylistSummary, tracks: List<Track>) = viewModelScope.launch {
         val added = library.addToPlaylist(playlist.pid, tracks)
-        toast(if (added == 0) "Déjà dans « ${playlist.name} »" else "Ajouté à « ${playlist.name} »")
+        toast(if (added == 0) tr(R.string.already_in, playlist.name) else tr(R.string.added_to, playlist.name))
     }
 
     fun playlistTracks(pid: Long) = library.playlistTracks(pid)
@@ -629,7 +637,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun resumeHere() = viewModelScope.launch {
         // La position a pu avancer depuis l'affichage.
         val offer = graph.librarySync.remotePlayback()
-        if (offer == null) toast("Plus rien à reprendre") else {
+        if (offer == null) toast(tr(R.string.nothing_left_to_resume)) else {
             // S'il est joignable en direct, il se met en pause immédiatement.
             graph.remote.send(offer.device, fr.lulu.unison.account.Remote.Action.Pause)
             graph.sessions.local.playAt(offer.track, offer.positionMs)
@@ -658,7 +666,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 android.util.Log.w("Unison", "compte", e)
-                message = "La demande n'a pas abouti. Réessaie."
+                message = tr(R.string.the_request_didnt_go_through_try_again)
             } finally { _accountUi.value = AccountUi(message = message) }
         }
     }
@@ -666,12 +674,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun signInUnison(email: String, password: String, create: Boolean) = accountAction {
         when (val result = if (create) account.signUp(email, password) else account.signIn(email, password)) {
             fr.lulu.unison.account.AccountResult.SignedIn -> null
-            fr.lulu.unison.account.AccountResult.ConfirmEmail -> "Regarde tes e-mails et ouvre le lien reçu sur ce téléphone : tu seras connecté automatiquement."
+            fr.lulu.unison.account.AccountResult.ConfirmEmail -> tr(R.string.check_your_email_and_open_the_link)
             is fr.lulu.unison.account.AccountResult.Failed -> result.message
         }
     }
     fun deleteUnisonAccount() = accountAction {
-        (account.deleteAccount() as? fr.lulu.unison.account.AccountResult.Failed)?.message ?: "Compte supprimé."
+        (account.deleteAccount() as? fr.lulu.unison.account.AccountResult.Failed)?.message ?: tr(R.string.account_deleted)
     }
     fun adoptLibrary(keepHere: Boolean) = accountAction { librarySync.adopt(keepHere); null }
     fun signOutUnison() { graph.scope.launch { account.signOut() } }
@@ -681,7 +689,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Finishes signing in from the confirmation email link, then says how it went. */
     fun completeEmailLink(link: String) = viewModelScope.launch {
         when (val result = account.completeEmailLink(link)) {
-            fr.lulu.unison.account.AccountResult.SignedIn -> toast("Adresse confirmée, tu es connecté")
+            fr.lulu.unison.account.AccountResult.SignedIn -> toast(tr(R.string.address_confirmed_youre_signed_in))
             is fr.lulu.unison.account.AccountResult.Failed -> toast(result.message)
             fr.lulu.unison.account.AccountResult.ConfirmEmail -> Unit
         }
@@ -747,21 +755,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Garde ces titres sur le téléphone pour les écouter sans réseau. */
     fun download(requested: List<Track>) {
         val tracks = requested.filterNot { LocalTrackId.isLocal(it.id) }
-        if (tracks.isEmpty()) { toast("Déjà sur ton téléphone"); return }
+        if (tracks.isEmpty()) { toast(tr(R.string.already_on_your_phone)); return }
         val missing = tracks.filter { downloadStatus.value[it.id] == null || downloadStatus.value[it.id]?.state == DownloadState.FAILED }
-        if (missing.isEmpty()) { toast(if (tracks.size == 1) "Déjà téléchargé" else "Tout est déjà téléchargé"); return }
+        if (missing.isEmpty()) { toast(if (tracks.size == 1) tr(R.string.already_downloaded) else tr(R.string.everything_is_already_downloaded)); return }
         downloads.download(missing)
         toast(
             when {
-                downloads.paused.value -> "Ajouté : les téléchargements sont en pause"
-                missing.size == 1 -> "Téléchargement lancé"
-                else -> "${missing.size} titres à télécharger"
+                downloads.paused.value -> tr(R.string.added_downloads_are_paused)
+                missing.size == 1 -> tr(R.string.download_started)
+                else -> trn(R.plurals.n_tracks_to_download, missing.size)
             },
         )
     }
 
     fun shareApp(context: Context) {
-        viewModelScope.launch { if (!ApkSharer.share(context)) toast("Pas assez de place sur le téléphone pour préparer l'envoi") }
+        viewModelScope.launch { if (!ApkSharer.share(context)) toast(tr(R.string.not_enough_space_on_the_phone_to)) }
     }
 
     // --- Mes fichiers ---
@@ -776,14 +784,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun hideLocal(ids: List<String>) = viewModelScope.launch {
         if (ids.isEmpty()) return@launch
         withContext(Dispatchers.IO) { runCatching { graph.localMusic.hide(ids) } }
-            .onSuccess { toast(if (ids.size == 1) "Retiré de Mes fichiers (le fichier est conservé)" else "${ids.size} titres retirés (les fichiers sont conservés)") }
-            .onFailure { toast("Impossible de retirer") }
+            .onSuccess { toast(if (ids.size == 1) tr(R.string.removed_from_my_files_the_file_is) else trn(R.plurals.n_tracks_removed_the_files_are_kept, ids.size)) }
+            .onFailure { toast(tr(R.string.couldnt_remove)) }
     }
 
     fun restoreHiddenLocal() = viewModelScope.launch {
         withContext(Dispatchers.IO) { runCatching { graph.localMusic.restoreHidden() } }
-            .onSuccess { toast("Titres réaffichés") }
-            .onFailure { toast("Impossible de réafficher") }
+            .onSuccess { toast(tr(R.string.tracks_shown_again)) }
+            .onFailure { toast(tr(R.string.couldnt_show_them_again)) }
     }
 
     /** Vrai pendant la lecture des dossiers. */
@@ -800,8 +808,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Relit les dossiers choisis (après avoir accordé l'autorisation, par exemple). */
     fun rescanLocal() = graph.rescanLocal()
 
-    fun removeDownload(id: String) { downloads.remove(id); toast("Téléchargement supprimé") }
-    fun removeDownloads(ids: List<String>) { ids.forEach(downloads::remove); toast("Téléchargements supprimés") }
+    fun removeDownload(id: String) { downloads.remove(id); toast(tr(R.string.download_deleted)) }
+    fun removeDownloads(ids: List<String>) { ids.forEach(downloads::remove); toast(tr(R.string.downloads_deleted)) }
     fun pauseDownload(id: String) = downloads.pause(id)
     fun resumeDownload(id: String) = downloads.resume(id)
     fun pauseDownloads() = downloads.pauseAll()
@@ -826,9 +834,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleSubscription(browseId: String, name: String, thumbnail: String) = viewModelScope.launch {
         if (browseId in subscribedIds.value) {
-            subscriptions.unsubscribe(browseId); toast("Tu ne suis plus $name")
+            subscriptions.unsubscribe(browseId); toast(tr(R.string.you_no_longer_follow, name))
         } else {
-            subscriptions.subscribe(browseId, name, thumbnail); toast("Tu suis $name")
+            subscriptions.subscribe(browseId, name, thumbnail); toast(tr(R.string.youre_following, name))
         }
     }
 
@@ -856,7 +864,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun cancelImport() = importer.cancel()
     fun dismissImport() = importer.dismiss()
     fun openYouTubeImport() { _offerYouTubeImport.value = false; importer.openYouTubeAccount() }
-    fun openImportLink(text: String) { if (!importer.openLink(text)) toast("Colle le lien d'une playlist YouTube Music ou Deezer") }
+    fun openImportLink(text: String) { if (!importer.openLink(text)) toast(tr(R.string.paste_a_link_to_a_youtube_music)) }
     fun importLists(choice: ImportUi.Choose, lists: List<RemoteList>, toFavorites: Boolean) = importer.importLists(choice.source, choice.name, lists, toFavorites)
 
     /** Le compte YouTube vient d'être connecté : proposer d'importer ses playlists. */
@@ -870,12 +878,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun importShown() { _showImport.value = false }
 
     suspend fun importCandidates(entry: ImportEntry.Song, query: String? = null): List<Track>? = importer.candidates(entry, query)
-    fun resolveImport(entry: ImportEntry.Song, track: Track) { importer.resolveManually(entry, track); toast("Ajouté") }
+    fun resolveImport(entry: ImportEntry.Song, track: Track) { importer.resolveManually(entry, track); toast(tr(R.string.added)) }
 
     fun toggleSaved(browseId: String, page: CollectionPage) = viewModelScope.launch {
         val on = saved.value.none { it.browseId == browseId }
         library.setSaved(SavedRow(browseId, page.title, page.artist.ifBlank { page.subtitle }, page.thumbnail, page.isAlbum, 0), on)
-        toast(if (on) "Ajouté à la bibliothèque" else "Retiré de la bibliothèque")
+        toast(if (on) tr(R.string.added_to_library) else tr(R.string.removed_from_library))
     }
 
     // --- Catalogue ---
@@ -1022,7 +1030,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun playHomeMix(mix: HomeMix) = playAll(mix.tracks.filterNot(::isHiddenTrack), from = PlayContext.mark(mix.key, mix.title))
 
     /** Écoute un titre « À découvrir », et les suivants à la suite. */
-    fun playDiscovery(picks: List<Pick>, index: Int) = play(picks.map { it.track }, index, PlayContext.mark("discover", "À découvrir"))
+    fun playDiscovery(picks: List<Pick>, index: Int) = play(picks.map { it.track }, index, PlayContext.mark("discover", tr(R.string.discover)))
 
     /** Lit un album ou une playlist depuis sa carte, sans ouvrir sa page. */
     fun playCollection(browseId: String, shuffle: Boolean = false) {
@@ -1039,12 +1047,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun withCollection(browseId: String, whole: Boolean = false, act: (CollectionPage) -> Unit) = viewModelScope.launch {
         var page = collection(browseId)
         if (whole && (page as? Load.Ready)?.value?.continuation != null) {
-            toast("Chargement de la playlist…")
+            toast(tr(R.string.loading_playlist))
             withTimeoutOrNull(WHOLE_MAX_MS) { collectionPages(browseId).collect { page = it } }
         }
         when (val p = page) {
-            is Load.Ready -> if (p.value.tracks.isEmpty()) toast("Aucun titre lisible ici") else act(p.value)
-            else -> toast("Impossible de charger")
+            is Load.Ready -> if (p.value.tracks.isEmpty()) toast(tr(R.string.no_playable_tracks_here)) else act(p.value)
+            else -> toast(tr(R.string.couldnt_load))
         }
     }
 
@@ -1154,13 +1162,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val ready = if (offline) downloadStatus.value.filterValues { it.done }.keys + localTracks.value.map { it.id } else null
                 val mix = withContext(Dispatchers.Default) { LibraryMix.build(entries, onlyIds = ready) }
                 when {
-                    mix.isEmpty() && offline -> toast("Hors ligne : télécharge des titres pour lancer un mix")
-                    mix.isEmpty() -> toast("Ajoute des favoris ou une playlist pour lancer un mix")
+                    mix.isEmpty() && offline -> toast(tr(R.string.offline_download_tracks_to_start_a_mix))
+                    mix.isEmpty() -> toast(tr(R.string.add_favorites_or_a_playlist_to_start))
                     else -> {
                         val new = if (discoveries && !offline) _recommendations.value.discover.map { it.track }.filterNot(::isHiddenTrack) else emptyList()
                         val tracks = Recommend.withDiscoveries(mix, new)
-                        playAll(tracks, from = PlayContext.mark("mix", "Ton mix"))
-                        toast("Mix de ${tracks.size} titres")
+                        playAll(tracks, from = PlayContext.mark("mix", tr(R.string.your_mix)))
+                        toast(trn(R.plurals.n_mix_of_tracks, tracks.size))
                     }
                 }
             } finally {
@@ -1241,7 +1249,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         searchJob = viewModelScope.launch {
             val r: Load<List<YtItem>> = if (source != null) {
                 catching { graph.resolver.searchIn(source.id, q).map { SongItem(it) } }
-                    .fold({ Load.Ready(it) }, { Load.Failed("La source « ${source.name} » ne répond pas. Réessaie plus tard.") })
+                    .fold({ Load.Ready(it) }, { Load.Failed(tr(R.string.the_source_isnt_responding_try_again, source.name)) })
             } else catching { catalog.search(q, f) }.fold({ Load.Ready(it) }, { Load.Failed(OFFLINE) })
             val now = _search.value
             if (now.query == q && now.filter == f && now.sourceId == source?.id) _search.value = now.copy(results = r)
@@ -1260,7 +1268,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _busy.value = Busy.Opening
         viewModelScope.launch {
             _busy.value = runCatching { sessions.share(kind) }
-                .fold({ Busy.Idle }, { Busy.Failed(it.message ?: "Impossible d'ouvrir la session") })
+                .fold({ Busy.Idle }, { Busy.Failed(it.message ?: tr(R.string.couldnt_open_the_session)) })
         }
     }
 
@@ -1270,12 +1278,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _busy.value = Busy.Joining(info.hostName)
         viewModelScope.launch {
             _busy.value = runCatching { sessions.join(info) }
-                .fold({ toast("Tu écoutes avec ${info.hostName}"); Busy.Idle }, { Busy.Failed(it.message ?: "Impossible de rejoindre la session") })
+                .fold({ toast(tr(R.string.youre_listening_with, info.hostName)); Busy.Idle }, { Busy.Failed(it.message ?: tr(R.string.couldnt_join_the_session)) })
         }
     }
 
     fun keepQueue() = viewModelScope.launch {
-        toast(if (sessions.keepQueue()) "File transférée sur cet appareil" else "Transfert indisponible")
+        toast(if (sessions.keepQueue()) tr(R.string.queue_moved_to_this_device) else tr(R.string.transfer_unavailable))
     }
 
     fun leave() = viewModelScope.launch { sessions.leave() }
@@ -1286,20 +1294,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun handleIncoming(text: String): Boolean {
         when (val parsed = JoinInfo.inspect(text)) {
             is JoinInfo.Companion.Parsed.Ok -> return false // l'activité demande d'abord les autorisations
-            JoinInfo.Companion.Parsed.Outdated -> { _busy.value = Busy.Failed("Cette session vient d'une ancienne version d'Unison. Mettez les deux téléphones à jour."); return true }
+            JoinInfo.Companion.Parsed.Outdated -> { _busy.value = Busy.Failed(tr(R.string.this_session_comes_from_an_old_version)); return true }
             JoinInfo.Companion.Parsed.Invalid -> Unit
         }
         val id = fr.lulu.unison.youtube.YtLinks.videoId(text) ?: run {
             if (importState.value is ImportUi.Running || importState.value is ImportUi.Fetching) {
                 if (fr.lulu.unison.importer.ImportLink.parse(text) == null) return false
-                toast("Un import est déjà en cours")
+                toast(tr(R.string.an_import_is_already_in_progress))
             } else if (!importer.openLink(text)) return false
             _showImport.value = true
             return true
         }
         viewModelScope.launch {
             val track = runCatching { catalog.track(id) }.getOrNull()
-            if (track == null) toast("Lien non reconnu")
+            if (track == null) toast(tr(R.string.link_not_recognized))
             else if (snapshot.value.anchor.item == null) send(Cmd.PlayTracks(listOf(track), 0))
             else addToQueue(track)
         }
@@ -1332,7 +1340,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             YouTubeSignIn.Idle
         } catch (e: Exception) {
             Log.w("UnisonYouTube", "connexion par microG : ${e.javaClass.simpleName}")
-            toast("Connexion impossible : ${e.message ?: "microG n'a pas répondu"}")
+            toast(tr(R.string.couldnt_connect, e.message ?: tr(R.string.microg_didnt_respond)))
             YouTubeSignIn.Idle
         }
     }
@@ -1340,7 +1348,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun finishYouTubeSignIn(account: String, cookie: String?) = viewModelScope.launch {
         _youtubeSignIn.value = YouTubeSignIn.Idle
         if (!MicroG.isSignedIn(cookie)) {
-            toast("YouTube n'a pas ouvert la session, réessaie")
+            toast(tr(R.string.youtube_didnt_open_the_session_try))
             return@launch
         }
         graph.youtubeAccount.save(YouTubeLogin(account, cookie!!, System.currentTimeMillis()))
@@ -1350,7 +1358,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun signOutYouTube() = viewModelScope.launch {
         graph.youtubeAccount.clear()
         withContext(Dispatchers.Main) { runCatching { android.webkit.CookieManager.getInstance().removeAllCookies(null) } }
-        toast("Compte YouTube déconnecté")
+        toast(tr(R.string.youtube_account_disconnected))
     }
     fun setCacheMb(mb: Int) = viewModelScope.launch { graph.prefs.setCacheMb(mb) }
     fun setNormalize(on: Boolean) = viewModelScope.launch { graph.prefs.setNormalize(on) }
@@ -1377,7 +1385,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val name = graph.sources.get(id)?.name ?: return
         graph.sourceHub.remove(id)
         _sourceHealth.value -= id
-        toast("Source « $name » retirée")
+        toast(tr(R.string.source_removed, name))
     }
 
     fun setSourceQuality(id: String, value: String) = graph.sourceHub.setQuality(id, value)
@@ -1422,7 +1430,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         graph.sourceHub.add(c.config)
         _sourceHealth.value += c.config.id to c.health
         _addSource.value = AddSourceUi.Idle
-        toast("Source « ${c.config.name} » ajoutée")
+        toast(tr(R.string.source_added, c.config.name))
     }
 
     fun dismissAddSource() { inspectJob?.cancel(); _addSource.value = AddSourceUi.Idle }
@@ -1464,7 +1472,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private companion object {
-        const val OFFLINE = "Vérifie ta connexion, puis réessaie."
+        val OFFLINE get() = tr(R.string.check_your_connection_then_try_again)
         /** Les recommandations sont refaites au plus deux fois par jour : les radios bougent peu d'une heure à l'autre. */
         const val RECOMMEND_TTL_MS = 12 * 3_600_000L
         /** Sur combien de temps on regarde si l'on est revenu vers un artiste. */
@@ -1488,5 +1496,3 @@ sealed interface YouTubeSignIn {
     /** L'adresse à usage unique est prête : on l'ouvre pour récupérer la session YouTube. */
     data class OpenSession(val account: String, val url: String) : YouTubeSignIn
 }
-
-private fun titles(n: Int) = if (n == 1) "1 titre" else "$n titres"

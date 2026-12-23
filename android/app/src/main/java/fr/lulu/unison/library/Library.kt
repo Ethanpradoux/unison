@@ -16,6 +16,8 @@ import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.model.Track
 import fr.lulu.unison.account.LocalPlaylist
 import fr.lulu.unison.source.StreamInfo
@@ -562,7 +564,7 @@ class Library(context: Context, private val now: () -> Long = System::currentTim
 
     /** Playlist importée : complète la playlist du même nom si elle existe (reprise d'un import), sinon la crée. */
     suspend fun importPlaylist(name: String, tracks: List<Track>): Int {
-        val clean = name.trim().take(60).ifBlank { "Import" }
+        val clean = name.trim().take(60).ifBlank { tr(R.string.import_name) }
         val pid = dao.playlistIdByName(clean) ?: createPlaylist(clean)
         return addToPlaylist(pid, tracks)
     }
@@ -598,7 +600,7 @@ class Library(context: Context, private val now: () -> Long = System::currentTim
         val names = dao.allPlaylists().associate { it.pid to it.name }
         return buildList {
             dao.allFavorites().forEach { add(LibraryEntry(it.track.toTrack(), LibrarySource.Favorite)) }
-            dao.allPlaylistTracks().forEach { add(LibraryEntry(it.track.toTrack(), LibrarySource.Playlist(names[it.pid] ?: "Playlist"))) }
+            dao.allPlaylistTracks().forEach { add(LibraryEntry(it.track.toTrack(), LibrarySource.Playlist(names[it.pid] ?: tr(R.string.playlist)))) }
             dao.allDownloads().filter { it.state == DownloadState.DONE }.forEach { add(LibraryEntry(it.track.toTrack(), LibrarySource.Download)) }
             dao.recentHistory(500).forEach { add(LibraryEntry(it.track.toTrack(), LibrarySource.History(it.plays))) }
         }

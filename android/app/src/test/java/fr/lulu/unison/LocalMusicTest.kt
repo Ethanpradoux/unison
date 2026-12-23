@@ -25,6 +25,8 @@ import java.io.File
 import java.io.IOException
 
 class LocalMusicTest {
+    init { FileTexts.french() }
+
     @get:Rule val folder = TemporaryFolder()
 
     private class FakeStore : AudioStore {

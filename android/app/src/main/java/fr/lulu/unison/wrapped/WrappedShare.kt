@@ -1,5 +1,7 @@
 package fr.lulu.unison.wrapped
 
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -31,11 +33,17 @@ data class WrappedCard(
     @SerialName("s") val streak: Int,
     @SerialName("e") val persona: String,
 ) {
+    /** Nom à afficher : la marque [ANONYMOUS] est traduite. */
+    val displayName: String get() = if (name == ANONYMOUS) tr(R.string.a_friend) else name
+
     companion object {
         const val VERSION = 1
 
+        /** Mis à la place d'un nom vide. Écrit dans le lien et comparé par les versions déjà installées : ne pas traduire. */
+        const val ANONYMOUS = "Un ami"
+
         fun of(w: Wrapped, name: String) = WrappedCard(
-            name = name.trim().take(MAX_NAME).ifBlank { "Un ami" },
+            name = name.trim().take(MAX_NAME).ifBlank { ANONYMOUS },
             period = w.period.key,
             minutes = w.minutes,
             plays = w.plays,
@@ -85,7 +93,7 @@ object WrappedShare {
     /** Le texte du partage : une invitation, puis le lien. */
     fun message(card: WrappedCard): String {
         val period = WrappedPeriod.parse(card.period)?.label ?: card.period
-        return "Mon Wrapped Unison de $period : sauras-tu deviner ce que j'ai écouté ? Ouvre ce lien dans Unison pour passer mon quiz.\n${link(card)}"
+        return tr(R.string.wrapped_share_message, period, link(card))
     }
 
     /** Retrouve le lien d'un Wrapped dans un texte reçu (partage, QR, lien ouvert), ou null. */
@@ -120,7 +128,7 @@ object WrappedShare {
         if (WrappedPeriod.parse(c.period) == null) return null
         val tracks = c.tracks.take(5)
         return c.copy(
-            name = c.name.trim().take(WrappedCard.MAX_NAME).ifBlank { "Un ami" },
+            name = c.name.trim().take(WrappedCard.MAX_NAME).ifBlank { WrappedCard.ANONYMOUS },
             minutes = c.minutes.coerceIn(0, 10_000_000),
             plays = c.plays.coerceIn(0, 10_000_000),
             artistCount = c.artistCount.coerceIn(0, 10_000_000),

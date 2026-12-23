@@ -1,7 +1,1285 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Textes de l'appli : anglais par défaut (values), français dans values-fr. Les deux fichiers ont les mêmes clés. -->
 <resources>
-    <string name="app_name">Unison</string>
-    <string name="share_label">Ajouter à Unison</string>
-    <string name="download_channel">Téléchargements</string>
-    <string name="download_channel_detail">Avancement des titres gardés pour l\'écoute hors ligne</string>
+    <!-- général -->
+    <string name="app_name" translatable="false">Unison</string>
+    <string name="share_label">Add to Unison</string>
+    <string name="download_channel">Downloads</string>
+    <string name="download_channel_detail">Progress of tracks saved for offline listening</string>
+    <string name="locale_tag">en</string>
+
+    <!-- MainActivity.kt -->
+    <string name="tab_home">Home</string>
+    <string name="tab_search">Search</string>
+    <string name="tab_library">Library</string>
+    <string name="this_session_uses_nearby_which_the_foss">This session uses Nearby, which the FOSS version doesn’t have. Ask for an “On the same Wi-Fi” invitation.</string>
+    <string name="unreadable_quiz">Unreadable quiz</string>
+    <string name="link_not_recognized">Link not recognized</string>
+    <string name="next_track_button">Next</string>
+
+    <!-- github/java/fr/lulu/unison/net/NearbyTransport.kt -->
+    <string name="couldnt_start_no_wi_fi_mode_is">Couldn’t start no-Wi-Fi mode (is Bluetooth on?)</string>
+    <string name="connection_declined_by">Connection declined by %1$s</string>
+    <string name="connection_failed">Connection failed</string>
+    <string name="cant_be_found_nearby">%1$s can’t be found nearby</string>
+
+    <!-- fdroid/java/fr/lulu/unison/net/NearbyTransport.kt -->
+    <string name="nearby_isnt_available_in_the_foss">Nearby isn’t available in the FOSS version</string>
+
+    <!-- session/SessionManager.kt -->
+    <string name="me">Me</string>
+
+    <!-- session/SessionService.kt -->
+    <string name="group_listening">Group listening</string>
+    <string name="reconnecting">Reconnecting…</string>
+    <string name="waiting_for_guests">Waiting for guests</string>
+    <string name="playing_in_sync">Playing in sync</string>
+    <string name="leave">Leave</string>
+    <plurals name="n_your_session_people_short">
+        <item quantity="one">Your session · %1$s person</item>
+        <item quantity="other">Your session · %1$s people</item>
+    </plurals>
+    <plurals name="n_session_of_people_short">
+        <item quantity="one">%2$s’s session · %1$s person</item>
+        <item quantity="other">%2$s’s session · %1$s people</item>
+    </plurals>
+
+    <!-- session/Sessions.kt -->
+    <string name="guest">Guest</string>
+    <string name="ended_the_session">%1$s ended the session</string>
+    <string name="lost_connection_to">Lost connection to %1$s</string>
+    <string name="isnt_responding">%1$s isn’t responding</string>
+    <string name="unexpected_response_from_the_host">Unexpected response from the host</string>
+
+    <!-- offline/Downloads.kt -->
+    <string name="the_file_has_changed_since_the_download">The file has changed since the download started</string>
+
+    <!-- offline/OfflineDownloadService.kt -->
+    <string name="waiting_for_wi_fi">Waiting for Wi-Fi</string>
+    <plurals name="n_tracks_to_download">
+        <item quantity="one">%1$s track to download</item>
+        <item quantity="other">%1$s tracks to download</item>
+    </plurals>
+
+    <!-- playback/AutoQueue.kt -->
+    <string name="no_youtube_music_track_to_start_the">No YouTube Music track to start the radio</string>
+
+    <!-- playback/DashStreams.kt -->
+    <string name="manifest_address_blocked_by_source">Manifest address blocked by source security</string>
+    <string name="no_audio_track">no audio track</string>
+    <string name="encrypted_drm">encrypted (DRM)</string>
+    <string name="dash_stream_rejected">DASH stream rejected: %1$s</string>
+
+    <!-- playback/PlaybackController.kt -->
+    <string name="blind_test">Blind test</string>
+    <string name="whats_this_track">What’s this track?</string>
+    <string name="invalid_track">Invalid track</string>
+    <string name="the_stream_format_has_changed">The stream format has changed</string>
+    <string name="track_unavailable">Track unavailable</string>
+    <string name="cant_play_check_your_connection">Can’t play, check your connection</string>
+    <string name="source_closed">Source closed</string>
+    <string name="offline_track_not_downloaded">Offline: track not downloaded</string>
+    <string name="offline_no_downloaded_track_up_next">Offline: no downloaded track up next</string>
+
+    <!-- net/LanTransport.kt -->
+    <string name="no_wi_fi_network_or_hotspot_detected">No Wi-Fi network or hotspot detected</string>
+    <string name="the_session_server_couldnt_start">The session server couldn’t start</string>
+    <string name="connection_closed">Connection closed</string>
+    <string name="cant_reach_are_you_on_the_same">Can’t reach %1$s. Are you on the same Wi-Fi?</string>
+
+    <!-- apkshare/ApkSharer.kt -->
+    <string name="install_unison_to_listen_to_music">Install Unison to listen to music together 🎧</string>
+    <string name="share_unison">Share Unison</string>
+
+    <!-- onboarding/Onboarding.kt -->
+    <string name="youre_all_set">You’re all set</string>
+    <string name="welcome_back">Welcome back</string>
+    <string name="exclaimed">%1$s!</string>
+
+    <!-- update/ApkInstaller.kt -->
+    <string name="download_refused_http">Download refused (HTTP %1$s)</string>
+    <string name="corrupted_file_checksum_mismatch">Corrupted file (checksum mismatch)</string>
+    <string name="couldnt_save_the_file">Couldn’t save the file</string>
+
+    <!-- update/UpdateManager.kt -->
+    <string name="cant_reach_github_check_your_connection">Can’t reach GitHub. Check your connection.</string>
+    <string name="download_failed">Download failed</string>
+    <string name="this_file_isnt_unison">This file isn’t Unison</string>
+    <string name="this_version_isnt_newer">This version isn’t newer</string>
+    <string name="installation_failed">Installation failed</string>
+
+    <!-- account/Account.kt -->
+    <string name="unreadable_confirmation_link">Unreadable confirmation link</string>
+    <string name="this_link_has_expired_or_was_already">This link has expired or was already used. Sign in with your email and password.</string>
+    <string name="incomplete_confirmation_link">Incomplete confirmation link</string>
+    <string name="this_link_has_expired_sign_in_with">This link has expired. Sign in with your email and password.</string>
+    <string name="unexpected_server_response">Unexpected server response</string>
+    <string name="this_link_doesnt_match_the_account">This link doesn’t match the account created on this phone. Sign in with your email and password.</string>
+    <string name="cant_reach_the_server_check_your">Can’t reach the server. Check your connection.</string>
+    <string name="sign_in_again_to_delete_your_account">Sign in again to delete your account.</string>
+    <string name="wrong_email_or_password">Wrong email or password</string>
+    <string name="first_confirm_your_address_with_the">First confirm your address with the link sent by email</string>
+    <string name="an_account_already_exists_with_this">An account already exists with this email</string>
+    <string name="password_too_weak_choose_a_longer_one">Password too weak: choose a longer one</string>
+    <string name="invalid_email_address_or_password">Invalid email address or password</string>
+    <string name="too_many_attempts_try_again_in_a">Too many attempts. Try again in a few minutes.</string>
+    <string name="account_creation_is_closed_for_now">Account creation is closed for now.</string>
+    <string name="this_account_is_suspended">This account is suspended.</string>
+    <string name="anti_bot_check_failed_try_again">Anti-bot check failed. Try again.</string>
+    <string name="this_address_cant_receive_a">This address can’t receive a confirmation email.</string>
+    <string name="session_expired_sign_in_again">Session expired: sign in again.</string>
+    <string name="the_server_refused_the_request_error">The server refused the request (error %1$s)</string>
+    <string name="confirmation_failed">Confirmation failed (%1$s)</string>
+
+    <!-- account/LibrarySync.kt -->
+    <string name="the_server_refused_the_sync_error">The server refused the sync (%1$s, error %2$s)</string>
+
+    <!-- account/Resume.kt -->
+    <string name="phone">Phone</string>
+
+    <!-- library/HomeRank.kt -->
+    <string name="favorites">Favorites</string>
+    <string name="most_played">Most played</string>
+    <string name="on_repeat">On repeat</string>
+    <string name="discover">Discover</string>
+    <string name="your_mix">Your mix</string>
+    <string name="its_been_a_while">It’s been a while</string>
+    <string name="songs_you_love">Songs you love</string>
+
+    <!-- library/Library.kt -->
+    <string name="import_name">Import</string>
+    <string name="playlist">Playlist</string>
+
+    <!-- library/LibraryTools.kt -->
+    <string name="downloaded">Downloaded</string>
+    <string name="my_files">My files</string>
+    <string name="listened">Played</string>
+
+    <!-- library/LocalMusic.kt -->
+    <string name="untitled">Untitled</string>
+
+    <!-- library/Recommend.kt -->
+    <string name="similar_to">Similar to %1$s</string>
+    <string name="of_artist_vowel">%1$s</string>
+    <string name="of_artist">%1$s</string>
+
+    <!-- model/Models.kt -->
+    <string name="host">Host</string>
+
+    <!-- data/Prefs.kt -->
+    <string name="default_phone_name">My phone</string>
+
+    <!-- youtube/MicroGInstaller.kt -->
+    <string name="no_safe_version_of_microg_re_was">No safe version of microG RE was found.</string>
+    <string name="the_installation_didnt_complete">The installation didn’t complete.</string>
+    <string name="this_file_isnt_microg_re">This file isn’t microG RE.</string>
+    <string name="microg_res_signature_isnt_the_expected">microG RE’s signature isn’t the expected one.</string>
+    <string name="the_installation_was_canceled">The installation was canceled.</string>
+    <string name="android_refused_the_installation">Android refused the installation.</string>
+    <string name="microg_re_is_installed_but_not">microG RE is installed but not responding. Open it once, then try again.</string>
+    <string name="download_failed_check_your_connection">Download failed, check your connection.</string>
+
+    <!-- youtube/MusicCatalog.kt -->
+    <string name="tracks">Songs</string>
+    <string name="albums">Albums</string>
+    <string name="artists">Artists</string>
+    <string name="playlists">Playlists</string>
+    <string name="your_youtube_session_is_no_longer_valid">Your YouTube session is no longer valid: disconnect your account, then connect it again.</string>
+
+    <!-- youtube/YouTubeAccount.kt -->
+    <string name="microg_didnt_respond">microG didn’t respond</string>
+    <string name="google_refused_the_sign_in">Google refused the sign-in</string>
+
+    <!-- youtube/YouTubeEngine.kt -->
+    <string name="high">High</string>
+    <string name="data_saver">Data saver</string>
+    <string name="no_network">No network</string>
+    <string name="stream_format_not_supported">Stream format not supported</string>
+    <string name="your_youtube_account_hasnt_confirmed">Your YouTube account hasn’t confirmed that you’re an adult</string>
+    <string name="youtube_refuses_this_track_even_with">YouTube refuses this track even with your account: reconnect it in settings</string>
+
+    <!-- source/AddonClient.kt -->
+    <string name="not_found_in_the_source">Not found in the source</string>
+    <string name="address_blocked_by_source_security">Address blocked by source security</string>
+    <string name="address_refused">Address refused</string>
+    <string name="source_unreachable">Source unreachable</string>
+    <string name="source_overloaded_try_again_later">Source overloaded, try again later</string>
+    <string name="the_source_is_down">The source is down (%1$s)</string>
+    <string name="redirect_refused">Redirect refused</string>
+    <string name="access_denied_by_the_source">Access denied by the source (%1$s)</string>
+    <string name="the_source_refuses_the_request">The source refuses the request (%1$s)</string>
+    <string name="response_too_large">Response too large</string>
+    <string name="response_interrupted">Response interrupted</string>
+
+    <!-- source/AddonFormat.kt -->
+    <string name="this_isnt_a_source_manifest_json">This isn’t a source manifest (JSON expected)</string>
+    <string name="index_of_executable_modules_not">Index of executable modules: not supported (Unison never runs remote code)</string>
+    <string name="manifest_without_an_identifier_id">Manifest without an identifier (“id”)</string>
+    <string name="the_source_doesnt_offer_search_search">The source doesn’t offer search (“search”)</string>
+    <string name="unreadable_search_response">Unreadable search response</string>
+    <string name="the_source_replied_with_an_error">The source replied with an error</string>
+    <string name="search_response_without_a_track_list">Search response without a track list (“tracks”)</string>
+    <string name="unreadable_stream_response">Unreadable stream response</string>
+
+    <!-- source/ManifestSource.kt -->
+    <string name="source_address_refused">Source address refused</string>
+    <string name="invalid_source_address">Invalid source address</string>
+    <string name="no_manifest_at_this_address_anymore">No manifest at this address anymore</string>
+    <string name="refused_short">Refused</string>
+    <string name="unreachable">Unreachable</string>
+    <string name="no_manifest_at_this_address_manifest">No manifest at this address (“/manifest.json” not found)</string>
+    <string name="search_refused">Search refused</string>
+    <string name="search_failed">Search failed</string>
+    <string name="this_source_requires_another_apps_own">This source requires another app’s own authentication: it isn’t compatible with Unison</string>
+
+    <!-- source/QualityLabel.kt -->
+    <string name="high_resolution">High resolution</string>
+    <string name="lossless">Lossless</string>
+    <string name="dolby_atmos">Dolby Atmos</string>
+    <string name="high_quality">High quality</string>
+    <string name="bit_depth">%1$s-bit</string>
+    <string name="bit_depth_suffix">" %1$s-bit"</string>
+    <string name="upgrading_quality">Upgrading quality</string>
+
+    <!-- source/SourceHub.kt -->
+    <string name="unknown_source">Unknown source</string>
+
+    <!-- source/SourcePolicy.kt -->
+    <string name="empty_address">Empty address</string>
+    <string name="address_too_long">Address too long</string>
+    <string name="invalid_address">Invalid address</string>
+    <string name="invalid_address_credentials_arent">Invalid address: credentials aren’t allowed in the address</string>
+    <string name="the_source_must_use_https_unless_it">The source must use HTTPS, unless it runs on this phone (127.0.0.1)</string>
+    <string name="local_address_refused">Local address refused</string>
+
+    <!-- source/SourceResolver.kt -->
+    <string name="track_unavailable_in_the_source">Track unavailable in the source</string>
+    <string name="track_not_found_on_youtube_music">Track not found on YouTube Music</string>
+    <string name="track_missing_from_your_sources">Track missing from your sources</string>
+    <string name="file_missing_from_this_phone">File missing from this phone</string>
+
+    <!-- source/StreamGuard.kt -->
+    <string name="local_network_address_refused">Local network address refused</string>
+
+    <!-- source/StreamInfo.kt -->
+    <string name="age_restricted_on_youtube_connect_your">Age-restricted on YouTube: connect your account in settings</string>
+
+    <!-- importer/DeezerLists.kt -->
+    <string name="deezer_doesnt_give_access_to_this_page">Deezer doesn’t give access to this page. Check that the playlist or profile is public.</string>
+
+    <!-- importer/Importer.kt -->
+    <string name="this_file_doesnt_look_like_a_library">This file doesn’t look like a library export (no title and artist columns found).</string>
+    <string name="cant_read_this_file">Can’t read this file.</string>
+    <string name="liked_songs">Liked songs</string>
+    <string name="to_your_favorites">To your favorites</string>
+    <string name="this_link_opens_neither_a_deezer">This link opens neither a Deezer playlist nor a Deezer profile.</string>
+    <string name="this_deezer_profile_has_no_public">This Deezer profile has no public playlists.</string>
+    <string name="this_youtube_playlist_cant_be_found_or">This YouTube playlist can’t be found, or is empty or private.</string>
+    <string name="youtube_playlist">YouTube playlist</string>
+    <string name="cant_read_it_check_your_connection">Can’t read it, check your connection.</string>
+
+    <!-- wrapped/WrappedStats.kt -->
+    <string name="in_period">in %1$s</string>
+    <string name="first_of_month">1</string>
+    <string name="day_and_month">%2$s %1$s</string>
+    <string name="the_broken_record">The Broken Record</string>
+    <string name="when_you_like_a_track_you_never">When you like a track, you never let it go.</string>
+    <string name="the_loyal_one">The Loyal One</string>
+    <string name="one_artist_one_religion_everything_else">One artist, one religion. Everything else is just background.</string>
+    <string name="the_night_owl">The Night Owl</string>
+    <string name="music_is_better_when_the_citys_asleep">Music is better when the city’s asleep.</string>
+    <string name="the_early_bird">The Early Bird</string>
+    <string name="the_morning_belongs_to_those_who">The morning belongs to those who already have their playlist.</string>
+    <string name="the_explorer">The Explorer</string>
+    <string name="you_never_stop_always_a_new_artist">You never stop: always a new artist to discover.</string>
+    <string name="the_marathoner">The Marathoner</string>
+    <string name="day_after_day_after_day_of_music">Day after day after day of music. Your headphones are a second skin.</string>
+    <string name="the_balanced_one">The Balanced One</string>
+    <string name="in_the_morning">In the morning</string>
+    <string name="in_the_afternoon">In the afternoon</string>
+    <string name="in_the_evening">In the evening</string>
+    <string name="at_night">At night</string>
+    <string name="a_little_of_everything_at_the_right">A little of everything, at the right time. Impeccable taste.</string>
+    <plurals name="n_enough_to_play_about_albums">
+        <item quantity="one">Enough to play about %1$s album.</item>
+        <item quantity="other">Enough to play about %1$s albums.</item>
+    </plurals>
+    <plurals name="n_thats_h_of_music_or_about_albums">
+        <item quantity="one">That’s %2$s h of music, or about %1$s album.</item>
+        <item quantity="other">That’s %2$s h of music, or about %1$s albums.</item>
+    </plurals>
+    <plurals name="n_thats_full_days_of_music_without_sleep">
+        <item quantity="one">That’s %1$s full day of music without sleep.</item>
+        <item quantity="other">That’s %1$s full days of music without sleep.</item>
+    </plurals>
+    <plurals name="n_plays">
+        <item quantity="one">%1$s play</item>
+        <item quantity="other">%1$s plays</item>
+    </plurals>
+    <string name="hour_of_day">%1$s:00</string>
+
+    <!-- wrapped/WrappedQuiz.kt -->
+    <string name="quiz_who_anonymous">a friend</string>
+    <string name="quiz_of_anonymous">a friend’s</string>
+    <string name="quiz_of_vowel">%1$s’s</string>
+    <string name="quiz_of">%1$s’s</string>
+    <string name="who_is_most_played_artist">Who is %1$s most played artist %2$s?</string>
+    <string name="it_was">It was %1$s.</string>
+    <string name="what_is_number_one_track">What is %1$s number one track %2$s?</string>
+    <string name="the_number_one_track">The number one track: %1$s.</string>
+    <string name="about_how_many_minutes_of_music_did">About how many minutes of music did %1$s listen to %2$s?</string>
+    <string name="exactly">Exactly %1$s.</string>
+    <string name="what_time_of_day_does_listen_to">What time of day does %1$s listen to the most music?</string>
+    <string name="which_day_of_the_week_does_listen">Which day of the week does %1$s listen to the most music?</string>
+    <string name="its">It’s %1$s.</string>
+    <string name="how_many_different_artists_did_listen">How many different artists did %1$s listen to %2$s?</string>
+    <string name="there_were">There were %1$s.</string>
+    <string name="what_is_the_longest_streak_of_days">What is the longest streak of days with music for %1$s?</string>
+    <string name="a_day_streak">A %1$s-day streak.</string>
+    <string name="what_type_of_listener_is">What type of listener is %1$s?</string>
+    <string name="perfect_you_know_their_taste_by_heart">Perfect. You know their taste by heart.</string>
+    <string name="well_done_youre_a_true_friend">Well done, you’re a true friend.</string>
+    <string name="not_bad_at_all_theres_still_more">Not bad at all. There’s still more to discover.</string>
+    <string name="hmm_you_two_should_listen_to_music">Hmm. You two should listen to music together.</string>
+    <string name="no_idea_about_their_taste_time_to">No idea about their taste. Time to start a Unison session!</string>
+    <string name="listening_peaks_around">Listening peaks around %1$s.</string>
+    <plurals name="n_days">
+        <item quantity="one">%1$s day</item>
+        <item quantity="other">%1$s days</item>
+    </plurals>
+    <string name="minutes">%1$s minutes</string>
+
+    <!-- wrapped/WrappedShare.kt -->
+    <string name="a_friend">A friend</string>
+    <string name="wrapped_share_message">My Unison Wrapped for %1$s: can you guess what I listened to? Open this link in Unison to take my quiz.\n%2$s</string>
+
+    <!-- ui/AppViewModel.kt -->
+    <string name="duration_minutes">%1$s min</string>
+    <plurals name="n_hours">
+        <item quantity="one">%1$s hour</item>
+        <item quantity="other">%1$s hours</item>
+    </plurals>
+    <string name="duration_hours_minutes">%1$s h %2$s</string>
+    <string name="music_will_stop_in">Music will stop in %1$s</string>
+    <string name="music_will_stop_at_the_end_of">Music will stop at the end of the track</string>
+    <string name="sleep_timer_off">Sleep timer off</string>
+    <string name="you_need_three_players_and_at_least">You need three players and at least two rounds</string>
+    <string name="preparing_the_lyrics">Preparing the lyrics…</string>
+    <string name="no_usable_lyrics_in_this_selection">No usable lyrics in this selection</string>
+    <string name="album">Album</string>
+    <string name="the_queue_has_changed_cant_undo">The queue has changed, can’t undo</string>
+    <string name="playback_resumed_from">Playback resumed from %1$s</string>
+    <string name="added_to_queue">Added to queue</string>
+    <string name="shuffle_on">Shuffle on</string>
+    <string name="shuffle_off">Shuffle off</string>
+    <string name="will_play_next">Will play next</string>
+    <string name="added_all_to_favorites">Added to favorites</string>
+    <string name="removed_all_from_favorites">Removed from favorites</string>
+    <string name="removed_from_playlist">Removed from playlist</string>
+    <string name="artist_page_not_found">Artist page not found</string>
+    <string name="removed_from_recommendations">Removed from recommendations</string>
+    <string name="recommendations_turned_back_on">Recommendations turned back on</string>
+    <string name="this_artist_wont_be_recommended_anymore">This artist won’t be recommended anymore</string>
+    <string name="added_to_favorites">Added to favorites</string>
+    <string name="removed_from_favorites">Removed from favorites</string>
+    <string name="already_in">Already in “%1$s”</string>
+    <string name="added_to">Added to “%1$s”</string>
+    <string name="nothing_left_to_resume">Nothing left to resume</string>
+    <string name="the_request_didnt_go_through_try_again">The request didn’t go through. Try again.</string>
+    <string name="check_your_email_and_open_the_link">Check your email and open the link on this phone: you’ll be signed in automatically.</string>
+    <string name="account_deleted">Account deleted.</string>
+    <string name="address_confirmed_youre_signed_in">Address confirmed, you’re signed in</string>
+    <string name="already_on_your_phone">Already on your phone</string>
+    <string name="already_downloaded">Already downloaded</string>
+    <string name="everything_is_already_downloaded">Everything is already downloaded</string>
+    <string name="added_downloads_are_paused">Added: downloads are paused</string>
+    <string name="download_started">Download started</string>
+    <string name="not_enough_space_on_the_phone_to">Not enough space on the phone to prepare the file</string>
+    <string name="removed_from_my_files_the_file_is">Removed from My files (the file is kept)</string>
+    <string name="couldnt_remove">Couldn’t remove</string>
+    <string name="tracks_shown_again">Tracks shown again</string>
+    <string name="couldnt_show_them_again">Couldn’t show them again</string>
+    <string name="download_deleted">Download deleted</string>
+    <string name="downloads_deleted">Downloads deleted</string>
+    <string name="you_no_longer_follow">You no longer follow %1$s</string>
+    <string name="youre_following">You’re following %1$s</string>
+    <string name="paste_a_link_to_a_youtube_music">Paste a link to a YouTube Music or Deezer playlist</string>
+    <string name="added">Added</string>
+    <string name="added_to_library">Added to library</string>
+    <string name="removed_from_library">Removed from library</string>
+    <string name="loading_playlist">Loading playlist…</string>
+    <string name="no_playable_tracks_here">No playable tracks here</string>
+    <string name="couldnt_load">Couldn’t load</string>
+    <string name="offline_download_tracks_to_start_a_mix">Offline: download tracks to start a mix</string>
+    <string name="add_favorites_or_a_playlist_to_start">Add favorites or a playlist to start a mix</string>
+    <string name="the_source_isnt_responding_try_again">The source “%1$s” isn’t responding. Try again later.</string>
+    <string name="couldnt_open_the_session">Couldn’t open the session</string>
+    <string name="youre_listening_with">You’re listening with %1$s</string>
+    <string name="couldnt_join_the_session">Couldn’t join the session</string>
+    <string name="queue_moved_to_this_device">Queue moved to this device</string>
+    <string name="transfer_unavailable">Transfer unavailable</string>
+    <string name="this_session_comes_from_an_old_version">This session comes from an old version of Unison. Update both phones.</string>
+    <string name="an_import_is_already_in_progress">An import is already in progress</string>
+    <string name="youtube_didnt_open_the_session_try">YouTube didn’t open the session, try again</string>
+    <string name="youtube_account_disconnected">YouTube account disconnected</string>
+    <string name="source_removed">Source “%1$s” removed</string>
+    <string name="source_added">Source “%1$s” added</string>
+    <string name="playlist_created">Playlist “%1$s” created</string>
+    <string name="couldnt_connect">Couldn’t connect: %1$s</string>
+    <plurals name="n_tracks_added_to_queue">
+        <item quantity="one">%1$s track added to queue</item>
+        <item quantity="other">%1$s tracks added to queue</item>
+    </plurals>
+    <plurals name="n_tracks_will_play_next">
+        <item quantity="one">%1$s track will play next</item>
+        <item quantity="other">%1$s tracks will play next</item>
+    </plurals>
+    <plurals name="n_tracks_removed">
+        <item quantity="one">%1$s track removed</item>
+        <item quantity="other">%1$s tracks removed</item>
+    </plurals>
+    <plurals name="n_tracks_removed_the_files_are_kept">
+        <item quantity="one">%1$s track removed (the file is kept)</item>
+        <item quantity="other">%1$s tracks removed (the files are kept)</item>
+    </plurals>
+    <plurals name="n_mix_of_tracks">
+        <item quantity="one">Mix of %1$s track</item>
+        <item quantity="other">Mix of %1$s tracks</item>
+    </plurals>
+    <string name="check_your_connection_then_try_again">Check your connection, then try again.</string>
+    <plurals name="n_tracks">
+        <item quantity="one">%1$s track</item>
+        <item quantity="other">%1$s tracks</item>
+    </plurals>
+
+    <!-- ui/PlayerRules.kt -->
+    <string name="your_session">Your session</string>
+    <string name="s_session">%1$s’s session</string>
+    <string name="auto_radio">Auto radio</string>
+    <string name="from">From “%1$s”</string>
+
+    <!-- ui/components/Components.kt -->
+    <string name="play_next">Play next</string>
+    <string name="more_options">More options</string>
+    <string name="back">Back</string>
+
+    <!-- ui/components/Micro.kt -->
+    <string name="remove_from_favorites">Remove from favorites</string>
+    <string name="add_to_favorites">Add to favorites</string>
+    <string name="pause">Pause</string>
+    <string name="play_button_description">Play</string>
+
+    <!-- ui/screens/BlindTest.kt -->
+    <string name="type_the_missing_word_with_no_choices">Type the missing word, with no choices to help.</string>
+    <string name="complete_the_last_word_tracks_without">Complete the last word. Tracks without usable lyrics are skipped (50 rounds maximum).</string>
+    <string name="for_three_or_more_players_wearing">For three or more players wearing headphones: find out who is hearing a different track.</string>
+    <string name="type_the_title_you_can_ignore_accents">Type the title. You can ignore accents, punctuation and anything in parentheses.</string>
+    <string name="find_the_artist_among_four_choices_one">Find the artist among four choices. One clip per artist.</string>
+    <string name="find_the_track_among_four_choices_the">Find the track among four choices. The faster you answer, the more you score.</string>
+    <string name="n_2_s_per_round">−2 s per round</string>
+    <string name="sudden_death">Sudden death</string>
+    <string name="two_teams">Two teams</string>
+    <string name="teams_alternate_by_order_of_arrival_and">Teams alternate by order of arrival and are ranked by average points.</string>
+    <string name="you_need_four_different_artists">You need four different artists.</string>
+    <string name="rounds">Rounds</string>
+    <string name="all">All (%1$s)</string>
+    <string name="clip_length">Clip length</string>
+    <string name="just_you_for_now_invite_friends_with">Just you for now: invite friends with a QR code to play together.</string>
+    <string name="invite">Invite</string>
+    <string name="start">Start</string>
+    <string name="you_need_4_different_tracks_that_are">You need 4 different tracks that are long enough. Try a shorter clip.</string>
+    <string name="blind_test_on">Blind test on…</string>
+    <string name="shared_queue">Shared queue</string>
+    <string name="you_need_a_playlist_or_favorites_with">You need a playlist (or favorites) with at least 4 tracks.</string>
+    <string name="stop_the_game">Stop the game?</string>
+    <string name="it_stops_for_everyone">It stops for everyone.</string>
+    <string name="stop">Stop</string>
+    <string name="leave_the_game_question">Leave the game?</string>
+    <string name="youll_also_leave_s_session">You’ll also leave %1$s’s session.</string>
+    <string name="leaderboard">Leaderboard</string>
+    <string name="round">Round %1$s / %2$s</string>
+    <string name="team">"Team %1$s · "</string>
+    <string name="points">%1$s pts</string>
+    <string name="leave_the_game">Leave the game</string>
+    <string name="ready">Ready?</string>
+    <string name="whos_singing">Who’s singing?</string>
+    <string name="answer_fast_points_drop_over_time">Answer fast: points drop over time</string>
+    <string name="answer_sent_have_answered">Answer sent · %1$s/%2$s have answered</string>
+    <string name="track_title">Title</string>
+    <string name="missing_word">Missing word</string>
+    <string name="submit">Submit</string>
+    <string name="no_answer">No answer</string>
+    <string name="points_gained">+%1$s pts</string>
+    <string name="wrong_answer">Wrong</string>
+    <string name="leaderboard_in_s">Leaderboard in %1$s s</string>
+    <string name="next_round_in_s">Next round in %1$s s</string>
+    <string name="personal_best_pts">Personal best · %1$s pts</string>
+    <string name="first_in_the_individual_ranking">First in the individual ranking!</string>
+    <string name="you_finished_of">You finished #%1$s of %2$s</string>
+    <string name="finish">Finish</string>
+    <string name="play_again">Play again</string>
+    <string name="the_host_can_start_another_game">The host can start another game.</string>
+    <string name="leave_session">Leave session</string>
+    <string name="you_suffix">" (you)"</string>
+    <string name="others">+ %1$s others</string>
+    <string name="streak_of">Streak of %1$s</string>
+    <string name="streaks">Streaks</string>
+    <string name="no_correct_answers">No correct answers</string>
+    <string name="best_streak">Best streak: %1$s</string>
+    <string name="best">best: %1$s</string>
+    <plurals name="n_players_in_the_session">
+        <item quantity="one">%1$s player in the session</item>
+        <item quantity="other">%1$s players in the session</item>
+    </plurals>
+    <string name="round_skipped_its_track_couldnt_be">Round %1$s skipped: its track couldn’t be played</string>
+    <string name="in_seconds_precise">in %1$s s</string>
+    <string name="team_pts_on_average">Team %1$s · %2$s pts on average</string>
+    <string name="s_on_average">" · %1$s s on average"</string>
+    <string name="correct_answers_and_average">%1$s/%2$s correct%3$s</string>
+    <string name="expert">Expert</string>
+    <string name="lyrics">Lyrics</string>
+    <string name="lyrics_expert">Lyrics + Expert</string>
+    <string name="impostor">Impostor</string>
+
+    <!-- ui/screens/Catalog.kt -->
+    <string name="play_title">Play %1$s</string>
+    <string name="play">Play</string>
+    <string name="shuffle_play">Shuffle play</string>
+    <string name="add_to_queue">Add to queue</string>
+    <string name="remove_from_library">Remove from library</string>
+    <string name="add_to_library">Add to library</string>
+    <string name="open">Open</string>
+    <string name="see_all">See all</string>
+    <string name="try_again">Try again</string>
+    <string name="play_all">Play all</string>
+    <string name="in_this_list">In this list…</string>
+    <string name="no_tracks">No tracks</string>
+    <string name="nothing_matches_here">Nothing matches “%1$s” here.</string>
+    <string name="add_album_to_a_playlist">Add album to a playlist</string>
+    <string name="following">Following</string>
+    <string name="follow">Follow</string>
+    <string name="radio">Radio</string>
+    <string name="all_songs">All songs</string>
+    <string name="about">About</string>
+    <string name="nothing_to_show">Nothing to show</string>
+
+    <!-- ui/screens/Devices.kt -->
+    <string name="resume_here_on_launch">Resume here on launch</string>
+    <string name="state_on">On</string>
+    <string name="state_off">Off</string>
+    <string name="listen_on">Listen on</string>
+    <string name="this_phone">This phone</string>
+    <string name="update_needed">Update needed</string>
+    <string name="open_unison_on_your_pc_with_the">Open Unison on your PC, with the same account.</string>
+    <string name="listening_on">Listening on %1$s</string>
+    <string name="is_playing_music_control_it">%1$s is playing music · control it</string>
+    <string name="is_connected_choose_where_to_listen">%1$s is connected · choose where to listen</string>
+
+    <!-- ui/screens/Downloads.kt -->
+    <string name="delete_all">Delete all</string>
+    <string name="used_free">%1$s used · %2$s free</string>
+    <string name="offline_only_downloaded_tracks_can_play">Offline: only downloaded tracks can play.</string>
+    <string name="wi_fi_only">Wi-Fi only</string>
+    <string name="also_uses_mobile_data">Also uses mobile data</string>
+    <string name="waiting_for_a_wi_fi_network">Waiting for a Wi-Fi network</string>
+    <string name="doesnt_use_mobile_data">Doesn’t use mobile data</string>
+    <string name="resume">Resume</string>
+    <string name="no_downloads">No downloads</string>
+    <string name="choose_download_in_a_tracks_menu_or">Choose “Download” in a track’s menu, or “Download all” on your favorites, a playlist or an album.</string>
+    <string name="in_progress">In progress</string>
+    <string name="ready_offline">Ready offline</string>
+    <string name="delete_download">Delete download</string>
+    <string name="delete_all_downloads">Delete all downloads?</string>
+    <string name="the_tracks_stay_in_your_library_but">The tracks stay in your library, but you’ll need a connection to listen to them.</string>
+    <string name="delete">Delete</string>
+    <string name="failed_state">Failed</string>
+    <string name="paused_state">Paused</string>
+    <string name="waiting_state">Waiting</string>
+    <string name="pause_action">Pause</string>
+    <string name="cancel">Cancel</string>
+    <string name="source_removed_label">source removed</string>
+    <plurals name="n_tracks_on_this_phone">
+        <item quantity="one">%1$s track on this phone</item>
+        <item quantity="other">%1$s tracks on this phone</item>
+    </plurals>
+    <string name="percent">%1$s%%</string>
+    <string name="size_gb">%1$s GB</string>
+    <string name="size_mb">%1$s MB</string>
+    <string name="size_kb">%1$s KB</string>
+
+    <!-- ui/screens/Greeting.kt -->
+    <string name="greeting_good_morning">Good morning,%1$s!</string>
+    <string name="greeting_slept_well">Slept well,%1$s?</string>
+    <string name="greeting_good_afternoon">Good afternoon,%1$s!</string>
+    <string name="greeting_good_evening">Good evening,%1$s!</string>
+    <string name="greeting_nice_evening">Have a nice evening,%1$s!</string>
+    <string name="greeting_still_up">Still up,%1$s?</string>
+    <string name="greeting_hi">Hi,%1$s!</string>
+    <string name="greeting_welcome_back">Welcome back,%1$s!</string>
+    <string name="greeting_listening_to">What are we listening to,%1$s?</string>
+    <string name="greeting_some_music">How about some music,%1$s?</string>
+
+    <!-- ui/screens/HomeCards.kt -->
+    <string name="play_title_with_reason">Play %1$s, %2$s. %3$s</string>
+
+    <!-- ui/screens/Home.kt -->
+    <string name="for_you_this_morning">For you this morning</string>
+    <string name="for_you_this_afternoon">For you this afternoon</string>
+    <string name="for_you_this_evening">For you this evening</string>
+    <string name="listen_together">Listen together</string>
+    <string name="settings">Settings</string>
+    <string name="your_tracks_shuffled">Your tracks, shuffled</string>
+    <string name="your_tracks_plus_something_new">Your tracks, plus something new</string>
+    <string name="listen_again">Listen again</string>
+    <string name="history">History</string>
+    <string name="your_artists">Your artists</string>
+    <string name="new_releases">New releases</string>
+    <string name="artists_to_discover">Artists to discover</string>
+    <string name="youtube_music_isnt_responding">YouTube Music isn’t responding</string>
+    <string name="pick_your_artists">Pick your artists</string>
+    <string name="three_are_enough_to_prepare_your_mixes">Three are enough to prepare your mixes and discoveries.</string>
+    <string name="choose">Choose</string>
+    <string name="your_session_is_open_waiting_for_guests">Your session is open · waiting for guests</string>
+    <string name="artist">Artist</string>
+    <string name="your_best_of">Your best of %1$s</string>
+    <plurals name="n_your_session_people">
+        <item quantity="one">Your session · %1$s person</item>
+        <item quantity="other">Your session · %1$s people</item>
+    </plurals>
+    <plurals name="n_session_of_people">
+        <item quantity="one">%2$s’s session · %1$s person</item>
+        <item quantity="other">%2$s’s session · %1$s people</item>
+    </plurals>
+
+    <!-- ui/screens/Import.kt -->
+    <string name="import_a_library">Import a library</string>
+    <string name="reading_playlists">Reading playlists…</string>
+    <string name="of">%1$s of %2$s</string>
+    <string name="import_failed">Import failed</string>
+    <string name="choose_another_file">Choose another file</string>
+    <string name="import_interrupted">Import interrupted</string>
+    <string name="the_import_of_stopped_before_the_end">The import of “%1$s” stopped before the end. Tracks already matched won’t be searched for again.</string>
+    <string name="discard">Discard</string>
+    <string name="import_from_youtube_music">Import from YouTube Music</string>
+    <string name="your_playlists_and_liked_songs_copied">Your playlists and liked songs, copied as they are. You choose which ones.</string>
+    <string name="import_with_a_link">Import with a link</string>
+    <string name="import_link_detail">A public YouTube Music or Deezer playlist, or a public Deezer profile to see all its playlists.</string>
+    <string name="import_a_csv_file">Import a CSV file</string>
+    <string name="choose_a_csv_file">Choose a CSV file</string>
+    <string name="choose_my_playlists">Choose my playlists</string>
+    <string name="paste_the_link_here">Paste the link here</string>
+    <string name="continue_button">Continue</string>
+    <string name="where_should_the_tracks_go">Where should the tracks go?</string>
+    <string name="in_a_playlist">In a playlist</string>
+    <string name="a_playlist_with_the_same_name_option">A playlist with the same name will be added to</string>
+    <string name="in_my_favorites">In my favorites</string>
+    <string name="what_do_you_want_to_import">What do you want to import?</string>
+    <string name="a_playlist_with_the_same_name_note">A playlist with the same name will be added to.</string>
+    <string name="select_none">None</string>
+    <string name="select_all">All</string>
+    <string name="deezer_gives_the_track_names_each_one">Deezer gives the track names; each one is then searched for on YouTube Music. You can leave this screen in the meantime.</string>
+    <string name="tracks_are_copied_as_they_are_with">Tracks are copied as they are, with no search.</string>
+    <string name="import_action">Import</string>
+    <string name="import_label">Import (%1$s)</string>
+    <string name="clear_text">Clear</string>
+    <string name="quoted_name">“%1$s”</string>
+    <string name="heres_what_the_file_contains">Here’s what the file contains:</string>
+    <string name="artists_to_follow">Artists to follow</string>
+    <string name="skipped_lines">Skipped lines</string>
+    <string name="the_search_takes_a_little_while_a">The search takes a little while (a few searches at a time). You can leave this screen: the import carries on, and picks up where it left off if the app is closed.</string>
+    <string name="searching_for_artists">Searching for artists…</string>
+    <string name="searching_for_tracks">Searching for tracks…</string>
+    <string name="of_tracks_found">%1$s of %2$s tracks · %3$s found</string>
+    <string name="you_can_keep_using_unison_in_the">You can keep using Unison in the meantime.</string>
+    <string name="import_complete">Import complete</string>
+    <string name="favorites_imported">Favorites imported</string>
+    <string name="artists_followed">Artists followed</string>
+    <string name="not_found">Not found</string>
+    <string name="skipped_duplicates_empty_lines">Skipped (duplicates, empty lines…)</string>
+    <string name="done">Done</string>
+    <string name="tap_a_track_to_search_for_it">Tap a track to search for it yourself.</string>
+    <string name="search_failed_check_your_connection">Search failed, check your connection.</string>
+    <string name="track_artist">Track, artist…</string>
+    <string name="no_results">No results</string>
+    <string name="try_different_words">Try different words.</string>
+    <string name="import_csv_detail">For Spotify, Apple Music and others: export your library with TuneMyMusic, Exportify or Soundiiz, then choose the file. Favorites, playlists and followed artists are carried over.</string>
+    <plurals name="n_searches_failed_because_of_the_network">
+        <item quantity="one">%1$s search failed because of the network.</item>
+        <item quantity="other">%1$s searches failed because of the network.</item>
+    </plurals>
+    <string name="playlists_not_read_to_try_again">Playlists not read, to try again: %1$s</string>
+    <string name="artists_not_found">Artists not found: %1$s</string>
+    <string name="choose_the_right_version_for">Choose the right version for “%1$s”</string>
+
+    <!-- ui/screens/LibraryScreens.kt -->
+    <string name="downloads_in_progress_suffix">" · %1$s in progress"</string>
+    <string name="create_a_playlist_kept_on_phone">Create a playlist to organize your tracks. It stays on this phone.</string>
+    <string name="create_a_playlist">Create a playlist to organize your tracks.</string>
+    <string name="search_your_library">Search your library</string>
+    <string name="the_music_on_your_phone">The music on your phone</string>
+    <string name="new_playlist">New playlist</string>
+    <string name="saved_albums_and_playlists">Saved albums and playlists</string>
+    <string name="playlist_name">Playlist name</string>
+    <string name="create">Create</string>
+    <string name="no_favorites_yet">No favorites yet</string>
+    <string name="tap_a_tracks_heart_to_find_it">Tap a track’s heart to find it here.</string>
+    <string name="nothing_yet">Nothing yet</string>
+    <string name="the_tracks_you_listen_to_will_show">The tracks you listen to will show up here.</string>
+    <string name="clear_history">Clear history</string>
+    <string name="your_music_in_unison">Your music, in Unison</string>
+    <string name="reading_folders">Reading folders…</string>
+    <string name="choose_the_folders_on_your_phone_where">Choose the folders on your phone where your music is (MP3, M4A, FLAC, OGG…). It plays even without a connection.</string>
+    <string name="all_tracks_in_these_folders_have_been">All tracks in these folders have been removed from the list.</string>
+    <string name="no_audio_files_in_the_chosen_folders">No audio files in the chosen folders.</string>
+    <string name="choose_folders">Choose folders</string>
+    <string name="folders">Folders</string>
+    <string name="show_removed_tracks_again">Show removed tracks again (%1$s)</string>
+    <string name="remove_from_my_files">Remove from My files</string>
+    <string name="empty_playlist">Empty playlist</string>
+    <string name="add_tracks_from_their_menu">Add tracks from their “⋮” menu.</string>
+    <string name="rename">Rename</string>
+    <string name="rename_playlist">Rename playlist</string>
+    <string name="delete_this_playlist">Delete this playlist?</string>
+    <string name="the_tracks_are_still_available">The tracks are still available elsewhere in the app.</string>
+    <string name="remove_from_playlist">Remove from playlist</string>
+
+    <!-- ui/screens/LibrarySearch.kt -->
+    <string name="mix">Mix</string>
+    <string name="your_favorites_playlists_and_albums">Your favorites, playlists and albums, shuffled</string>
+    <string name="in_your_library">In your library…</string>
+    <string name="search_your_library_prompt">Search your library</string>
+    <string name="a_track_an_artist_an_album_or">A track, an artist, an album or a playlist name: favorites, playlists, downloads and recent plays.</string>
+    <string name="nothing_in_your_library">Nothing in your library</string>
+    <string name="none_of_your_tracks_match">None of your tracks match “%1$s”.</string>
+
+    <!-- ui/screens/ListSearch.kt -->
+    <string name="search_action">Search</string>
+    <string name="close_search">Close search</string>
+
+    <!-- ui/screens/Onboarding.kt -->
+    <string name="skip">Skip</string>
+    <string name="step_of">Step %1$s of %2$s</string>
+    <string name="whats_new_choose_how_your_player_looks">What’s new: choose how your player looks.</string>
+    <string name="welcome_to_unison">Welcome to Unison</string>
+    <string name="your_music_alone_or_together">Your music, alone or together.</string>
+    <string name="get_started">Get started</string>
+    <string name="i_already_have_a_unison_account">I already have a Unison account</string>
+    <string name="unison_account">Unison account</string>
+    <string name="you_have_the_foss_version">You have the FOSS version</string>
+    <string name="without_any_proprietary_library">Without any proprietary library.</string>
+    <string name="no_account_no_unison_server">No account, no Unison server</string>
+    <string name="your_library_stays_on_your_phone_music">Your library stays on your phone. Music, lyrics and imports go through online services.</string>
+    <string name="no_nearby">No Nearby</string>
+    <string name="syncing_with_nearby_wont_work">Syncing with Nearby won’t work.</string>
+    <string name="no_unison_account">No Unison account</string>
+    <string name="syncing_between_devices_isnt_available">Syncing between devices isn’t available, and backing up your library with a Unison account won’t work either.</string>
+    <string name="need_these_features_if_not_just_move">Need these features? If not, just move on.</string>
+    <string name="download_the_github_version">Download the GitHub version</string>
+    <string name="move_on">Move on</string>
+    <string name="automatic_updates_question">Automatic updates?</string>
+    <string name="unison_can_look_for_new_versions_on">Unison can look for new versions on GitHub and offer to install them.</string>
+    <string name="good_to_know">Good to know</string>
+    <string name="these_updates_dont_go_through_f_droids">These updates don’t go through F-Droid’s checks. You can change your mind in settings, on the About page.</string>
+    <string name="turn_on">Turn on</string>
+    <string name="dont_turn_on">Don’t turn on</string>
+    <string name="is_this_you">Is this you?</string>
+    <string name="your_friends_will_see_this_name_when">Your friends will see this name when they listen with you.</string>
+    <string name="your_name">Your name</string>
+    <string name="display_name">Display name</string>
+    <string name="your_color">Your color</string>
+    <string name="color_number">Color %1$s</string>
+    <string name="sound_quality">Sound quality</string>
+    <string name="your_player">Your player</string>
+    <string name="how_do_you_want_to_see_covers">How do you want to see covers?</string>
+    <string name="you_can_change_your_mind_in_settings">You can change your mind in settings, on the Appearance page.</string>
+    <string name="lets_go">Let’s go</string>
+    <string name="import_a_file">Import a file</string>
+    <string name="import_csv_detail_short">For Spotify, Apple Music and others.</string>
+    <string name="choose_the_file">Choose the file</string>
+    <string name="export_your_library">Export your library</string>
+    <string name="with_tunemymusic_exportify_or_soundiiz">With TuneMyMusic, Exportify or Soundiiz</string>
+    <string name="choose_the_csv_file">Choose the CSV file</string>
+    <string name="favorites_playlists_and_artists_are">Favorites, playlists and artists are carried over</string>
+    <string name="continue_during_the_import">Continue during the import</string>
+    <string name="already_have_playlists">Already have playlists?</string>
+    <string name="unison_brings_them_over_and_you_choose">Unison brings them over, and you choose which ones.</string>
+    <string name="playlists_and_liked_songs_from_your">Playlists and liked songs from your account</string>
+    <string name="a_link">A link</string>
+    <string name="youtube_music_or_deezer_playlist">YouTube Music or Deezer playlist</string>
+    <string name="a_csv_file">A CSV file</string>
+    <string name="spotify_apple_music_and_others">Spotify, Apple Music and others</string>
+    <string name="continue_without_importing">Continue without importing</string>
+    <string name="connect_youtube_music">Connect YouTube Music</string>
+    <string name="your_account_is_connected_choose_what">Your account is connected. Choose what you want to import.</string>
+    <string name="microg_re_is_ready_all_thats_left">microG RE is ready. All that’s left is your account.</string>
+    <string name="youre_missing_a_small_free_app_microg">You’re missing a small free app, microG RE. It handles the Google sign-in.</string>
+    <string name="paste_your_link">Paste your link</string>
+    <string name="import_link_detail_short">A public YouTube Music or Deezer playlist, or a public Deezer profile.</string>
+    <string name="importing_of_tracks">Importing · %1$s of %2$s tracks</string>
+    <string name="who_do_you_listen_to">Who do you listen to?</string>
+    <string name="perfect_the_more_the_better">Perfect. The more, the better.</string>
+    <string name="more_for_a_good_start">%1$s more for a good start.</string>
+    <string name="search_for_an_artist">Search for an artist</string>
+    <string name="no_artist_found">No artist found</string>
+    <string name="check_the_spelling_of_the_name">Check the spelling of the name.</string>
+    <string name="artists_unavailable">Artists unavailable</string>
+    <string name="check_your_connection_or_skip_you_can">Check your connection, or skip: you can pick them later from the home screen.</string>
+    <string name="continue_without_choosing">Continue without choosing</string>
+    <string name="continue_with_count">Continue (%1$s)</string>
+    <string name="your_home_screen_will_fill_up_as">Your home screen will fill up as you listen.</string>
+    <string name="and_between_artists">" and "</string>
+    <string name="preparing_your_first_mix">Preparing your first mix…</string>
+    <string name="your_mixes_will_arrive_on_the_home">Your mixes will arrive on the home screen in a moment.</string>
+    <string name="play_my_mix">Play my mix</string>
+    <string name="go_to_home_screen">Go to home screen</string>
+    <plurals name="n_importing_of_playlists">
+        <item quantity="one">Importing · %1$s of %2$s playlists</item>
+        <item quantity="other">Importing · %1$s of %2$s playlists</item>
+    </plurals>
+    <plurals name="n_pick_at_least_artists_to_prepare_your">
+        <item quantity="one">Pick at least %1$s artist to prepare your home screen.</item>
+        <item quantity="other">Pick at least %1$s artists to prepare your home screen.</item>
+    </plurals>
+    <string name="your_first_mix_starts_from">Your first mix starts from %1$s.</string>
+
+    <!-- ui/screens/PlayerArt.kt -->
+    <string name="show_cover">Show cover</string>
+    <string name="cover">Cover</string>
+    <string name="next_track">Next track</string>
+    <string name="previous_track">Previous track</string>
+    <string name="skip_forward_10_seconds">Skip forward 10 seconds</string>
+    <string name="skip_back_10_seconds">Skip back 10 seconds</string>
+    <string name="open_queue">Open queue</string>
+
+    <!-- ui/screens/PlayerControls.kt -->
+    <string name="position_in_track">Position in track</string>
+    <string name="turn_off_shuffle">Turn off shuffle</string>
+    <string name="turn_on_shuffle">Turn on shuffle</string>
+    <string name="previous">Previous</string>
+    <string name="repeat">Repeat</string>
+    <string name="repeat_off">Repeat off</string>
+    <string name="repeat_queue">Repeat queue</string>
+    <string name="repeat_this_track">Repeat this track</string>
+
+    <!-- ui/screens/PlayerCoverChoice.kt -->
+    <string name="full_screen">Full screen</string>
+    <string name="centered">Centered</string>
+
+    <!-- ui/screens/Player.kt -->
+    <string name="tab_together">Together</string>
+    <string name="device">Device</string>
+    <string name="queue">Queue</string>
+    <string name="collapse">Collapse</string>
+    <string name="stops">Stops %1$s</string>
+    <string name="nothing_is_playing">Nothing is playing</string>
+    <string name="no_lyrics_for_this_track">No lyrics for this track</string>
+    <string name="searched_on_apple_music_betterlyrics">Searched on Apple Music (BetterLyrics, LyricsPlus), NetEase and LRCLIB.</string>
+    <string name="lyrics_not_synced">Lyrics not synced</string>
+    <string name="group_of">Group of %1$s</string>
+    <string name="on_device">On %1$s</string>
+
+    <!-- ui/screens/PlayerQueue.kt -->
+    <string name="clear_the_queue">Clear the queue?</string>
+    <string name="clear_queue_button">Clear</string>
+    <string name="remove_from_queue">Remove from queue</string>
+    <string name="up_next">Up next</string>
+    <string name="the_queue_is_empty">The queue is empty</string>
+    <string name="auto_radio_off">Auto radio off</string>
+    <string name="the_queue_will_carry_on_with_similar">The queue will carry on with similar tracks</string>
+    <string name="clear_queue">Clear queue</string>
+    <string name="undo_removal">Undo removal</string>
+    <string name="state_on_feminine">On</string>
+    <string name="state_off_feminine">Off</string>
+    <plurals name="n_the_next_tracks_will_be_removed">
+        <item quantity="one">The next track will be removed.</item>
+        <item quantity="other">The next %1$s tracks will be removed.</item>
+    </plurals>
+
+    <!-- ui/screens/ResumeBanner.kt -->
+    <string name="resume_here">Resume here</string>
+    <string name="dismiss">Dismiss</string>
+    <string name="playing_on">Playing on %1$s · %2$s</string>
+    <string name="played_on">Played on %1$s · %2$s</string>
+
+    <!-- ui/screens/Search.kt -->
+    <string name="songs_artists_albums">Songs, artists, albums…</string>
+    <string name="recent_searches">Recent searches</string>
+    <string name="remove_recent_search">Remove “%1$s”</string>
+    <string name="what_do_you_want_to_listen_to">What do you want to listen to?</string>
+    <string name="search_for_a_track_an_artist_an">Search for a track, an artist, an album or a playlist on YouTube Music.</string>
+
+    <!-- ui/screens/Settings.kt -->
+    <string name="profile">Profile</string>
+    <string name="playback">Playback</string>
+    <string name="audio_sources">Audio sources</string>
+    <string name="youtube_account">YouTube account</string>
+    <string name="downloads_and_storage">Downloads and storage</string>
+    <string name="files_on_this_phone">Files on this phone</string>
+    <string name="appearance">Appearance</string>
+    <string name="your_name_and_color_when_listening">Your name and color when listening together</string>
+    <string name="listening">Listening</string>
+    <string name="not_connected_playlists_and_age">Not connected · playlists, age-restricted</string>
+    <string name="not_connected">Not connected</string>
+    <string name="wi_fi_and_mobile_data">Wi-Fi and mobile data</string>
+    <string name="your_music_from_the_phones_folders">Your music, from the phone’s folders</string>
+    <string name="from_youtube_music_deezer_or_a_csv">From YouTube Music, Deezer or a CSV file</string>
+    <string name="my_wrapped_page">My Wrapped</string>
+    <string name="your_music_month_by_month">Your music, month by month</string>
+    <string name="your_is_ready">Your %1$s is ready</string>
+    <string name="your_in_music_is_ready">Your %1$s in music is ready</string>
+    <string name="app">App</string>
+    <string name="full_screen_cover">Full-screen cover</string>
+    <string name="centered_cover">Centered cover</string>
+    <string name="animated_background">Animated background</string>
+    <string name="static_background">Static background</string>
+    <string name="reduced_animations">reduced animations</string>
+    <string name="full_animations">full animations</string>
+    <string name="testing_tools">Testing tools</string>
+    <string name="not_affiliated">Unison isn’t affiliated with YouTube or Google.</string>
+    <string name="foss_version">FOSS version</string>
+    <string name="for_all_the_features_we_recommend_the">For all the features, we recommend the GitHub version.</string>
+    <string name="view_on_github">View on GitHub</string>
+    <string name="this_is_the_name_others_see_when">This is the name others see when you listen together</string>
+    <string name="edit">Edit</string>
+    <string name="color">Color</string>
+    <string name="save">Save</string>
+    <string name="sound">Sound</string>
+    <string name="audio_quality">Audio quality</string>
+    <string name="data_saver_uses_about_three_times_less">“Data saver” uses about three times less mobile data</string>
+    <string name="normalize_volume">Normalize volume</string>
+    <string name="brings_tracks_that_are_too_loud_down">Brings tracks that are too loud down to the level of the others</string>
+    <string name="bass_booster">Bass Booster</string>
+    <string name="boosts_the_bass_on_this_phone_without">Boosts the bass on this phone, without distortion. Takes effect right away.</string>
+    <string name="favor_my_artists">Favor my artists</string>
+    <string name="auto_radio_slips_in_about_one_track">Auto radio slips in about one track in four from the artists you follow</string>
+    <string name="downloads_wait_for_a_wi_fi_network">Downloads wait for a Wi-Fi network instead of using mobile data</string>
+    <string name="manage_downloads">Manage downloads</string>
+    <string name="playback_cache">Playback cache</string>
+    <string name="tracks_kept_on_the_phone">Tracks kept on the phone</string>
+    <string name="a_track_youve_already_listened_to_plays">A track you’ve already listened to plays again without downloading it again. Applied at the next launch.</string>
+    <string name="access_to_your_music">Access to your music</string>
+    <string name="unison_reads_the_audio_files_in_the">Unison reads the audio files in the folders you choose, in place: nothing is copied or sent.</string>
+    <string name="open_android_settings">Open Android settings</string>
+    <string name="allow">Allow</string>
+    <string name="all_folders">All folders</string>
+    <string name="no_music_found_on_this_phone">No music found on this phone.</string>
+    <string name="check_the_folders_where_your_music_is">Check the folders where your music is: their subfolders are included.</string>
+    <string name="missing_info">Missing info</string>
+    <string name="complete_with_youtube_music">Complete with YouTube Music</string>
+    <string name="adds_the_cover_artist_or_album_a">Adds the cover, artist or album a file is missing when the same track is found. What the file says is never replaced.</string>
+    <string name="player_cover">Player cover</string>
+    <string name="a_cover_too_small_to_fill_the">A cover too small to fill the screen stays centered.</string>
+    <string name="animations">Animations</string>
+    <string name="the_background_made_from_the_cover">The background made from the cover ripples gently. Turning it off saves a little battery.</string>
+    <string name="reduce_animations">Reduce animations</string>
+    <string name="the_cover_player_progress_bar_lyrics">The cover, player, progress bar, lyrics and quality label change without transitions.</string>
+    <string name="the_developer_menu_is_already_on">The developer menu is already on</string>
+    <string name="developer_menu_turned_on">Developer menu turned on</string>
+    <string name="checking_for_updates">Checking for updates…</string>
+    <string name="you_have_the_latest_version">You have the latest version</string>
+    <string name="a_new_version_is_available">A new version is available</string>
+    <string name="updates_through_f_droid">Updates through F-Droid</string>
+    <string name="updates_from_github">Updates from GitHub</string>
+    <string name="check">Check</string>
+    <string name="automatic_updates">Automatic updates</string>
+    <string name="from_github_they_dont_go_through_f">From GitHub. They don’t go through F-Droid’s checks.</string>
+    <string name="send_unison_to_a_friend">Send Unison to a friend</string>
+    <string name="replay_the_introduction">Replay the introduction</string>
+    <string name="not_affiliated_and_credits">Unison isn’t affiliated with YouTube or Google. Animated background: Kawarp, by Better Lyrics. Icons: Mingcute.</string>
+    <string name="wrapped">Wrapped</string>
+    <string name="open_the_wrapped">Open the %1$s Wrapped</string>
+    <string name="mark_wrapped_as_unread">Mark Wrapped as unread</string>
+    <string name="wrapped_marked_as_unread_again">Wrapped marked as unread again</string>
+    <string name="ignore_the_minimum_number_of_plays">Ignore the minimum number of plays</string>
+    <string name="menu">Menu</string>
+    <string name="hide_the_developer_menu">Hide the developer menu</string>
+    <string name="new_version_available">New version available</string>
+    <string name="later">Later</string>
+    <string name="download">Download</string>
+    <string name="downloading">Downloading…</string>
+    <string name="connecting_to_github">Connecting to GitHub…</string>
+    <string name="permission_required">Permission required</string>
+    <string name="to_install_the_update_allow_unison_to">To install the update, allow Unison to install apps in Android settings, then come back here: the installation will resume on its own.</string>
+    <string name="confirm_the_installation_if_android">Confirm the installation if Android asks you to.</string>
+    <string name="update_failed">Update failed</string>
+    <string name="close">Close</string>
+    <string name="developer">Developer</string>
+    <string name="quality">Quality: %1$s</string>
+    <string name="normalized_volume">normalized volume</string>
+    <string name="boosted_bass">boosted bass</string>
+    <string name="then">", then "</string>
+    <string name="cache">%1$s cache</string>
+    <string name="version_update_available">Version %1$s · update available</string>
+    <string name="app_version">Version %1$s</string>
+    <plurals name="n_tracks_in_my_files_files_added_later">
+        <item quantity="one">%1$s track in My files. Files added later show up on their own.</item>
+        <item quantity="other">%1$s tracks in My files. Files added later show up on their own.</item>
+    </plurals>
+    <plurals name="n_files">
+        <item quantity="one">%1$s file</item>
+        <item quantity="other">%1$s files</item>
+    </plurals>
+    <plurals name="n_more_taps_to_turn_on_the_developer">
+        <item quantity="one">%1$s more tap to turn on the developer menu</item>
+        <item quantity="other">%1$s more taps to turn on the developer menu</item>
+    </plurals>
+    <string name="open_the_wrapped_for">Open the Wrapped for %1$s</string>
+    <string name="a_wrapped_opens_from_a_single_play">A Wrapped opens from a single play instead of %1$s.</string>
+    <string name="plays_recorded_periods">Plays recorded: %1$s · periods: %2$s</string>
+    <string name="installing_version">Installing %1$s…</string>
+    <string name="language">Language</string>
+    <string name="with_no_choice_made_the_app_follows">With no choice made, the app follows the phone’s language: French, or English for every other one. Titles and rows from YouTube Music stay in the phone’s language.</string>
+
+    <!-- i18n/AppLanguage.kt -->
+    <string name="language_system">Phone language</string>
+    <string name="language_french">Français</string>
+    <string name="language_english">English</string>
+
+    <!-- i18n/WireText.kt -->
+    <string name="wire_bad_code">Invalid session code</string>
+    <string name="wire_outdated">Update Unison to join this session</string>
+    <string name="wire_same_id">This device has the same identifier as the host</string>
+    <string name="wire_impostor_prompt">Who is hearing a different track? Talk it over, then vote.</string>
+    <string name="wire_pc_outdated">Incompatible version</string>
+
+    <!-- ui/screens/Sheets.kt -->
+    <string name="add_to_a_playlist">Add to a playlist</string>
+    <string name="sleep_timer">Sleep timer</string>
+    <string name="recommend_this_track_again">Recommend this track again</string>
+    <string name="dont_recommend_this_track">Don’t recommend this track</string>
+    <string name="recommend_this_artist_again">Recommend this artist again</string>
+    <string name="dont_recommend_this_artist">Don’t recommend this artist</string>
+    <string name="cancel_download">Cancel download</string>
+    <string name="start_this_tracks_radio">Start this track’s radio</string>
+    <string name="share">Share</string>
+    <string name="share_track">Share track</string>
+    <string name="ok">OK</string>
+
+    <!-- ui/screens/SleepTimer.kt -->
+    <string name="sleep_at_track_end">at the end of the track</string>
+    <string name="sleep_in_hours">in %1$s h</string>
+    <string name="sleep_in_minutes">in %1$s min</string>
+    <string name="sleep_in_seconds">in %1$s s</string>
+    <string name="timer_duration">Timer duration</string>
+    <string name="minutes_1_to">Minutes (1 to %1$s)</string>
+    <string name="the_music_fades_out_then_stops">The music fades out, then stops.</string>
+    <string name="custom_duration">Custom duration…</string>
+    <string name="sleep_at_track_end_option">At the end of the track</string>
+    <string name="turn_off_the_timer">Turn off the timer</string>
+    <string name="sleep_in_hours_minutes">in %1$s h %2$s</string>
+
+    <!-- ui/screens/Sources.kt -->
+    <string name="where_the_sound_comes_from">Where the sound comes from</string>
+    <string name="everything_comes_from_youtube_music_add">Everything comes from YouTube Music. Add a source to play the tracks it offers.</string>
+    <string name="each_track_is_requested_from_the_first">Each track is requested from the first source, then the next one if it doesn’t have it or doesn’t respond. Drag them to change the order. The home screen, artists, albums and radio still come from YouTube Music.</string>
+    <string name="move">Move %1$s</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="no_source_turned_on_everything_comes">No source turned on: everything comes from here.</string>
+    <string name="as_a_last_resort_in_a_group">As a last resort. In a group, everyone uses it to stay in sync.</string>
+    <string name="off_a_track_missing_from_your_sources">Off: a track missing from your sources won’t play. In a group, everyone still uses it.</string>
+    <string name="add_a_source">Add a source</string>
+    <string name="remove_source_question">Remove “%1$s”?</string>
+    <string name="tracks_found_in_this_source_stay_in">Tracks found in this source stay in your library; they’ll play from your other sources or from YouTube Music when possible.</string>
+    <string name="remove">Remove</string>
+    <string name="remove_source_description">Remove %1$s</string>
+    <string name="testing">Testing…</string>
+    <string name="online">Online</string>
+    <string name="unreachable_because">Unreachable: %1$s</string>
+    <string name="refused_because">Refused: %1$s</string>
+    <string name="address_of_the_sources_manifest_https">Address of the source’s manifest (https://…, or http://127.0.0.1… for an app on this phone). Unison reads its manifest and runs a test search before asking you to confirm.</string>
+    <string name="checking_the_source">Checking the source…</string>
+    <string name="add_source_question">Add “%1$s”?</string>
+    <string name="name">Name</string>
+    <string name="identifier">Identifier</string>
+    <string name="version">Version</string>
+    <string name="not_specified">not specified</string>
+    <string name="address">Address</string>
+    <string name="features">Features</string>
+    <string name="allowed">allowed</string>
+    <string name="not_allowed_by_the_source">not allowed by the source</string>
+    <string name="health_check">Health check</string>
+    <string name="passed">passed</string>
+    <string name="failed">failed: %1$s</string>
+    <string name="add">Add</string>
+    <string name="source_warning">Unison doesn’t control this source and doesn’t check what it streams. You alone are responsible for the legality of the content you play or download through it, and for complying with its terms of use. The source receives your searches, the tracks you listen to and your IP address; nothing else (neither your name nor your profile).</string>
+
+    <!-- ui/screens/Together.kt -->
+    <string name="opening_the_session">Opening the session…</string>
+    <string name="the_same_music_at_the_same_moment">The same music, at the same moment, on several phones. Everyone can add tracks to the queue, skip or pause.</string>
+    <string name="on_the_same_wi_fi">On the same Wi-Fi</string>
+    <string name="the_simplest_way_when_everyone_is_on">The simplest way when everyone is on the same network.</string>
+    <string name="without_wi_fi">Without Wi-Fi</string>
+    <string name="in_the_car_or_outdoors_phones_connect">In the car or outdoors: phones connect directly (Bluetooth and Wi-Fi Direct).</string>
+    <string name="join">Join</string>
+    <string name="scan_a_qr_code">Scan a QR code</string>
+    <string name="point_at_the_code_shown_on_the">Point at the code shown on the host’s phone. Your queue will come back when you leave the session.</string>
+    <string name="session_qr_code">Session QR code</string>
+    <string name="have_this_code_scanned_from_unison">Have this code scanned from Unison</string>
+    <string name="direct_connection_no_wi_fi">Direct connection, no Wi-Fi</string>
+    <string name="connected">Connected</string>
+    <string name="unison_blend">Unison Blend</string>
+    <string name="each_of_you_adds_tracks_to_the">Each of you adds tracks to the queue. The mix alternates your picks, up to 10 per person.</string>
+    <string name="add_my_first_favorites_to_the_shared">Add my first %1$s favorites to the shared queue</string>
+    <string name="of_the_artists_were_picked_by_several">%1$s%% of the artists were picked by several people</string>
+    <string name="save_the_mix">Save the mix (%1$s)</string>
+    <string name="listen_on_this_phone">Listen on this phone</string>
+    <string name="you_manage_the_queue_without_playing">You manage the queue without playing sound here</string>
+    <string name="waiting_for_another_phone">Waiting for another phone</string>
+    <string name="syncing">Syncing…</string>
+    <string name="perfectly_in_sync_ms">Perfectly in sync (%1$s ms)</string>
+    <string name="getting_in_sync_ms">Getting in sync (%1$s ms)</string>
+    <string name="continue_here">Continue here</string>
+    <string name="leave_the_session_and_replace_my_queue">Leave the session and replace my queue with the group’s, without interrupting the others.</string>
+    <string name="start_a_blind_test">Start a blind test</string>
+    <string name="choose_a_playlist_everyone_answers_from">Choose a playlist: everyone answers from their own phone, with a leaderboard at the end.</string>
+    <string name="share_the_app">Share the app</string>
+    <string name="that_didnt_work">That didn’t work</string>
+    <string name="session_from_an_old_version_update">Session from an old version: update Unison on both phones</string>
+    <string name="this_qr_code_isnt_a_unison_session">This QR code isn’t a Unison session</string>
+    <string name="unison_needs_the_camera_to_scan_the">Unison needs the camera to scan the QR code.</string>
+    <string name="point_at_the_qr_code_shown_by">Point at the QR code shown by the host</string>
+    <string name="connecting_to">Connecting to %1$s…</string>
+    <string name="same_wi_fi_required">Same Wi-Fi required · %1$s</string>
+    <string name="reconnecting_attempt">Reconnecting… (attempt %1$s)</string>
+    <string name="artists_in_common">Artists in common · %1$s</string>
+    <string name="tracks_in_common">Tracks in common · %1$s</string>
+    <plurals name="n_people">
+        <item quantity="one">%1$s person</item>
+        <item quantity="other">%1$s people</item>
+    </plurals>
+
+    <!-- ui/screens/TrackSelection.kt -->
+    <string name="clear_selection">Clear selection</string>
+    <string name="select_no_track">None</string>
+    <string name="select_every_track">All</string>
+    <string name="play_next_short">Next</string>
+
+    <!-- ui/screens/UnisonAccount.kt -->
+    <string name="waiting_for_your_choice">Waiting for your choice</string>
+    <string name="library_up_to_date">Library up to date</string>
+    <string name="add_it_to_this_account">Add it to this account</string>
+    <string name="erase_it_from_this_phone">Erase it from this phone</string>
+    <string name="your_history_favorites_and_playlists">Your history, favorites and playlists sync with your other devices.</string>
+    <string name="sync_now">Sync now</string>
+    <string name="sign_out">Sign out</string>
+    <string name="delete_my_account">Delete my account</string>
+    <string name="deleting">Deleting…</string>
+    <string name="delete_permanently">Delete permanently</string>
+    <string name="create_your_account">Create your account</string>
+    <string name="find_your_history_favorites_and">Find your history, favorites and playlists on all your devices.</string>
+    <string name="sign_in_tab">Sign in</string>
+    <string name="create_account">Create account</string>
+    <string name="email">Email</string>
+    <string name="password">Password</string>
+    <string name="at_least_6_characters">At least 6 characters.</string>
+    <string name="creating">Creating…</string>
+    <string name="signing_in">Signing in…</string>
+    <string name="create_my_account">Create my account</string>
+    <string name="sign_in">Sign in</string>
+    <string name="privacy_policy">Privacy policy</string>
+    <string name="hide_password">Hide password</string>
+    <string name="show_password">Show password</string>
+    <string name="library_up_to_date_except_these">Library up to date, except these playlists, too long or too many for the account: %1$s</string>
+    <string name="other_account_library">This phone still has another account’s library (favorites, playlists, history). What do you want to do with it? Erasing it changes nothing on the other account, and leaves saved albums, followed artists and downloads here.</string>
+    <string name="your_account_and_everything_that_was">Your account and everything that was synced (history, favorites, playlists) will be erased from the server, permanently. What’s on this phone stays.</string>
+    <string name="without_account_terms">Without an account, nothing leaves your phone. By creating an account, you accept the privacy policy.</string>
+    <string name="without_an_account_nothing_leaves_your">Without an account, nothing leaves your phone.</string>
+
+    <!-- ui/screens/Wrapped.kt -->
+    <string name="challenge_my_friends">Challenge my friends</string>
+    <string name="no_wrapped_yet">No Wrapped yet</string>
+    <string name="listen_to_music_with_unison_your">Listen to music with Unison: your monthly Wrapped is ready on the 1st of the following month, and the yearly one in early January.</string>
+    <string name="tap_again_to_erase">Tap again to erase</string>
+    <string name="erase_wrapped_data">Erase Wrapped data</string>
+    <string name="preview_the_full_wrapped_arrives_on">Preview · the full Wrapped arrives on January 1st</string>
+    <string name="preview_the_full_wrapped_arrives_on_the">Preview · the full Wrapped arrives on the 1st of next month</string>
+    <string name="new_label">New</string>
+    <string name="not_enough_plays">Not enough plays</string>
+    <string name="unison_wrapped">UNISON WRAPPED</string>
+    <string name="your_year">YOUR YEAR</string>
+    <string name="your_month">YOUR MONTH</string>
+    <string name="in_music">in music</string>
+    <string name="tap_to_continue">Tap to continue</string>
+    <string name="minutes_of_music">minutes of music</string>
+    <string name="your_artist_of_the_year">Your artist of the year</string>
+    <string name="your_artist_of_the_month">Your artist of the month</string>
+    <string name="your_top_artists">Your top artists</string>
+    <string name="the_track_you_couldnt_let_go_of">The track you couldn’t let go of</string>
+    <string name="your_favorite_tracks">Your favorite tracks</string>
+    <string name="you_mostly_listen">You mostly listen at</string>
+    <string name="your_favorite_day">Your favorite day</string>
+    <string name="your_curiosity_led_you_to">Your curiosity led you to</string>
+    <string name="your_golden_month">Your golden month</string>
+    <string name="your_listener_profile">Your listener profile</string>
+    <string name="artist_no_1">Artist no. 1</string>
+    <string name="try_my_quiz">Try my quiz</string>
+    <string name="your">Your %1$s</string>
+    <string name="erase_history_phone">Your listening history will be erased from this phone. Your other devices keep their copy until you erase it there too.</string>
+    <string name="erase_history_phone_and_account">Your listening history will be erased from this phone and from your Unison account. Your other devices keep their copy until you erase it there too.</string>
+    <string name="it_takes_at_least_plays_over_the">It takes at least %1$s plays over the period to tell a story.</string>
+    <string name="in_you_listened_to">In %1$s, you listened to</string>
+    <plurals name="n_different_tracks">
+        <item quantity="one">%1$s different track</item>
+        <item quantity="other">%1$s different tracks</item>
+    </plurals>
+    <plurals name="n_times">
+        <item quantity="one">%1$s time</item>
+        <item quantity="other">%1$s times</item>
+    </plurals>
+    <plurals name="n_days_of_listening">
+        <item quantity="one">%1$s day of listening</item>
+        <item quantity="other">%1$s days of listening</item>
+    </plurals>
+    <string name="your_longest_streak_days_in_a_row">Your longest streak: %1$s days in a row</string>
+    <string name="record_min">Record: %1$s, %2$s min</string>
+    <plurals name="n_new_artists">
+        <item quantity="one">new artist</item>
+        <item quantity="other">new artists</item>
+    </plurals>
+    <plurals name="n_out_of_artists_you_listened_to">
+        <item quantity="one">out of %1$s artist you listened to %2$s</item>
+        <item quantity="other">out of %1$s artists you listened to %2$s</item>
+    </plurals>
+    <string name="my_wrapped_of_period">My Wrapped · %1$s</string>
+
+    <!-- ui/screens/WrappedQuizScreen.kt -->
+    <string name="wrapped_quiz_page">Wrapped quiz</string>
+    <string name="unreadable_link">Unreadable link</string>
+    <string name="this_quiz_is_damaged_or_it_comes">This quiz is damaged, or it comes from a newer version of Unison. Ask your friend to send it again.</string>
+    <string name="wrapped_quiz_banner">WRAPPED QUIZ</string>
+    <string name="the_wrapped_quiz_by">The Wrapped quiz by</string>
+    <string name="questions_to_find_out_if_you_really">%1$s questions to find out if you really know their taste.</string>
+    <string name="see_my_score">See my score</string>
+    <string name="next_question">Next question</string>
+    <string name="your_score">Your score</string>
+    <string name="question_of">Question %1$s of %2$s</string>
+    <string name="well_done">Well done! %1$s</string>
+    <string name="wrong_answer_detail">Wrong. %1$s</string>
+    <string name="s_wrapped_quiz">%1$s’s Wrapped quiz</string>
+
+    <!-- ui/screens/YouTubeAccount.kt -->
+    <string name="your_playlists_and_age_restricted">Your playlists and age-restricted tracks</string>
+    <string name="connected_used_for_tracks_youtube">Connected: used for tracks YouTube reserves for adults, and to import your playlists when you ask</string>
+    <string name="import_my_playlists">Import my playlists</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="sign_in_with_microg">Sign in with microG</string>
+    <string name="account_connected">Account connected</string>
+    <string name="do_you_want_to_import_your_youtube">Do you want to import your YouTube Music playlists and liked songs? You’ll choose which ones.</string>
+    <string name="install_microg_re">Install microG RE</string>
+    <string name="from_its_official_page">From its official page</string>
+    <string name="downloading_and_verifying">Downloading and verifying…</string>
+    <string name="android_first_asks_you_to_allow_unison">Android first asks you to allow Unison to install apps</string>
+    <string name="confirm_the_installation_when_android">Confirm the installation when Android asks</string>
+    <string name="installed">Installed</string>
+    <string name="choose_your_google_account">Choose your Google account</string>
+    <string name="unison_never_sees_your_password">Unison never sees your password</string>
+    <string name="choose_your_playlists">Choose your playlists</string>
+    <string name="nothing_is_imported_without_your">Nothing is imported without your approval</string>
+    <string name="open_the_microg_page">Open the microG page</string>
+    <string name="installing">Installing…</string>
+    <string name="choose_my_account">Choose my account</string>
+    <string name="use_a_link_instead">Use a link instead</string>
+    <string name="import_your_playlists_and_listen_to">Import your playlists, and listen to tracks YouTube reserves for adult accounts. Sign-in goes through microG RE: Unison never sees your password.</string>
+    <string name="mb_from_its_official_page">%1$s MB, from its official page</string>
 </resources>

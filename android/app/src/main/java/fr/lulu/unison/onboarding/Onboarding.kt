@@ -1,5 +1,8 @@
 package fr.lulu.unison.onboarding
 
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.DefaultNames
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.youtube.ArtistItem
 
 /** Les écrans de la présentation, dans l'ordre. */
@@ -98,16 +101,16 @@ object Onboarding {
             .take((PRECHECKED - checked.size).coerceAtLeast(0))
 
     /** Titre du dernier écran. */
-    fun doneTitle(name: String, model: String?): String = greet("C'est prêt", name, model)
+    fun doneTitle(name: String, model: String?): String = greet(tr(R.string.youre_all_set), name, model)
 
     /** Titre de la bienvenue pour quelqu'un qui utilise déjà l'app. */
-    fun backTitle(name: String, model: String?): String = greet("Content de te revoir", name, model)
+    fun backTitle(name: String, model: String?): String = greet(tr(R.string.welcome_back), name, model)
 
     /** Le profil porte le nom du téléphone tant qu'on n'en a pas choisi un : on n'appelle personne ainsi. */
     private fun greet(text: String, name: String, model: String?): String {
         val clean = name.trim()
-        val phone = clean.isEmpty() || clean == "Mon téléphone" || clean == model?.take(24)?.trim()
-        return if (phone) "$text\u00A0!" else "$text, $clean"
+        val phone = clean.isEmpty() || DefaultNames.isPhone(clean) || clean == model?.take(24)?.trim()
+        return if (phone) tr(R.string.exclaimed, text) else "$text, $clean"
     }
 
     /** [grid] avec deux artistes proches juste après [picked] ; aucun n'y figure deux fois. */

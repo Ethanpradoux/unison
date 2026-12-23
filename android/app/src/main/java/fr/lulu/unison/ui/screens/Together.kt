@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +74,8 @@ import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import fr.lulu.unison.BuildConfig
 import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
+import fr.lulu.unison.i18n.trn
 import fr.lulu.unison.model.JoinInfo
 import fr.lulu.unison.model.TransportKind
 import fr.lulu.unison.session.LinkStatus
@@ -122,33 +125,33 @@ fun TogetherScreen(vm: AppViewModel, onShare: (TransportKind) -> Unit, onScan: (
     var blindTracks by remember { mutableStateOf<List<fr.lulu.unison.model.Track>?>(null) }
 
     Column(Modifier.fillMaxSize().background(Ink.Surface).statusBarsPadding().navigationBarsPadding()) {
-        TopBar("Écouter ensemble", onBack = onClose)
+        TopBar(stringResource(R.string.listen_together), onBack = onClose)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
             val info = join
             when {
                 busy is Busy.Opening || busy is Busy.Joining -> Column(Modifier.fillMaxWidth().padding(vertical = 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Spinner(size = 34.dp)
                     Spacer(Modifier.height(18.dp))
-                    Text((busy as? Busy.Joining)?.let { "Connexion à ${it.hostName}…" } ?: "Ouverture de la session…", style = Type.Title, color = Ink.Primary)
+                    Text((busy as? Busy.Joining)?.let { stringResource(R.string.connecting_to, it.hostName) } ?: stringResource(R.string.opening_the_session), style = Type.Title, color = Ink.Primary)
                 }
 
                 info == null -> {
                     Text(
-                        "La même musique, au même instant, sur plusieurs téléphones. Chacun peut ajouter des titres à la file, passer au suivant ou mettre en pause.",
+                        stringResource(R.string.the_same_music_at_the_same_moment),
                         style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
                     )
                     Spacer(Modifier.height(10.dp))
-                    Text("Inviter", style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
-                    ChoiceCard(R.drawable.ic_wifi_line, "Sur le même Wi-Fi", "Le plus simple quand tout le monde est sur le même réseau.") { onShare(TransportKind.LAN) }
+                    Text(stringResource(R.string.invite), style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+                    ChoiceCard(R.drawable.ic_wifi_line, stringResource(R.string.on_the_same_wi_fi), stringResource(R.string.the_simplest_way_when_everyone_is_on)) { onShare(TransportKind.LAN) }
                     if (!BuildConfig.FOSS) {
                         Spacer(Modifier.height(10.dp))
-                        ChoiceCard(R.drawable.ic_bluetooth_line, "Sans Wi-Fi", "En voiture ou dehors : les téléphones se relient directement (Bluetooth et Wi-Fi Direct).") { onShare(TransportKind.NEARBY) }
+                        ChoiceCard(R.drawable.ic_bluetooth_line, stringResource(R.string.without_wi_fi), stringResource(R.string.in_the_car_or_outdoors_phones_connect)) { onShare(TransportKind.NEARBY) }
                     }
                     Spacer(Modifier.height(22.dp))
-                    Text("Rejoindre", style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
-                    ChoiceCard(R.drawable.ic_scan_line, "Scanner un QR code", "Vise le code affiché sur le téléphone de l'hôte. Ta file reviendra quand tu quitteras la session.", onClick = onScan)
+                    Text(stringResource(R.string.join), style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+                    ChoiceCard(R.drawable.ic_scan_line, stringResource(R.string.scan_a_qr_code), stringResource(R.string.point_at_the_code_shown_on_the), onClick = onScan)
                     Spacer(Modifier.height(22.dp))
-                    GlassButton("Envoyer Unison à un ami", { vm.shareApp(context) }, Modifier.fillMaxWidth(), icon = R.drawable.ic_share_line)
+                    GlassButton(stringResource(R.string.send_unison_to_a_friend), { vm.shareApp(context) }, Modifier.fillMaxWidth(), icon = R.drawable.ic_share_line)
                 }
 
                 else -> {
@@ -156,22 +159,22 @@ fun TogetherScreen(vm: AppViewModel, onShare: (TransportKind) -> Unit, onScan: (
                         val qr = remember(info) { qrBitmap(info.toUri()).asImageBitmap() }
                         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(Modifier.padding(top = 8.dp).size(232.dp).clip(Radius.Panel).background(Color.White).padding(14.dp)) {
-                                Image(qr, "QR code de la session", Modifier.fillMaxSize())
+                                Image(qr, stringResource(R.string.session_qr_code), Modifier.fillMaxSize())
                             }
                             Spacer(Modifier.height(14.dp))
-                            Text("Fais scanner ce code depuis Unison", style = Type.Title, color = Ink.Primary, textAlign = TextAlign.Center)
+                            Text(stringResource(R.string.have_this_code_scanned_from_unison), style = Type.Title, color = Ink.Primary, textAlign = TextAlign.Center)
                             Text(
-                                if (info.transport == TransportKind.NEARBY) "Liaison directe, sans Wi-Fi" else "Même Wi-Fi requis · ${info.host}",
+                                if (info.transport == TransportKind.NEARBY) stringResource(R.string.direct_connection_no_wi_fi) else stringResource(R.string.same_wi_fi_required, info.host.toString()),
                                 style = Type.Body, color = Ink.Secondary, textAlign = TextAlign.Center,
                             )
                         }
                     } else {
                         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Session de ${info.hostName}", style = Type.Heading, color = Ink.Primary)
+                            Text(stringResource(R.string.s_session, info.hostName), style = Type.Heading, color = Ink.Primary)
                             Text(
                                 when (val s = status) {
-                                    LinkStatus.Connected -> "Connecté"
-                                    is LinkStatus.Reconnecting -> "Reconnexion… (essai ${s.attempt})"
+                                    LinkStatus.Connected -> stringResource(R.string.connected)
+                                    is LinkStatus.Reconnecting -> stringResource(R.string.reconnecting_attempt, s.attempt)
                                     is LinkStatus.Lost -> s.reason
                                 },
                                 style = Type.Body, color = if (status is LinkStatus.Lost) Ink.Danger else Ink.Secondary,
@@ -182,30 +185,30 @@ fun TogetherScreen(vm: AppViewModel, onShare: (TransportKind) -> Unit, onScan: (
                     Spacer(Modifier.height(20.dp))
                     if (snap.shared && snap.blind == null) {
                         val mix = remember(snap) { snap.blend() }
-                        Text("Unison Blend", style = Type.Heading, color = Ink.Primary)
-                        Text("Ajoutez chacun des titres à la file. Le mix alterne vos choix, jusqu’à 10 par personne.", style = Type.Body, color = Ink.Secondary)
+                        Text(stringResource(R.string.unison_blend), style = Type.Heading, color = Ink.Primary)
+                        Text(stringResource(R.string.each_of_you_adds_tracks_to_the), style = Type.Body, color = Ink.Secondary)
                         val favorites by vm.favorites.collectAsStateWithLifecycle()
                         val picks = remember(favorites) { favorites.filterNot { it.id.startsWith("local:") }.take(5) }
                         if (picks.isNotEmpty()) GlassButton(
-                            "Ajouter mes ${picks.size} premiers favoris à la file commune",
+                            stringResource(R.string.add_my_first_favorites_to_the_shared, picks.size),
                             { vm.addAllToQueue(picks) }, Modifier.fillMaxWidth(), icon = R.drawable.ic_play_fill,
                         )
                         if (mix != null) {
-                            mix.percent?.let { Text("$it % des artistes choisis par plusieurs personnes", style = Type.Label, color = Ink.Primary) }
-                            if (mix.artists.isNotEmpty()) Text("Artistes en commun · " + mix.artists.take(4).joinToString(), style = Type.Caption, color = Ink.Secondary)
-                            if (mix.common.isNotEmpty()) Text("Titres en commun · " + mix.common.take(4).joinToString(), style = Type.Caption, color = Ink.Secondary)
-                            GlassButton("Enregistrer le mix (${mix.tracks.size})", { vm.createPlaylist("Unison Blend", mix.tracks) }, Modifier.fillMaxWidth(), icon = R.drawable.ic_sparkles_fill)
+                            mix.percent?.let { Text(stringResource(R.string.of_the_artists_were_picked_by_several, it), style = Type.Label, color = Ink.Primary) }
+                            if (mix.artists.isNotEmpty()) Text(stringResource(R.string.artists_in_common, mix.artists.take(4).joinToString()), style = Type.Caption, color = Ink.Secondary)
+                            if (mix.common.isNotEmpty()) Text(stringResource(R.string.tracks_in_common, mix.common.take(4).joinToString()), style = Type.Caption, color = Ink.Secondary)
+                            GlassButton(stringResource(R.string.save_the_mix, mix.tracks.size), { vm.createPlaylist("Unison Blend", mix.tracks) }, Modifier.fillMaxWidth(), icon = R.drawable.ic_sparkles_fill)
                         }
                         Spacer(Modifier.height(20.dp))
                     }
-                    Text("${snap.members.size} personne${if (snap.members.size > 1) "s" else ""}", style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+                    Text(trn(R.plurals.n_people, snap.members.size), style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
                     GlassPanel(Modifier.fillMaxWidth()) {
                         snap.members.forEach { m ->
                             Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Avatar(m.name, m.color)
                                 Spacer(Modifier.width(12.dp))
-                                Text(m.name + if (m.id == vm.myId) " (toi)" else "", style = Type.Row, color = Ink.Primary, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (m.isHost) Text("Hôte", style = Type.Caption, color = Ink.Tertiary)
+                                Text(m.name + if (m.id == vm.myId) stringResource(R.string.you_suffix) else "", style = Type.Row, color = Ink.Primary, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (m.isHost) Text(stringResource(R.string.host), style = Type.Caption, color = Ink.Tertiary)
                             }
                         }
                     }
@@ -216,14 +219,15 @@ fun TogetherScreen(vm: AppViewModel, onShare: (TransportKind) -> Unit, onScan: (
                             Glyph(if (listenHere) R.drawable.ic_headphone_fill else R.drawable.ic_headphone_line, tint = Ink.Primary, size = 22.dp)
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text("Écouter sur ce téléphone", style = Type.Row, color = Ink.Primary)
+                                Text(stringResource(R.string.listen_on_this_phone), style = Type.Row, color = Ink.Primary)
+                                val drift = driftMs
                                 Text(
                                     when {
-                                        !listenHere -> "Tu gères la file sans sortir le son ici"
-                                        !snap.shared -> "En attente d'un autre téléphone"
-                                        driftMs == null -> "Synchronisation…"
-                                        abs(driftMs ?: 0) <= 30 -> "Parfaitement calé ($driftMs ms)"
-                                        else -> "Calage en cours ($driftMs ms)"
+                                        !listenHere -> stringResource(R.string.you_manage_the_queue_without_playing)
+                                        !snap.shared -> stringResource(R.string.waiting_for_another_phone)
+                                        drift == null -> stringResource(R.string.syncing)
+                                        abs(drift) <= 30 -> stringResource(R.string.perfectly_in_sync_ms, drift)
+                                        else -> stringResource(R.string.getting_in_sync_ms, drift)
                                     },
                                     style = Type.Caption, color = Ink.Tertiary,
                                 )
@@ -235,23 +239,23 @@ fun TogetherScreen(vm: AppViewModel, onShare: (TransportKind) -> Unit, onScan: (
                     if (!vm.isHost && snap.blind == null && snap.anchor.item != null) {
                         Spacer(Modifier.height(14.dp))
                         ChoiceCard(
-                            R.drawable.ic_play_fill, "Continuer ici",
-                            "Quitter la session et remplacer ma file par celle du groupe, sans interrompre les autres.",
+                            R.drawable.ic_play_fill, stringResource(R.string.continue_here),
+                            stringResource(R.string.leave_the_session_and_replace_my_queue),
                         ) { vm.keepQueue() }
                     }
                     if (vm.isHost) {
                         Spacer(Modifier.height(14.dp))
                         ChoiceCard(
-                            R.drawable.ic_sparkles_fill, "Lancer un blind test",
-                            "Choisis une playlist : chacun répond depuis son téléphone, avec un classement à la fin.",
+                            R.drawable.ic_sparkles_fill, stringResource(R.string.start_a_blind_test),
+                            stringResource(R.string.choose_a_playlist_everyone_answers_from),
                         ) { pickingBlind = true }
                     }
 
                     Spacer(Modifier.height(22.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (vm.isHost) GlassButton("Partager l'app", { vm.shareApp(context) }, Modifier.weight(1f), icon = R.drawable.ic_share_line)
+                        if (vm.isHost) GlassButton(stringResource(R.string.share_the_app), { vm.shareApp(context) }, Modifier.weight(1f), icon = R.drawable.ic_share_line)
                         GlassButton(
-                            if (vm.isHost) "Fermer" else "Quitter", { vm.leave() }, Modifier.weight(1f),
+                            if (vm.isHost) stringResource(R.string.close) else stringResource(R.string.leave), { vm.leave() }, Modifier.weight(1f),
                             icon = R.drawable.ic_exit_line, tint = Ink.Danger,
                         )
                     }
@@ -259,7 +263,7 @@ fun TogetherScreen(vm: AppViewModel, onShare: (TransportKind) -> Unit, onScan: (
             }
         }
     }
-    (busy as? Busy.Failed)?.let { Alert("Ça n'a pas marché", it.message, onDismiss = vm::dismissBusy) }
+    (busy as? Busy.Failed)?.let { Alert(stringResource(R.string.that_didnt_work), it.message, onDismiss = vm::dismissBusy) }
     if (pickingBlind) BlindPlaylistPicker(vm, onPicked = { pickingBlind = false; blindTracks = it }, onDismiss = { pickingBlind = false })
     blindTracks?.let { BlindSetupSheet(it, vm, onDismiss = { blindTracks = null }, showInvite = false) }
 }
@@ -304,29 +308,29 @@ fun ScannerScreen(onResult: (String) -> Boolean, onClose: () -> Unit) {
             CameraPreview(onCode = { raw ->
                 when (JoinInfo.inspect(raw)) {
                     is JoinInfo.Companion.Parsed.Ok -> onResult(raw)
-                    JoinInfo.Companion.Parsed.Outdated -> { hint = "Session d'une ancienne version : mets Unison à jour sur les deux téléphones"; false }
-                    JoinInfo.Companion.Parsed.Invalid -> { hint = "Ce QR code n'est pas une session Unison"; false }
+                    JoinInfo.Companion.Parsed.Outdated -> { hint = tr(R.string.session_from_an_old_version_update); false }
+                    JoinInfo.Companion.Parsed.Invalid -> { hint = tr(R.string.this_qr_code_isnt_a_unison_session); false }
                 }
             })
             ScanOverlay()
         } else {
             Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Unison a besoin de l'appareil photo pour scanner le QR code.", style = Type.Body, color = Ink.Secondary, textAlign = TextAlign.Center)
+                Text(stringResource(R.string.unison_needs_the_camera_to_scan_the), style = Type.Body, color = Ink.Secondary, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(16.dp))
-                if (blocked) PrimaryButton("Ouvrir les réglages d'Android", onClick = {
+                if (blocked) PrimaryButton(stringResource(R.string.open_android_settings), onClick = {
                     context.startActivity(
                         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(Uri.fromParts("package", context.packageName, null)),
                     )
                 })
-                else PrimaryButton("Autoriser", onClick = { launcher.launch(Manifest.permission.CAMERA) })
+                else PrimaryButton(stringResource(R.string.allow), onClick = { launcher.launch(Manifest.permission.CAMERA) })
             }
         }
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 10.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Rejoindre", style = Type.Heading, color = Color.White, modifier = Modifier.weight(1f))
-            IconBtn(R.drawable.ic_close_line, "Fermer", onClose, background = Color.Black.copy(alpha = 0.45f))
+            Text(stringResource(R.string.join), style = Type.Heading, color = Color.White, modifier = Modifier.weight(1f))
+            IconBtn(R.drawable.ic_close_line, stringResource(R.string.close), onClose, background = Color.Black.copy(alpha = 0.45f))
         }
         Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(24.dp).clip(Radius.Pill).background(Color.Black.copy(alpha = 0.6f))) {
-            Text(hint ?: "Vise le QR code affiché par l'hôte", style = Type.Label, color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp))
+            Text(hint ?: stringResource(R.string.point_at_the_qr_code_shown_by), style = Type.Label, color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp))
         }
     }
 }

@@ -11,6 +11,8 @@ import androidx.media3.exoplayer.scheduler.Scheduler
 import fr.lulu.unison.MainActivity
 import fr.lulu.unison.R
 import fr.lulu.unison.UnisonApp
+import fr.lulu.unison.i18n.tr
+import fr.lulu.unison.i18n.trn
 
 /**
  * Garde les téléchargements en vie quand l'app n'est plus à l'écran, avec une notification d'avancement.
@@ -43,8 +45,8 @@ class OfflineDownloadService : DownloadService(
         )
         val active = downloads.count { it.state == Download.STATE_DOWNLOADING || it.state == Download.STATE_QUEUED }
         val message = when {
-            notMetRequirements != 0 -> "En attente du Wi-Fi"
-            active > 1 -> "$active titres à télécharger"
+            notMetRequirements != 0 -> tr(R.string.waiting_for_wi_fi)
+            active > 1 -> trn(R.plurals.n_tracks_to_download, active)
             else -> null
         }
         return helper.buildProgressNotification(this, R.drawable.ic_notification, open, message, downloads, notMetRequirements)

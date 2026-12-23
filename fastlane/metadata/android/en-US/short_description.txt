@@ -1,1 +1,1 @@
-Music player for YouTube Music, with synced listening between phones
+Music player for YouTube Music: listen in sync with your friends

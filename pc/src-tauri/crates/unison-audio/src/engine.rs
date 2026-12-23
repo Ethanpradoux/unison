@@ -816,6 +816,8 @@ mod tests {
         e.play(1, "a", 20_000);
         e.set_playing(true);
         assert!(wait(|| rx.try_iter().any(|e| matches!(e, Event::NoOutput { .. }))), "absence de sortie non signalée");
+        assert!(wait(|| pos() >= 0), "titre jamais chargé");
+        std::thread::sleep(Duration::from_millis(200));
         assert!((0..20_100).contains(&pos()), "avance sans sortie : {}", pos());
         plugged.store(true, Ordering::Relaxed);
         assert!(wait(|| pos() > 20_500), "ne démarre pas une fois la sortie branchée");

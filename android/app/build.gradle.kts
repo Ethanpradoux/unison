@@ -26,8 +26,8 @@ android {
         applicationId = "fr.lulu.unison"
         minSdk = 33
         targetSdk = 37
-        versionCode = 51
-        versionName = "3.4.0"
+        versionCode = 52
+        versionName = "3.5.0"
     }
 
     signingConfigs {

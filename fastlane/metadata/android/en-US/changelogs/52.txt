@@ -1,0 +1,2 @@
+- Unison is now available in English (Settings > Language)
+- New FOSS version without proprietary libraries, for F-Droid

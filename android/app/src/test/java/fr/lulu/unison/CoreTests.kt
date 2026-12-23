@@ -438,6 +438,15 @@ class GaplessTest {
         assertEquals(a, Gapless.upcoming(snap(a, repeat = RepeatMode.ALL)))
     }
 
+    @Test fun anErrorIsRetriedOncePerRequestNotEachTimeTheAnchorMoves() {
+        assertTrue(Gapless.asksToPlay(shared = false, anchorChanged = true, wasPlaying = false, playing = true))
+        // Seul, l'ancre recalée sur le lecteur n'est pas une demande.
+        assertFalse(Gapless.asksToPlay(shared = false, anchorChanged = true, wasPlaying = true, playing = true))
+        assertTrue(Gapless.asksToPlay(shared = true, anchorChanged = true, wasPlaying = true, playing = true))
+        assertFalse(Gapless.asksToPlay(shared = true, anchorChanged = false, wasPlaying = true, playing = true))
+        assertFalse(Gapless.asksToPlay(shared = true, anchorChanged = true, wasPlaying = true, playing = false))
+    }
+
     @Test fun manualSkipUsesTheRoundEvenWhenHistoryDiffers() {
         val end = snap(a, round = listOf(c), repeat = RepeatMode.ALL).copy(history = listOf(b))
         assertTrue(Gapless.canSkip(end))

@@ -147,6 +147,8 @@ class PlaybackController(
     private val known = HashMap<String, QueueItem>()
     /** Dernière ancre appliquée : seule une ancre qui change peut faire sauter la tête de lecture en solo. */
     private var lastAnchor: PlayAnchor? = null
+    /** La session voulait-elle de la musique au dernier passage ? Tenu à jour même quand le titre n'est pas chargé. */
+    private var playingSeen = false
     /** À plusieurs, le lecteur s'arrête à la fin de chaque titre et attend le départ commun du suivant. */
     private var finishedUid: String? = null
     private var prefetchJob: Job? = null
@@ -271,6 +273,8 @@ class PlaybackController(
             if (loaded != null) unload()
             return
         }
+        val wasPlaying = playingSeen
+        playingSeen = a.playing
         // Hors ligne, la décision dépend des titres téléchargés : on attend que leur liste soit lue
         // (quelques millisecondes au démarrage) plutôt que de sauter un titre qui était sur le téléphone.
         if (!connectivity.online.value && !downloads.ready.value) return
@@ -284,6 +288,8 @@ class PlaybackController(
         }
         val anchorChanged = moved || a != lastAnchor
         lastAnchor = a
+        // Une seule relance par demande : une panne qui dure ne tourne pas en boucle.
+        if (Gapless.asksToPlay(s.shared, anchorChanged, wasPlaying, a.playing)) revive()
         follow(a, s.shared, anchorChanged)
         prepareNext(Gapless.upcoming(s))
         lookahead(s)
@@ -648,8 +654,6 @@ class PlaybackController(
             if (abs(exo.currentPosition - a.positionMs) > PAUSED_TOLERANCE_MS) seekTo(a.positionMs)
             return
         }
-        // Une seule relance par demande (lecture, saut, départ de l'hôte) : une panne qui dure ne tourne pas en boucle.
-        if (anchorChanged) revive()
         if (a.hostTimeMs > now) {
             // Départ programmé : calé en pause, puis lancé à l'heure dite sur tous les téléphones.
             if (exo.playWhenReady) exo.pause()

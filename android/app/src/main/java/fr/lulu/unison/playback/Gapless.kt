@@ -52,6 +52,13 @@ object Gapless {
     }
 
     /**
+     * On vient de demander la lecture : un titre arrêté par une erreur doit être relancé. Seul, c'est le passage de
+     * pause à lecture (l'ancre, elle, bouge sans cesse pour suivre le lecteur) ; à plusieurs, toute nouvelle ancre.
+     */
+    fun asksToPlay(shared: Boolean, anchorChanged: Boolean, wasPlaying: Boolean, playing: Boolean): Boolean =
+        playing && (!wasPlaying || (shared && anchorChanged))
+
+    /**
      * Faut-il déplacer la tête de lecture ? Seul, l'ancre suit le lecteur : on ne saute que si elle a vraiment
      * changé (un « aller à » demandé) et qu'elle s'écarte nettement. À plusieurs, le lecteur suit l'ancre.
      */

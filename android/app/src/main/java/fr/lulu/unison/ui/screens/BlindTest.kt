@@ -36,6 +36,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -198,6 +200,16 @@ fun BlindTestScreen(game: BlindGame, vm: AppViewModel) {
         }
     }
     var leaving by remember { mutableStateOf(false) }
+    // Une manche qui en suit une autre sans révélation a été passée : son titre était illisible.
+    var seen by remember { mutableStateOf(game.round to game.phase) }
+    var skipped by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(game.round, game.phase) {
+        val (round, phase) = seen
+        if (game.round != round) skipped = round.takeIf { phase == BlindPhase.GUESS && game.round == round + 1 }
+        seen = game.round to game.phase
+    }
+    val player by vm.player.collectAsStateWithLifecycle()
+    val notice = player.error ?: skipped?.let { "Manche ${it + 1} passée : son titre était illisible" }
     val me = vm.myId
     BackHandler { leaving = true }
 
@@ -205,9 +217,9 @@ fun BlindTestScreen(game: BlindGame, vm: AppViewModel) {
     // Même fond animé que le reste de l'app. La pochette ne sert qu'à la révélation : avant, elle donnerait la réponse.
     val revealedCover = game.current?.track?.cover?.takeIf { game.phase == BlindPhase.REVEAL }
     // Plein écran opaque : il capte aussi les touches, pour que l'app en dessous ne réagisse pas.
-    Box(Modifier.fillMaxSize().background(Ink.Canvas).pointerInput(Unit) {}) {
+    Box((if (game.phase == BlindPhase.DONE) Modifier else Modifier.keepScreenOn()).fillMaxSize().background(Ink.Canvas).pointerInput(Unit) {}) {
         KawarpBackground(revealedCover, Modifier.fillMaxSize(), dim = 0.6f, maxBrightness = 0.22f, animated = settings.animatedBackground)
-        BlindContent(game, vm, snap.members.size, now, me, onLeave = { leaving = true })
+        BlindContent(game, vm, snap.members.size, now, me, notice, onLeave = { leaving = true })
     }
 
     if (leaving) {
@@ -220,7 +232,7 @@ fun BlindTestScreen(game: BlindGame, vm: AppViewModel) {
 }
 
 @Composable
-private fun BlindContent(game: BlindGame, vm: AppViewModel, memberCount: Int, now: Long, me: String, onLeave: () -> Unit) {
+private fun BlindContent(game: BlindGame, vm: AppViewModel, memberCount: Int, now: Long, me: String, notice: String?, onLeave: () -> Unit) {
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 20.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -237,7 +249,7 @@ private fun BlindContent(game: BlindGame, vm: AppViewModel, memberCount: Int, no
             IconBtn(R.drawable.ic_close_line, "Quitter la partie", onLeave, background = Ink.Fill)
         }
         when (game.phase) {
-            BlindPhase.GUESS -> GuessPhase(game, me, now, memberCount, { vm.answerBlind(game.round, it) }, { vm.answerBlindText(game.round, it) })
+            BlindPhase.GUESS -> GuessPhase(game, me, now, memberCount, notice, { vm.answerBlind(game.round, it) }, { vm.answerBlindText(game.round, it) })
             BlindPhase.REVEAL -> RevealPhase(game, me, now)
             BlindPhase.DONE -> DonePhase(game, me, isHost = vm.isHost, vm = vm)
         }
@@ -245,7 +257,7 @@ private fun BlindContent(game: BlindGame, vm: AppViewModel, memberCount: Int, no
 }
 
 @Composable
-private fun GuessPhase(game: BlindGame, me: String, now: Long, memberCount: Int, onAnswer: (Int) -> Unit, onText: (String) -> Unit) {
+private fun GuessPhase(game: BlindGame, me: String, now: Long, memberCount: Int, notice: String?, onAnswer: (Int) -> Unit, onText: (String) -> Unit) {
     val round = game.current ?: return
     val mine = game.guessOf(me)
     val countdown = game.roundStartMs - now
@@ -255,6 +267,7 @@ private fun GuessPhase(game: BlindGame, me: String, now: Long, memberCount: Int,
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Prêt ?", style = Type.Heading, color = Ink.Secondary)
                     Text(((countdown + 999) / 1000).toString(), style = Type.Hero.copy(fontSize = 96.sp), color = Ink.Primary)
+                    if (notice != null) Text(notice, style = Type.Body, color = Ink.Secondary, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
                 }
             }
             return@Column
@@ -272,6 +285,7 @@ private fun GuessPhase(game: BlindGame, me: String, now: Long, memberCount: Int,
             round.prompt.ifEmpty { if (game.config.artistOnly) "Qui chante ?" else "Quel est ce titre ?" }, style = if (round.prompt.isEmpty()) Type.Hero else Type.Heading, color = Ink.Primary, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
         )
+        if (notice != null) Text(notice, style = Type.Body, color = Ink.Danger, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
         Text(
             if (mine == null) "Réponds vite : les points baissent avec le temps"
             else "Réponse envoyée · ${game.guesses.size}/$memberCount ont répondu",
@@ -447,6 +461,12 @@ private fun StreakBadge(streak: Int, modifier: Modifier = Modifier) {
     }
 }
 
+/** Une barre par manche ; au-delà de [max], chaque barre en regroupe plusieurs et donne leur part de réussite (0 à 1). */
+internal fun streakBars(history: List<Boolean>, max: Int = 40): List<Float> {
+    val size = (history.size + max - 1) / max
+    return if (size <= 1) history.map { if (it) 1f else 0f } else history.chunked(size) { c -> c.count { it }.toFloat() / c.size }
+}
+
 /**
  * Stats de série en fin de partie : la meilleure série de la partie en grand, puis pour chaque joueur la frise
  * de ses manches (vert = trouvé, rouge = raté) et sa plus longue série. Aucun point n'en dépend.
@@ -483,8 +503,8 @@ private fun StreakStats(game: BlindGame, me: String) {
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    s.history.forEach { ok ->
-                        Box(Modifier.weight(1f).height(8.dp).clip(Radius.Pill).background(if (ok) Good else Ink.FillStrong))
+                    streakBars(s.history).forEach { won ->
+                        Box(Modifier.weight(1f).height(8.dp).clip(Radius.Pill).background(lerp(Ink.FillStrong, Good, won)))
                     }
                 }
             }

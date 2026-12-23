@@ -1007,8 +1007,9 @@ class PlaybackController(
             _state.update { it.copy(error = if (unavailable) "Titre indisponible" else "Lecture impossible, vérifie ta connexion", buffering = false) }
             if (!sessions.isHost) return
             // Un titre illisible ne doit pas bloquer la file ; trois de suite, c'est sans doute le réseau.
-            val stay = revivedUid == item.uid && sessions.snapshot.value.blind == null
-            if (!stay && ++failures < 3) scope.launch { delay(1_200); sessions.local.trackFailed(item.uid) }
+            // En blind test il n'y a pas de pause : la manche passe toujours, l'écran dit pourquoi.
+            val blind = sessions.snapshot.value.blind != null
+            if (blind || (revivedUid != item.uid && ++failures < 3)) scope.launch { delay(1_200); sessions.local.trackFailed(item.uid) }
             else { failures = 0; sessions.send(Cmd.Pause) }
         }
     }

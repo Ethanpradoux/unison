@@ -28,4 +28,16 @@ class SessionManagerTest {
         assertFalse(SessionManager.playsLocally(shared = false, blindTest = true, guest = false, listenHere = true))
         assertFalse(SessionManager.playsLocally(shared = false, blindTest = false, guest = true, listenHere = true))
     }
+
+    @Test fun pausingKeepsWhereTheSoundReallyStopped() = kotlinx.coroutines.runBlocking {
+        var heard: Pair<String, Long>? = null
+        val host = fr.lulu.unison.session.HostSession(fr.lulu.unison.model.Member("h", "Hôte", 0, isHost = true), playerPosition = { heard })
+        host.send(fr.lulu.unison.session.Cmd.PlayTracks(listOf(fr.lulu.unison.model.Track("a", "A", "B", durationMs = 600_000))))
+        host.send(fr.lulu.unison.session.Cmd.Seek(300_000)) // l'ancre a continué pendant l'appel
+        heard = host.snapshot.value.anchor.item!!.uid to 12_000L
+        host.send(fr.lulu.unison.session.Cmd.Pause)
+        val kept = host.snapshot.value.anchor.positionMs
+        org.junit.Assert.assertTrue("$kept", kept in 12_000L..13_000L)
+        host.close()
+    }
 }

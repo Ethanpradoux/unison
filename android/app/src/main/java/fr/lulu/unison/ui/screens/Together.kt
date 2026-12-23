@@ -1,8 +1,12 @@
 package fr.lulu.unison.ui.screens
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -42,7 +46,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +65,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
@@ -72,7 +76,6 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import fr.lulu.unison.R
-import fr.lulu.unison.apkshare.ApkSharer
 import fr.lulu.unison.model.JoinInfo
 import fr.lulu.unison.model.TransportKind
 import fr.lulu.unison.session.LinkStatus
@@ -93,6 +96,7 @@ import fr.lulu.unison.ui.theme.Radius
 import fr.lulu.unison.ui.theme.Type
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 
 fun qrBitmap(text: String, size: Int = 720): Bitmap {
@@ -117,7 +121,6 @@ fun TogetherScreen(vm: AppViewModel, onShare: (TransportKind) -> Unit, onScan: (
     val listenHere by vm.listenHere.collectAsStateWithLifecycle()
     val driftMs by vm.driftMs.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var pickingBlind by remember { mutableStateOf(false) }
     var blindTracks by remember { mutableStateOf<List<fr.lulu.unison.model.Track>?>(null) }
 
@@ -146,7 +149,7 @@ fun TogetherScreen(vm: AppViewModel, onShare: (TransportKind) -> Unit, onScan: (
                     Text("Rejoindre", style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
                     ChoiceCard(R.drawable.ic_scan_line, "Scanner un QR code", "Vise le code affiché sur le téléphone de l'hôte. Ta file reviendra quand tu quitteras la session.", onClick = onScan)
                     Spacer(Modifier.height(22.dp))
-                    GlassButton("Envoyer Unison à un ami", { scope.launch { ApkSharer.share(context) } }, Modifier.fillMaxWidth(), icon = R.drawable.ic_share_line)
+                    GlassButton("Envoyer Unison à un ami", { vm.shareApp(context) }, Modifier.fillMaxWidth(), icon = R.drawable.ic_share_line)
                 }
 
                 else -> {
@@ -247,7 +250,7 @@ fun TogetherScreen(vm: AppViewModel, onShare: (TransportKind) -> Unit, onScan: (
 
                     Spacer(Modifier.height(22.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (vm.isHost) GlassButton("Partager l'app", { scope.launch { ApkSharer.share(context) } }, Modifier.weight(1f), icon = R.drawable.ic_share_line)
+                        if (vm.isHost) GlassButton("Partager l'app", { vm.shareApp(context) }, Modifier.weight(1f), icon = R.drawable.ic_share_line)
                         GlassButton(
                             if (vm.isHost) "Fermer" else "Quitter", { vm.leave() }, Modifier.weight(1f),
                             icon = R.drawable.ic_exit_line, tint = Ink.Danger,
@@ -283,7 +286,17 @@ fun ScannerScreen(onResult: (String) -> Boolean, onClose: () -> Unit) {
     var granted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    val activity = LocalActivity.current
+    /** Refusée pour de bon : Android n'affiche plus sa demande, seul le chemin des réglages reste. */
+    var blocked by remember { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        granted = it
+        blocked = !it && activity?.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) == false
+    }
+    LifecycleResumeEffect(Unit) {
+        granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        onPauseOrDispose { }
+    }
     LaunchedEffect(Unit) { if (!granted) launcher.launch(Manifest.permission.CAMERA) }
     var hint by remember { mutableStateOf<String?>(null) }
 
@@ -301,7 +314,12 @@ fun ScannerScreen(onResult: (String) -> Boolean, onClose: () -> Unit) {
             Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Unison a besoin de l'appareil photo pour scanner le QR code.", style = Type.Body, color = Ink.Secondary, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(16.dp))
-                PrimaryButton("Autoriser", onClick = { launcher.launch(Manifest.permission.CAMERA) })
+                if (blocked) PrimaryButton("Ouvrir les réglages d'Android", onClick = {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(Uri.fromParts("package", context.packageName, null)),
+                    )
+                })
+                else PrimaryButton("Autoriser", onClick = { launcher.launch(Manifest.permission.CAMERA) })
             }
         }
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 10.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -323,8 +341,11 @@ private fun CameraPreview(onCode: (String) -> Boolean) {
         BarcodeScanning.getClient(BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build())
     }
     var handled by remember { mutableStateOf(false) }
+    /** Écran fermé : la caméra, longue à s'ouvrir, ne doit plus démarrer. */
+    val closed = remember { AtomicBoolean(false) }
     DisposableEffect(Unit) {
         onDispose {
+            closed.set(true)
             runCatching { ProcessCameraProvider.getInstance(context).get().unbindAll() }
             executor.shutdown(); scanner.close()
         }
@@ -339,6 +360,7 @@ private fun CameraPreview(onCode: (String) -> Boolean) {
             }
             val providerFuture = ProcessCameraProvider.getInstance(ctx)
             providerFuture.addListener({
+                if (closed.get()) return@addListener
                 val provider = providerFuture.get()
                 val preview = Preview.Builder().build().also { it.surfaceProvider = view.surfaceProvider }
                 val analysis = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()

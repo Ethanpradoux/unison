@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -144,6 +145,9 @@ fun SeekBar(vm: AppViewModel, modifier: Modifier = Modifier) {
     val second by remember { derivedStateOf { position.value / 1000 } }
     var dragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
+    // Le titre a changé sous le doigt : la position visée était celle de l'autre.
+    val current by vm.currentItem.collectAsStateWithLifecycle()
+    LaunchedEffect(current?.uid) { dragging = false }
     // La barre s'épaissit sous le doigt, avec un léger rebond.
     val thickness by animateDpAsState(
         if (dragging) 12.dp else 6.dp,
@@ -186,7 +190,7 @@ fun SeekBar(vm: AppViewModel, modifier: Modifier = Modifier) {
                             atEdge = false
                             dragTo((o.x / size.width).coerceIn(0f, 1f))
                         },
-                        onDragEnd = { vm.send(Cmd.Seek((dragFraction * vm.durationMs()).toLong())); dragging = false },
+                        onDragEnd = { if (dragging) vm.send(Cmd.Seek((dragFraction * vm.durationMs()).toLong())); dragging = false },
                         onDragCancel = { dragging = false },
                     ) { change, _ -> dragTo((change.position.x / size.width).coerceIn(0f, 1f)) }
                 },

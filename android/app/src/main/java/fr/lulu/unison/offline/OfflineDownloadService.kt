@@ -25,9 +25,15 @@ class OfflineDownloadService : DownloadService(
 ) {
     private val helper by lazy { DownloadNotificationHelper(this, CHANNEL_ID) }
 
+    override fun onCreate() {
+        super.onCreate()
+        // Media3 relance tout à la création du service : la pause choisie par l'utilisateur l'emporte.
+        if ((application as UnisonApp).graph.downloads.paused.value) downloadManager.pauseDownloads()
+    }
+
     override fun getDownloadManager(): DownloadManager = (application as UnisonApp).graph.downloads.manager
 
-    /** Pas de planificateur : les téléchargements reprennent au prochain lancement de l'app. */
+    /** Pas de planificateur : les téléchargements reprennent au prochain lancement de l'app (voir [Downloads.resumeInterrupted]). */
     override fun getScheduler(): Scheduler? = null
 
     override fun getForegroundNotification(downloads: MutableList<Download>, notMetRequirements: Int): Notification {

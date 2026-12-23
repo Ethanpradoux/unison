@@ -55,6 +55,26 @@ class TrackSelection {
         private set
     val active: Boolean get() = positions.isNotEmpty()
 
+    private var list = emptyList<Track>()
+
+    /** La liste a changé (écoute ajoutée à l'historique, synchro, tri) : les titres cochés restent les mêmes, où qu'ils soient. */
+    fun follow(next: List<Track>) {
+        val old = list
+        list = next
+        if (positions.isEmpty() || old == next) return
+        val wanted = positions.mapNotNullTo(HashSet()) { i -> old.getOrNull(i)?.let { rank(old, i) } }
+        val seen = HashMap<String, Int>()
+        positions = next.indices.filterTo(LinkedHashSet()) { i ->
+            val id = next[i].id
+            val n = seen.merge(id, 1, Int::plus)!!
+            id to n in wanted
+        }
+    }
+
+    /** Le titre et son rang parmi ses doublons : « la deuxième fois que ce titre apparaît ». */
+    private fun rank(tracks: List<Track>, at: Int): Pair<String, Int> =
+        tracks[at].id to (0..at).count { tracks[it].id == tracks[at].id }
+
     fun toggle(i: Int) { positions = if (i in positions) positions - i else positions + i }
     fun select(all: Collection<Int>) { positions = all.toSet() }
     fun clear() { positions = emptySet() }
@@ -62,7 +82,11 @@ class TrackSelection {
 }
 
 @Composable
-fun rememberTrackSelection(): TrackSelection = remember { TrackSelection() }
+fun rememberTrackSelection(tracks: List<Track>): TrackSelection {
+    val selection = remember { TrackSelection() }
+    remember(tracks) { selection.follow(tracks) }
+    return selection
+}
 
 /** Barre du haut pendant la sélection : fermer, nombre de titres, tout sélectionner. */
 @Composable

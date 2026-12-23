@@ -25,6 +25,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -45,6 +49,8 @@ class AutoQueue(
     private val subscriptions: Subscriptions? = null,
     private val hidden: () -> Set<String> = { emptySet() },
     private val hiddenArtists: () -> Set<String> = { emptySet() },
+    /** Le réseau : une suite introuvable pendant une coupure est redemandée à son retour. */
+    private val online: Flow<Boolean> = emptyFlow(),
     /** « Privilégier mes artistes » (réglages). */
     private val preferMyArtists: () -> Boolean = { false },
 ) {
@@ -66,6 +72,13 @@ class AutoQueue(
     fun start() {
         session.holdSkip = ::holdSkip
         scope.launch { session.snapshot.collect { prepare(it); deliver() } }
+        scope.launch {
+            online.distinctUntilChanged().filter { it }.collect {
+                if (failedUid == null) return@collect
+                failedUid = null
+                prepare(session.snapshot.value)
+            }
+        }
     }
 
     private fun extends(s: SessionSnapshot) = s.anchor.item != null && s.blind == null && s.autoplay && s.repeat == RepeatMode.OFF

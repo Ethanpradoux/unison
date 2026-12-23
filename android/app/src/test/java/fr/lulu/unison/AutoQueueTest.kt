@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -35,6 +36,25 @@ class AutoQueueTest {
         override suspend fun artist(browseId: String): ArtistPage = error("inutile")
         override suspend fun browse(browseId: String, params: String?): List<Section> = emptyList()
         override suspend fun track(videoId: String): Track? = null
+    }
+
+    @Test fun `une panne de reseau est rattrapee a son retour`() = runBlocking {
+        val scope = CoroutineScope(coroutineContext + Job())
+        val session = HostSession(Member("h", "Hôte", 0))
+        val online = MutableStateFlow(true)
+        var down = true
+        val radio = object : MusicCatalog by Radio() {
+            override suspend fun radio(videoId: String): List<Track> = if (down) throw java.io.IOException("réseau") else listOf(t("x"))
+        }
+        AutoQueue(session, radio, scope, online = online).start()
+        online.value = false
+        session.send(Cmd.PlayTracks(listOf(t("a"))))
+        delay(50)
+        assertEquals(emptyList<String>(), session.ids)
+        down = false; online.value = true
+        delay(50)
+        assertEquals(listOf("x"), session.ids)
+        scope.cancel(); session.close()
     }
 
     /** Une file a, b, c, d ; chaque pause laisse la radio automatique suivre. */

@@ -140,9 +140,11 @@ class Downloads(
     ).apply { maxParallelDownloads = 2; minRetryCount = 3 }
 
     private val progress = MutableStateFlow<Map<String, Float>>(emptyMap())
-    private val _paused = MutableStateFlow(false)
+    /** Le gestionnaire oublie sa pause à chaque lancement : on la garde à côté. */
+    private val pausePrefs = context.getSharedPreferences("downloads", Context.MODE_PRIVATE)
+    private val _paused = MutableStateFlow(pausePrefs.getBoolean(KEY_PAUSED, false))
 
-    /** Tous les téléchargements sont en pause. */
+    /** L'utilisateur a mis tous les téléchargements en pause ; tient jusqu'à ce qu'il les reprenne. */
     val paused: StateFlow<Boolean> = _paused.asStateFlow()
 
     /** Le Wi-Fi est exigé et absent : les téléchargements attendent. */
@@ -171,6 +173,14 @@ class Downloads(
                         continue
                     }
                     completed += id
+                } else {
+                    // App tuée avant d'avoir noté la fin : l'index du gestionnaire fait foi.
+                    val stored = runCatching { manager.downloadIndex.getDownload(id) }.getOrNull()
+                    if (stored?.state == Download.STATE_COMPLETED) {
+                        completed += id
+                        library.setDownloadState(id, DownloadState.DONE, stored.bytesDownloaded, stored.contentLength.takeIf { it > 0 } ?: stored.bytesDownloaded)
+                        scope.launch(Dispatchers.IO) { keepExtras(id) }
+                    }
                 }
                 row.loudnessDb?.let { loudness[row.track.trackId] = it }
                 val art = coverFile(row.track.trackId)
@@ -182,12 +192,10 @@ class Downloads(
         manager.addListener(object : DownloadManager.Listener {
             override fun onDownloadChanged(manager: DownloadManager, download: Download, finalException: Exception?) = changed(download)
             override fun onDownloadRemoved(manager: DownloadManager, download: Download) = removed(download.request.id)
-            override fun onDownloadsPausedChanged(manager: DownloadManager, downloadsPaused: Boolean) { _paused.value = downloadsPaused }
             override fun onRequirementsStateChanged(manager: DownloadManager, requirements: Requirements, notMetRequirements: Int) {
                 _waitingForWifi.value = notMetRequirements != 0
             }
         })
-        _paused.value = manager.downloadsPaused
         scope.launch {
             prefs.settings.map { it.downloadWifiOnly }.distinctUntilChanged().collect { wifi ->
                 // Le gestionnaire est dans ce processus : inutile de démarrer le service pour ça.
@@ -206,6 +214,26 @@ class Downloads(
                 if (live.isEmpty()) activity.receive()
             }
         }
+    }
+
+    /**
+     * Reprend ce qu'un arrêt de l'app a interrompu : le gestionnaire démarre toujours en pause, et des titres notés
+     * dans la bibliothèque peuvent lui être inconnus (sauvegarde restaurée, arrêt juste après la demande).
+     * À appeler quand l'app est à l'écran : Android refuse de démarrer un service depuis l'arrière-plan.
+     */
+    suspend fun resumeInterrupted() {
+        ready.first { it }
+        val unfinished = withContext(Dispatchers.IO) {
+            library.allDownloads().filter { it.state != DownloadState.DONE }
+                .map { it to runCatching { manager.downloadIndex.getDownload(it.track.trackId) } }
+        }
+        for ((row, stored) in unfinished) {
+            if (stored.isFailure || stored.getOrNull() != null) continue
+            val stop = stopReasonOf(row.state) ?: continue
+            send { DownloadService.sendAddDownload(context, OfflineDownloadService::class.java, request(row.track.toTrack()), stop, false) }
+        }
+        val waiting = unfinished.any { (_, d) -> d.getOrNull()?.state in setOf(Download.STATE_QUEUED, Download.STATE_DOWNLOADING, Download.STATE_REMOVING, Download.STATE_RESTARTING) }
+        if (waiting && !paused.value) send { DownloadService.sendResumeDownloads(context, OfflineDownloadService::class.java, false) }
     }
 
     /**
@@ -236,15 +264,33 @@ class Downloads(
         }
     }
 
-    fun remove(id: String) = send { DownloadService.sendRemoveDownload(context, OfflineDownloadService::class.java, id, false) }
+    fun remove(id: String) {
+        scope.launch {
+            // Inconnu du gestionnaire (sauvegarde restaurée…) : il ignorerait la demande sans rien signaler.
+            val stored = withContext(Dispatchers.IO) { runCatching { manager.downloadIndex.getDownload(id) } }
+            send { DownloadService.sendRemoveDownload(context, OfflineDownloadService::class.java, id, false) }
+            if (stored.isSuccess && stored.getOrNull() == null) removed(id)
+        }
+    }
 
     fun pause(id: String) = send { DownloadService.sendSetStopReason(context, OfflineDownloadService::class.java, id, STOP_USER, false) }
 
     fun resume(id: String) = send { DownloadService.sendSetStopReason(context, OfflineDownloadService::class.java, id, Download.STOP_REASON_NONE, false) }
 
-    fun pauseAll() = send { DownloadService.sendPauseDownloads(context, OfflineDownloadService::class.java, false) }
+    private fun setPaused(value: Boolean) {
+        _paused.value = value
+        pausePrefs.edit().putBoolean(KEY_PAUSED, value).apply()
+    }
 
-    fun resumeAll() = send { DownloadService.sendResumeDownloads(context, OfflineDownloadService::class.java, false) }
+    fun pauseAll() = send {
+        setPaused(true)
+        DownloadService.sendPauseDownloads(context, OfflineDownloadService::class.java, false)
+    }
+
+    fun resumeAll() = send {
+        setPaused(false)
+        DownloadService.sendResumeDownloads(context, OfflineDownloadService::class.java, false)
+    }
 
     /** Place occupée par l'audio téléchargé, en octets. */
     fun spaceBytes(): Long = cache.cacheSpace + (coversDir.listFiles()?.sumOf { it.length() } ?: 0L)
@@ -290,9 +336,14 @@ class Downloads(
         completed -= id
         loudness -= id
         scope.launch(Dispatchers.IO) {
-            library.download(id)?.let { OfflineArt.remove(it.track.cover) }
+            val cover = library.download(id)?.track?.cover
             library.deleteDownload(id)
             coverFile(id).delete()
+            if (!cover.isNullOrBlank()) {
+                // Les titres d'un album partagent la même adresse : la copie d'un autre prend la relève.
+                val other = library.allDownloads().firstOrNull { it.track.cover == cover && coverFile(it.track.trackId).exists() }
+                if (other != null) OfflineArt.put(cover, coverFile(other.track.trackId)) else OfflineArt.remove(cover)
+            }
             lyrics.forgetOffline(id)
         }
     }
@@ -319,7 +370,15 @@ class Downloads(
     companion object {
         private const val TAG = "UnisonDownloads"
         private const val STOP_USER = 1
+        private const val KEY_PAUSED = "paused"
         const val KEY_PREFIX = "dl:"
+
+        /** Motif d'arrêt avec lequel redemander un titre noté [state] mais inconnu du gestionnaire ; null : ne pas le redemander. */
+        fun stopReasonOf(state: Int): Int? = when (state) {
+            DownloadState.QUEUED, DownloadState.DOWNLOADING -> Download.STOP_REASON_NONE
+            DownloadState.PAUSED -> STOP_USER
+            else -> null
+        }
 
         /** Vrai si [stream] est le fichier déjà commencé dans [row], ou si son format n'a pas été noté. */
         fun sameFile(row: DownloadRow?, stream: StreamInfo): Boolean = when {

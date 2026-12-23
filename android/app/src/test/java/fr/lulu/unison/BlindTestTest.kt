@@ -278,4 +278,11 @@ class BlindTestTest {
         assertEquals(was, over.anchor.item)
         assertEquals(false, over.anchor.playing)
     }
+
+    @Test fun aLongGameKeepsReadableStreakBars() {
+        assertEquals(listOf(1f, 0f, 1f), fr.lulu.unison.ui.screens.streakBars(listOf(true, false, true)))
+        val bars = fr.lulu.unison.ui.screens.streakBars(List(1_000) { it % 2 == 0 })
+        assertTrue(bars.size in 20..40)
+        assertTrue(bars.all { it in 0.4f..0.6f })
+    }
 }

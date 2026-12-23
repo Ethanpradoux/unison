@@ -58,6 +58,8 @@ class JoinInfoTest {
         assertEquals(JoinInfo.Companion.Parsed.Outdated, JoinInfo.inspect("unison://join?v=2&s=abc&k=def&n=H&t=lan&h=1.2.3.4&p=1"))
         assertTrue(JoinInfo("s", "k", "H", TransportKind.NEARBY).toUri().startsWith("unison://join?v=${JoinInfo.PROTOCOL}&"))
         assertNull(JoinInfo.parse("unison://join?s=abc&k=def&n=H&t=nearby"))
+        assertEquals(JoinInfo.Companion.Parsed.Invalid, JoinInfo.inspect("unison://join?v=4&s=abc&k=def&t=nearby&n=%zz"))
+        assertEquals(JoinInfo.Companion.Parsed.Invalid, JoinInfo.inspect("unison://join?n=%"))
     }
 }
 
@@ -242,6 +244,20 @@ class SessionLogicTest {
         assertEquals((1 until 120).map { "t$it" }, s.ids())
     }
 
+    @Test fun aLongRadioDoesNotGrowTheRoundForever() {
+        val chosen = (1..60).map { t("c$it") }
+        var s = solo.run(Cmd.PlayTracks(chosen))
+        repeat(59) { s = logic.ended(s, s.anchor.item!!.uid) }
+        repeat(300) { i ->
+            s = s.run(Cmd.AddTracks(listOf(t("r$i")), auto = true))
+            s = logic.ended(s, s.anchor.item!!.uid)
+        }
+        assertEquals(60 + SessionLogic.MAX_HISTORY, s.round.size)
+        // « Répéter la file » rejoue tous les titres choisis, dans l'ordre.
+        s = logic.ended(s.run(Cmd.SetRepeat(RepeatMode.ALL)), s.anchor.item!!.uid)
+        assertEquals(chosen.map { it.id }, (listOf(s.anchor.item!!) + s.queue).take(60).map { it.track.id })
+    }
+
     @Test fun repeatAllLeavesOutWhatPlayedBeforeThePlaylist() {
         // Un titre écouté avant de lancer la playlist reste dans l'historique (« précédent »), pas dans la boucle.
         var s = solo.run(Cmd.AddTrack(t("x")), Cmd.PlayTracks(listOf(t("a"), t("b"))), Cmd.SetRepeat(RepeatMode.ALL), Cmd.Skip)
@@ -420,6 +436,15 @@ class GaplessTest {
         // Répéter la file : au bout, on repart du premier titre joué.
         assertEquals(c, Gapless.upcoming(snap(a, round = listOf(c, b), repeat = RepeatMode.ALL)))
         assertEquals(a, Gapless.upcoming(snap(a, repeat = RepeatMode.ALL)))
+    }
+
+    @Test fun anErrorIsRetriedOncePerRequestNotEachTimeTheAnchorMoves() {
+        assertTrue(Gapless.asksToPlay(shared = false, anchorChanged = true, wasPlaying = false, playing = true))
+        // Seul, l'ancre recalée sur le lecteur n'est pas une demande.
+        assertFalse(Gapless.asksToPlay(shared = false, anchorChanged = true, wasPlaying = true, playing = true))
+        assertTrue(Gapless.asksToPlay(shared = true, anchorChanged = true, wasPlaying = true, playing = true))
+        assertFalse(Gapless.asksToPlay(shared = true, anchorChanged = false, wasPlaying = true, playing = true))
+        assertFalse(Gapless.asksToPlay(shared = true, anchorChanged = true, wasPlaying = true, playing = false))
     }
 
     @Test fun manualSkipUsesTheRoundEvenWhenHistoryDiffers() {

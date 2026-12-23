@@ -11,6 +11,7 @@ import android.app.Activity
 import android.accounts.OperationCanceledException
 import android.accounts.Account
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import fr.lulu.unison.BuildConfig
@@ -33,6 +34,7 @@ import fr.lulu.unison.library.HomeReplay
 import fr.lulu.unison.library.Replay
 import fr.lulu.unison.library.ArtistFeedCache
 import fr.lulu.unison.library.ExploreCache
+import fr.lulu.unison.apkshare.ApkSharer
 import fr.lulu.unison.library.PlayContext
 import fr.lulu.unison.library.RewindItem
 import fr.lulu.unison.youtube.Explored
@@ -636,6 +638,46 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Page « Compte Unison » : une demande est en cours, et ce qu'il faut dire à l'utilisateur. */
+    data class AccountUi(val busy: Boolean = false, val message: String? = null)
+    private val _accountUi = MutableStateFlow(AccountUi())
+    val accountUi: StateFlow<AccountUi> = _accountUi.asStateFlow()
+
+    /**
+     * Ces demandes vont jusqu'au bout même si on quitte la page, tourne l'écran ou ferme l'app : arrêtées au milieu,
+     * elles laisseraient la bibliothèque à moitié effacée.
+     */
+    private fun accountAction(block: suspend () -> String?) {
+        if (_accountUi.value.busy) return
+        _accountUi.value = AccountUi(busy = true)
+        graph.scope.launch {
+            var message: String? = null
+            try {
+                message = block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("Unison", "compte", e)
+                message = "La demande n'a pas abouti. Réessaie."
+            } finally { _accountUi.value = AccountUi(message = message) }
+        }
+    }
+
+    fun signInUnison(email: String, password: String, create: Boolean) = accountAction {
+        when (val result = if (create) account.signUp(email, password) else account.signIn(email, password)) {
+            fr.lulu.unison.account.AccountResult.SignedIn -> null
+            fr.lulu.unison.account.AccountResult.ConfirmEmail -> "Regarde tes e-mails et ouvre le lien reçu sur ce téléphone : tu seras connecté automatiquement."
+            is fr.lulu.unison.account.AccountResult.Failed -> result.message
+        }
+    }
+    fun deleteUnisonAccount() = accountAction {
+        (account.deleteAccount() as? fr.lulu.unison.account.AccountResult.Failed)?.message ?: "Compte supprimé."
+    }
+    fun adoptLibrary(keepHere: Boolean) = accountAction { librarySync.adopt(keepHere); null }
+    fun signOutUnison() { graph.scope.launch { account.signOut() } }
+    fun syncLibrary() { graph.scope.launch { librarySync.run() } }
+    fun clearAccountMessage() { if (!_accountUi.value.busy) _accountUi.value = AccountUi() }
+
     /** Finishes signing in from the confirmation email link, then says how it went. */
     fun completeEmailLink(link: String) = viewModelScope.launch {
         when (val result = account.completeEmailLink(link)) {
@@ -704,7 +746,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val missing = tracks.filter { downloadStatus.value[it.id] == null || downloadStatus.value[it.id]?.state == DownloadState.FAILED }
         if (missing.isEmpty()) { toast(if (tracks.size == 1) "Déjà téléchargé" else "Tout est déjà téléchargé"); return }
         downloads.download(missing)
-        toast(if (missing.size == 1) "Téléchargement lancé" else "${missing.size} titres à télécharger")
+        toast(
+            when {
+                downloads.paused.value -> "Ajouté : les téléchargements sont en pause"
+                missing.size == 1 -> "Téléchargement lancé"
+                else -> "${missing.size} titres à télécharger"
+            },
+        )
+    }
+
+    fun shareApp(context: Context) {
+        viewModelScope.launch { if (!ApkSharer.share(context)) toast("Pas assez de place sur le téléphone pour préparer l'envoi") }
     }
 
     // --- Mes fichiers ---
@@ -975,6 +1027,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     fun queueCollection(browseId: String) { withCollection(browseId, whole = true) { addAllToQueue(it.tracks) } }
+    fun downloadCollection(browseId: String) { withCollection(browseId, whole = true) { download(it.tracks) } }
     fun saveCollection(browseId: String) = withCollection(browseId) { toggleSaved(browseId, it) }
 
     /** [whole] : une longue playlist est chargée jusqu'au bout, dans la limite de [WHOLE_MAX_MS]. */
@@ -1051,8 +1104,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun <T : Any> cached(map: ConcurrentHashMap<String, T>, key: String, fetch: suspend () -> T): Load<T> {
         map[key]?.let { return Load.Ready(it) }
-        return runCatching { fetch() }.fold({ map[key] = it; Load.Ready(it) }, { Load.Failed(OFFLINE) })
+        return catching(fetch).fold({ map[key] = it; Load.Ready(it) }, { Load.Failed(OFFLINE) })
     }
+
+    /** Comme [runCatching], sans prendre pour une panne une demande annulée (recherche remplacée, page quittée). */
+    private suspend fun <T> catching(block: suspend () -> T): Result<T> =
+        try { Result.success(block()) } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
 
     // --- Recherche ---
 
@@ -1183,9 +1240,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (source == null && _search.value.inSource) _search.value = _search.value.copy(inSource = false)
         searchJob = viewModelScope.launch {
             val r: Load<List<YtItem>> = if (source != null) {
-                runCatching { graph.resolver.searchIn(source.id, q).map { SongItem(it) } }
+                catching { graph.resolver.searchIn(source.id, q).map { SongItem(it) } }
                     .fold({ Load.Ready(it) }, { Load.Failed("La source « ${source.name} » ne répond pas. Réessaie plus tard.") })
-            } else runCatching { catalog.search(q, f) }.fold({ Load.Ready(it) }, { Load.Failed(OFFLINE) })
+            } else catching { catalog.search(q, f) }.fold({ Load.Ready(it) }, { Load.Failed(OFFLINE) })
             val now = _search.value
             if (now.query == q && now.filter == f && now.inSource == (source != null)) _search.value = now.copy(results = r)
         }
@@ -1372,6 +1429,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // En dernier : tous les champs ci-dessus doivent exister avant le premier chargement.
     init {
         if (!BuildConfig.DEBUG) { updates.clean(); updates.check() }
+        viewModelScope.launch(Dispatchers.IO) { ApkSharer.clean(getApplication()) }
         loadHome()
         // Titres enregistrés avec « 1,8 M lectures » pour artiste : réparés une fois en ligne.
         viewModelScope.launch {

@@ -128,6 +128,9 @@ class LibrarySync(
             val user = account.session.value?.userId ?: return
             withContext(Dispatchers.IO) {
                 if (!keepHere) {
+                    // D'abord oublier ce qui reliait ce téléphone à l'autre compte : si l'effacement s'arrête au milieu,
+                    // y revenir ne prend pas ces absences pour des suppressions à lui envoyer.
+                    readState()?.userId?.takeIf { it.isNotEmpty() && it != user }?.let { writeState(State(userId = it)) }
                     store.favorites().forEach { store.removeFavorite(it.first.id) }
                     store.playlists().forEach { store.deletePlaylist(it.pid) }
                     store.clearPlays()

@@ -59,6 +59,9 @@ data class PlaylistItem(
     override val key get() = "p:$browseId"
 }
 
+/** Sans les répétitions : YouTube met parfois deux fois le même élément, et une liste à l'écran refuse deux clés égales. */
+fun List<YtItem>.unique(): List<YtItem> = distinctBy { it.key }
+
 /** Lien « Tout voir » d'une section. */
 @Serializable
 data class BrowseRef(val browseId: String, val params: String?, val pageType: String)
@@ -112,7 +115,7 @@ object YtParser {
 
     // --- Résultats ---
 
-    fun searchItems(root: JsonElement): List<YtItem> = sections(root).flatMap { it.items }
+    fun searchItems(root: JsonElement): List<YtItem> = sections(root).flatMap { it.items }.unique()
 
     fun suggestions(root: JsonElement): List<String> =
         root.findAll("searchSuggestionRenderer").mapNotNull { it["suggestion"].text().ifBlank { null } }.distinct()

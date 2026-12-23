@@ -225,6 +225,26 @@ class LibrarySyncTest {
         assertTrue(state.readText().contains("user-b"))
     }
 
+    @Test fun aHalfDoneClearIsNeverSentToTheOtherAccount() = runBlocking {
+        val session = tmp.newFile("account.json")
+        session.writeText("""{"userId":"user-b","email":"b@b.fr","accessToken":"t","refreshToken":"r","expiresAt":99999999999999}""")
+        val state = tmp.newFile("sync.json")
+        state.writeText("""{"userId":"user-a","favorites":["a","b"]}""")
+        val memory = MemoryStore("phone")
+        memory.like(track("a")); memory.like(track("b"))
+        // L'app s'arrête après le premier favori effacé.
+        val store = object : SyncStore by memory {
+            override suspend fun removeFavorite(id: String) { memory.removeFavorite(id); throw IllegalStateException("arrêt") }
+        }
+        val offline = "http://127.0.0.1:1"
+        val sync = LibrarySync(state, Account(session, OkHttpClient(), offline, "k"), store, OkHttpClient(), "phone", offline, "k")
+        runCatching { sync.adopt(keepHere = false) }
+        assertEquals(1, memory.favs.size)
+        // Toujours la bibliothèque de l'autre compte (la question sera reposée), mais plus rien à en déduire.
+        assertTrue(state.readText().contains("user-a"))
+        assertFalse(state.readText().contains("favorites"))
+    }
+
     @Test fun clearingPlaysDoesNotAnswerTheAccountChoice() = runBlocking {
         val session = tmp.newFile("account.json")
         session.writeText("""{"userId":"user-b","email":"b@b.fr","accessToken":"t","refreshToken":"r","expiresAt":99999999999999}""")

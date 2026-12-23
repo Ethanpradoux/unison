@@ -142,7 +142,11 @@ class HostSession(
 
     override fun send(cmd: Cmd) = command(cmd, me.id)
 
-    private fun command(cmd: Cmd, by: String) = mutate { if (cmd == Cmd.Skip && holdSkip(it)) it else logic.apply(it, cmd, by) }
+    private fun command(cmd: Cmd, by: String) {
+        // Le son a pu s'arrêter avant l'ancre (appel, erreur) : la pause garde l'endroit entendu.
+        if (cmd == Cmd.Pause) playerPosition()?.let { (uid, pos) -> reanchor(uid, pos) }
+        mutate { if (cmd == Cmd.Skip && holdSkip(it)) it else logic.apply(it, cmd, by) }
+    }
 
     /**
      * Lance [track] directement à [positionMs], pour reprendre l'écoute d'un autre appareil. Seulement en écoute

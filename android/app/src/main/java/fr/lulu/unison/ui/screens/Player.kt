@@ -120,7 +120,7 @@ fun PlayerScreen(vm: AppViewModel, page: PlayerPage, onPage: (PlayerPage) -> Uni
     var menu by remember { mutableStateOf<Track?>(null) }
     menu?.let {
         TrackMenu(
-            it, vm, onDismiss = { menu = null }, inPlayer = true, sleepLabel = sleepLabel,
+            it, vm, onDismiss = { menu = null }, inPlayer = true, sleepLabel = sleepLabel?.let { "Arrêt $it" },
             // Le minuteur ne sert qu'en écoute seul : à plusieurs, une pause concernerait tout le monde.
             onSleepTimer = if (snap.shared) null else ({ sleepOpen = true }),
         )
@@ -294,7 +294,7 @@ private fun Origin(vm: AppViewModel, sleepLabel: String?, onTimer: () -> Unit, o
             if (open != null) Glyph(R.drawable.ic_right_line, tint = Ink.Primary, size = 16.dp)
         }
         if (sleepLabel != null) Text(
-            "Arrêt dans $sleepLabel", style = Type.Caption, color = Ink.Accent, maxLines = 1,
+            "Arrêt $sleepLabel", style = Type.Caption, color = Ink.Accent, maxLines = 1,
             modifier = Modifier.clip(Radius.Pill).semantics { role = Role.Button }.pressable(onClick = onTimer).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 12.dp, vertical = 4.dp),
         )
         devices.firstOrNull { it.id == target }?.let { Text("Sur ${it.name}", style = Type.Caption, color = Ink.Accent, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp).clip(Radius.Pill).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 12.dp, vertical = 4.dp)) }

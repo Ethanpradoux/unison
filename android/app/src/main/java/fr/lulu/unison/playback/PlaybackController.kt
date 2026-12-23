@@ -147,6 +147,8 @@ class PlaybackController(
     private val known = HashMap<String, QueueItem>()
     /** Dernière ancre appliquée : seule une ancre qui change peut faire sauter la tête de lecture en solo. */
     private var lastAnchor: PlayAnchor? = null
+    /** La session voulait-elle de la musique au dernier passage ? Tenu à jour même quand le titre n'est pas chargé. */
+    private var playingSeen = false
     /** À plusieurs, le lecteur s'arrête à la fin de chaque titre et attend le départ commun du suivant. */
     private var finishedUid: String? = null
     private var prefetchJob: Job? = null
@@ -165,6 +167,8 @@ class PlaybackController(
     private var startLeadMs = 40L        // avance à donner à un départ programmé
     private var measureLead = LeadKind.NONE
     private var retries = 0
+    /** Titre relancé après une erreur : s'il échoue encore, on reste dessus au lieu de passer au suivant. */
+    private var revivedUid: String? = null
     private var failures = 0
     private val loudness = HashMap<String, Double?>()
     /** Format réellement décodé de chaque titre de la liste d'ExoPlayer, par uid. */
@@ -233,7 +237,11 @@ class PlaybackController(
         val s = sessions.snapshot.value
         when {
             s.anchor.item != null && s.anchor.item.uid != loaded?.uid -> reconcile(s, sessions.listenHere.value)
-            loaded != null -> prepareNext(Gapless.upcoming(s))
+            loaded != null -> {
+                // Titre arrêté par une coupure alors que la session continue (invité) : il reprend où en sont les autres.
+                if (connectivity.online.value && s.anchor.playing) { revive(); follow(s.anchor, s.shared, false) }
+                prepareNext(Gapless.upcoming(s))
+            }
         }
     }
 
@@ -265,6 +273,8 @@ class PlaybackController(
             if (loaded != null) unload()
             return
         }
+        val wasPlaying = playingSeen
+        playingSeen = a.playing
         // Hors ligne, la décision dépend des titres téléchargés : on attend que leur liste soit lue
         // (quelques millisecondes au démarrage) plutôt que de sauter un titre qui était sur le téléphone.
         if (!connectivity.online.value && !downloads.ready.value) return
@@ -278,6 +288,8 @@ class PlaybackController(
         }
         val anchorChanged = moved || a != lastAnchor
         lastAnchor = a
+        // Une seule relance par demande : une panne qui dure ne tourne pas en boucle.
+        if (Gapless.asksToPlay(s.shared, anchorChanged, wasPlaying, a.playing)) revive()
         follow(a, s.shared, anchorChanged)
         prepareNext(Gapless.upcoming(s))
         lookahead(s)
@@ -349,6 +361,7 @@ class PlaybackController(
         loaded = item
         known[item.uid] = item
         finishedUid = null
+        revivedUid = null
         retries = 0
         _state.update { it.copy(loadedUid = item.uid, error = null, upgrading = false) }
         applyVolume()
@@ -614,21 +627,38 @@ class PlaybackController(
     private fun httpCodeOf(e: Throwable): Int? =
         generateSequence(e) { it.cause }.firstNotNullOfOrNull { (it as? HttpDataSource.InvalidResponseCodeException)?.responseCode }
 
+    /** Après une erreur, ExoPlayer est à l'arrêt et `play()` seul ne fait plus rien : le titre se prépare de nouveau. */
+    private fun revive() {
+        if (exo.playbackState != Player.STATE_IDLE || exo.mediaItemCount == 0) return
+        Log.i(TAG, "reprise après une erreur")
+        retries = 0
+        revivedUid = loaded?.uid
+        _state.update { it.copy(error = null) }
+        exo.prepare()
+    }
+
+    private fun seekTo(positionMs: Long) {
+        published = null // la position publiée date d'avant le saut
+        exo.seekTo(positionMs)
+    }
+
     /** Aligne lecture/pause et position sur l'ancre. */
     private fun follow(a: PlayAnchor, shared: Boolean, anchorChanged: Boolean) {
         val now = sessions.hostNow()
+        // Le même titre repart (répété, ou relancé après la pause du minuteur) : il n'est plus « terminé ».
+        if (anchorChanged && (shared || !a.playing)) finishedUid = null
         if (!a.playing) {
             startJob?.cancel(); startJob = null
             if (exo.playWhenReady) exo.pause()
             resetSpeed()
-            if (abs(exo.currentPosition - a.positionMs) > PAUSED_TOLERANCE_MS) exo.seekTo(a.positionMs)
+            if (abs(exo.currentPosition - a.positionMs) > PAUSED_TOLERANCE_MS) seekTo(a.positionMs)
             return
         }
         if (a.hostTimeMs > now) {
             // Départ programmé : calé en pause, puis lancé à l'heure dite sur tous les téléphones.
             if (exo.playWhenReady) exo.pause()
             resetSpeed()
-            if (abs(exo.currentPosition - a.positionMs) > 40) exo.seekTo(a.positionMs)
+            if (abs(exo.currentPosition - a.positionMs) > 40) seekTo(a.positionMs)
             startJob?.cancel()
             startJob = scope.launch {
                 while (isActive) {
@@ -654,7 +684,7 @@ class PlaybackController(
 
     private fun jumpTo(a: PlayAnchor) {
         resetSpeed()
-        exo.seekTo((a.positionAt(sessions.hostNow()) + seekLeadMs).coerceAtLeast(0))
+        seekTo((a.positionAt(sessions.hostNow()) + seekLeadMs).coerceAtLeast(0))
         grace(SEEK_GRACE_MS, LeadKind.SEEK)
     }
 
@@ -673,7 +703,8 @@ class PlaybackController(
         val item = loaded ?: return
         val s = sessions.snapshot.value
         val a = s.anchor
-        published = if (exo.playbackState == Player.STATE_READY) item.uid to exo.currentPosition else null
+        val state = exo.playbackState
+        published = if (state == Player.STATE_READY || state == Player.STATE_IDLE) item.uid to exo.currentPosition else null
         if (a.item?.uid != item.uid || !a.playing || startJob?.isActive == true) return
         if (SystemClock.elapsedRealtime() < graceUntil) return
         val drift = exo.currentPosition - a.positionAt(sessions.hostNow())
@@ -682,8 +713,11 @@ class PlaybackController(
             _driftMs.value = null
             // Seul, l'ancre suit le lecteur, y compris pendant une mise en mémoire tampon : sinon elle file
             // en avant et une pause ou un changement de file ramènerait la lecture plus loin que le son entendu.
-            val following = exo.isPlaying || (exo.playWhenReady && exo.playbackState == Player.STATE_BUFFERING)
-            if (following && sessions.isHost && abs(drift) > REANCHOR_MS) sessions.local.reanchor(item.uid, exo.currentPosition)
+            val following = exo.isPlaying || (exo.playWhenReady && state == Player.STATE_BUFFERING)
+            // Son suspendu par un appel, ou arrêté par une erreur : l'ancre attend aussi, par pas plus larges.
+            val stalled = !following && exo.playWhenReady && state != Player.STATE_ENDED
+            val tolerance = if (stalled) STALLED_REANCHOR_MS else REANCHOR_MS
+            if ((following || stalled) && sessions.isHost && abs(drift) > tolerance) sessions.local.reanchor(item.uid, exo.currentPosition)
             return
         }
         if (!exo.isPlaying) return
@@ -977,7 +1011,9 @@ class PlaybackController(
             _state.update { it.copy(error = if (unavailable) "Titre indisponible" else "Lecture impossible, vérifie ta connexion", buffering = false) }
             if (!sessions.isHost) return
             // Un titre illisible ne doit pas bloquer la file ; trois de suite, c'est sans doute le réseau.
-            if (++failures < 3) scope.launch { delay(1_200); sessions.local.trackFailed(item.uid) }
+            // En blind test il n'y a pas de pause : la manche passe toujours, l'écran dit pourquoi.
+            val blind = sessions.snapshot.value.blind != null
+            if (blind || (revivedUid != item.uid && ++failures < 3)) scope.launch { delay(1_200); sessions.local.trackFailed(item.uid) }
             else { failures = 0; sessions.send(Cmd.Pause) }
         }
     }
@@ -1018,6 +1054,7 @@ class PlaybackController(
         const val PAUSED_TOLERANCE_MS = 400L
         const val SOLO_TOLERANCE_MS = 400L
         const val REANCHOR_MS = 150L
+        const val STALLED_REANCHOR_MS = 2_000L
         const val SEEK_GRACE_MS = 1_000L
         const val START_GRACE_MS = 700L
         const val MAX_RETRIES = 2

@@ -33,13 +33,13 @@ fun rememberSleepLabel(vm: AppViewModel): String? {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) {
             val left = vm.sleepTimerRemainingMs()
             value = when {
-                left == null -> "Fin du titre"
+                left == null -> "à la fin du titre"
                 left >= 3_600_000 -> {
                     val minutes = (left + 59_999) / 60_000
-                    if (minutes % 60 == 0L) "${minutes / 60} h" else "${minutes / 60} h ${"%02d".format(minutes % 60)}"
+                    if (minutes % 60 == 0L) "dans ${minutes / 60} h" else "dans ${minutes / 60} h ${"%02d".format(minutes % 60)}"
                 }
-                left >= 60_000 -> "${(left + 59_999) / 60_000} min"
-                else -> "${(left + 999) / 1_000} s"
+                left >= 60_000 -> "dans ${(left + 59_999) / 60_000} min"
+                else -> "dans ${(left + 999) / 1_000} s"
             }
             delay(1_000)
         } }
@@ -54,7 +54,7 @@ fun SleepTimerSheet(vm: AppViewModel, onDismiss: () -> Unit) {
     if (custom) {
         TextPrompt(
             "Durée du minuteur", "Minutes (1 à ${SleepTimer.MAX_MIN})", confirm = "Lancer", numeric = true,
-            onDismiss = { custom = false },
+            valid = { (it.toIntOrNull() ?: 0) >= 1 }, onDismiss = { custom = false },
         ) { text ->
             val minutes = text.toIntOrNull()?.takeIf { it >= 1 }
             if (minutes != null) { vm.startSleepTimer(minutes.coerceAtMost(SleepTimer.MAX_MIN)); onDismiss() }
@@ -63,7 +63,7 @@ fun SleepTimerSheet(vm: AppViewModel, onDismiss: () -> Unit) {
     Sheet(onDismiss) {
         Text("Minuteur de sommeil", style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
         Text(
-            if (label == null) "La musique baisse doucement, puis s'arrête." else "Arrêt dans : $label",
+            if (label == null) "La musique baisse doucement, puis s'arrête." else "Arrêt $label",
             style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(horizontal = 22.dp).padding(bottom = 8.dp),
         )
         Column {

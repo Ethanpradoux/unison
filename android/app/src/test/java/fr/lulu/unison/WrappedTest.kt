@@ -215,4 +215,11 @@ class WrappedTest {
         val hours = MutableList(24) { 0 }.also { it[22] = 50; it[14] = 50 }
         assertEquals(Persona.Balanced, WrappedStats.persona(WrappedPeriod(2026, 11), 100, none, emptyList(), 30, hours, 3))
     }
+
+    @Test fun datesAreWrittenInFrench() {
+        assertEquals("1er mars", WrappedPeriod.day(java.time.LocalDate.of(2026, 3, 1)))
+        assertEquals("12 août", WrappedPeriod.day(java.time.LocalDate.of(2026, 8, 12)))
+        assertEquals("en novembre 2026", WrappedPeriod(2026, 11).during)
+        assertEquals("en 2026", WrappedPeriod(2026).during)
+    }
 }

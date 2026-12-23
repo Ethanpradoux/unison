@@ -257,7 +257,16 @@ class SessionLogic(
         if (item == null) h else (h + item).takeLast(MAX_HISTORY)
 
     private fun pushRound(r: List<QueueItem>, item: QueueItem?): List<QueueItem> =
-        if (item == null) r else r + item
+        if (item == null) r else trimRadio(r + item)
+
+    /**
+     * La radio automatique enchaîne sans fin : le tour n'en garde que les derniers titres. Ceux qu'on a choisis y
+     * restent tous, « répéter la file » les rejoue en entier.
+     */
+    private fun trimRadio(r: List<QueueItem>): List<QueueItem> {
+        var extra = r.count { it.addedBy == QueueItem.AUTO } - MAX_HISTORY
+        return if (extra <= 0) r else r.filterNot { it.addedBy == QueueItem.AUTO && extra-- > 0 }
+    }
 
     /**
      * Nouvelle version de l'état. L'ordre d'origine ne garde que les titres encore présents (historique compris,

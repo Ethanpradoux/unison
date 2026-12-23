@@ -20,6 +20,7 @@ import fr.lulu.unison.ui.AppViewModel
 import fr.lulu.unison.ui.components.GlassButton
 import fr.lulu.unison.ui.components.GlassPanel
 import fr.lulu.unison.ui.components.PrimaryButton
+import fr.lulu.unison.ui.components.formatTime
 import fr.lulu.unison.ui.theme.Ink
 import fr.lulu.unison.ui.theme.Type
 
@@ -30,9 +31,9 @@ fun ResumeBanner(vm: AppViewModel, modifier: Modifier = Modifier) {
     val o = offer ?: return
     GlassPanel(modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
         Column {
-            val seconds = o.positionMs / 1000
             Text(
-                "${if (o.live) "En cours" else "Écouté"} sur ${o.deviceName} · %d:%02d".format(seconds / 60, seconds % 60),
+                // Le nom vient de l'autre appareil : il n'entre jamais dans un modèle de format (« PC 100 % »).
+                "${if (o.live) "En cours" else "Écouté"} sur ${o.deviceName} · ${formatTime(o.positionMs)}",
                 style = Type.Caption, color = Ink.Tertiary,
             )
             Text(o.track.title, style = Type.Row, color = Ink.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis)

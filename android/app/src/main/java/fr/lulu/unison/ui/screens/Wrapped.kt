@@ -258,6 +258,8 @@ private fun Story(w: Wrapped, vm: AppViewModel) {
         Modifier.fillMaxSize().pointerInput(last) {
             detectTapGestures(
                 onPress = { paused = true; tryAwaitRelease(); paused = false },
+                // Maintenir met en pause : sans ceci, relâcher compterait comme un appui et changerait de page.
+                onLongPress = {},
                 onTap = { at -> if (at.x < size.width * 0.3f) index = (index - 1).coerceAtLeast(0) else index = (index + 1).coerceAtMost(last) },
             )
         },
@@ -463,7 +465,7 @@ private fun DaysSlide(w: Wrapped) {
     w.busiestDay?.let { d ->
         Reveal(1_900) {
             Text(
-                "Record : le ${d.dayOfMonth} ${WrappedPeriod.MONTHS[d.monthValue - 1]}, ${spaced(w.busiestDayMinutes)} min",
+                "Record : le ${WrappedPeriod.day(d)}, ${spaced(w.busiestDayMinutes)} min",
                 style = Type.Body, color = WrappedSoft, textAlign = Centered,
             )
         }
@@ -477,7 +479,7 @@ private fun DiscoverSlide(w: Wrapped) {
     CountUp(w.newArtists.toLong(), WrappedType.Display.copy(fontSize = 84.sp))
     Reveal(700) { Text(if (w.newArtists > 1) "nouveaux artistes" else "nouvel artiste", style = WrappedType.Mid, color = Color.White) }
     Spacer(Modifier.height(18.dp))
-    Reveal(1_900) { Text("sur ${w.distinctArtists} artistes écoutés ${if (w.period.isYear) "cette année" else "ce mois-ci"}", style = WrappedType.Lead, color = WrappedSoft, textAlign = Centered) }
+    Reveal(1_900) { Text("sur ${w.distinctArtists} artistes écoutés ${w.period.during}", style = WrappedType.Lead, color = WrappedSoft, textAlign = Centered) }
 }
 
 @Composable

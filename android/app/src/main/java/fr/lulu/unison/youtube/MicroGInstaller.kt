@@ -68,6 +68,7 @@ class MicroGInstaller(private val context: Context, private val http: OkHttpClie
     /** N'existe qu'une fois téléchargé en entier et son empreinte contrôlée. */
     private fun file(release: Release) = File(dir, "microg-${release.version}.apk")
     private var job: Job? = null
+    private var waiting: Job? = null
 
     private val _state = MutableStateFlow(if (MicroG.installed(context)) MicroGState.Installed else MicroGState.Absent)
     val state: StateFlow<MicroGState> = _state.asStateFlow()
@@ -93,6 +94,13 @@ class MicroGInstaller(private val context: Context, private val http: OkHttpClie
     fun refresh() {
         val installed = MicroG.installed(context)
         val s = _state.value
+        waiting?.cancel()
+        // De retour dans l'app sans réponse d'Android : sa demande a pu disparaître. Une installation acceptée se termine
+        // en quelques secondes ; passé ce délai, on rend la main (un succès tardif sera quand même noté).
+        if (!installed && s == MicroGState.Installing) waiting = scope.launch {
+            delay(INSTALL_WAIT_MS)
+            _state.compareAndSet(MicroGState.Installing, MicroGState.Failed("L'installation n'a pas abouti."))
+        }
         if (installed) { if (s != MicroGState.Installed) finished() } else if (s == MicroGState.Installed) _state.value = MicroGState.Absent
     }
 
@@ -180,5 +188,8 @@ class MicroGInstaller(private val context: Context, private val http: OkHttpClie
 
     private fun clean() { runCatching { dir.listFiles()?.forEach { it.delete() } } }
 
-    private companion object { const val TAG = "UnisonMicroG" }
+    private companion object {
+        const val TAG = "UnisonMicroG"
+        const val INSTALL_WAIT_MS = 45_000L
+    }
 }

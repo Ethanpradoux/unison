@@ -317,6 +317,8 @@ fun CollectionScreen(browseId: String, vm: AppViewModel) {
                 if (pickingPlaylist && page.isAlbum && page.tracks.isNotEmpty()) {
                     PlaylistPicker(page.tracks, vm, onDismiss = { pickingPlaylist = false })
                 }
+                // Longue playlist encore en chargement : les actions « tout » attendent la suite au lieu de s'arrêter à ce qui est affiché.
+                val partial = page.continuation != null
                 val from = PlayContext.collection(browseId, page.title, page.artist.ifBlank { page.subtitle }, page.thumbnail, page.isAlbum)
                 LazyColumn(contentPadding = PaddingValues(bottom = LocalBottomInset.current + if (selection.active) 110.dp else 24.dp)) {
                     if (shown != null) {
@@ -331,8 +333,8 @@ fun CollectionScreen(browseId: String, vm: AppViewModel) {
                             cover = page.thumbnail,
                             chips = listOfNotNull(page.subtitle.ifBlank { null }, page.info.ifBlank { null }),
                             canPlay = page.tracks.isNotEmpty(),
-                            onPlay = { vm.playAll(page.tracks, from = from) },
-                            onShuffle = { vm.playAll(page.tracks, shuffle = true, from = from) },
+                            onPlay = { if (partial) vm.playCollection(browseId) else vm.playAll(page.tracks, from = from) },
+                            onShuffle = { if (partial) vm.playCollection(browseId, shuffle = true) else vm.playAll(page.tracks, shuffle = true, from = from) },
                             onSubtitleClick = page.artistId?.let { id -> { nav.artist(id) } },
                         ) {
                             val isSaved = saved.any { it.browseId == browseId }
@@ -341,8 +343,8 @@ fun CollectionScreen(browseId: String, vm: AppViewModel) {
                                 icon = if (isSaved) R.drawable.ic_library_fill else R.drawable.ic_library_line,
                                 tint = if (isSaved) Ink.Accent else Ink.Primary,
                             )
-                            GlassButton(null, { vm.addAllToQueue(page.tracks) }, icon = R.drawable.ic_queue_line, enabled = page.tracks.isNotEmpty())
-                            DownloadAllButton(page.tracks, vm)
+                            GlassButton(null, { if (partial) vm.queueCollection(browseId) else vm.addAllToQueue(page.tracks) }, icon = R.drawable.ic_queue_line, enabled = page.tracks.isNotEmpty())
+                            DownloadAllButton(page.tracks, vm, download = { if (partial) vm.downloadCollection(browseId) else vm.download(page.tracks) })
                         }
                     }
                     if (page.isAlbum && page.tracks.isNotEmpty()) item {

@@ -987,6 +987,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun withCollection(browseId: String, whole: Boolean = false, act: (CollectionPage) -> Unit) = viewModelScope.launch {
         var page = collection(browseId)
         if (whole && (page as? Load.Ready)?.value?.continuation != null) {
+    fun downloadCollection(browseId: String) { withCollection(browseId, whole = true) { download(it.tracks) } }
             toast("Chargement de la playlist…")
             withTimeoutOrNull(WHOLE_MAX_MS) { collectionPages(browseId).collect { page = it } }
         }

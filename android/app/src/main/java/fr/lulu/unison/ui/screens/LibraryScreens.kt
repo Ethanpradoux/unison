@@ -339,11 +339,11 @@ fun PlaylistScreen(pid: Long, vm: AppViewModel) {
 
 /** « Tout télécharger » : icône pleine quand toute la liste est déjà sur le téléphone. */
 @Composable
-fun DownloadAllButton(tracks: List<Track>, vm: AppViewModel) {
+fun DownloadAllButton(tracks: List<Track>, vm: AppViewModel, download: () -> Unit = { vm.download(tracks) }) {
     val status by vm.downloadStatus.collectAsStateWithLifecycle()
     val all = tracks.isNotEmpty() && tracks.all { LocalTrackId.isLocal(it.id) || status[it.id]?.done == true }
     GlassButton(
-        null, { vm.download(tracks) },
+        null, download,
         icon = if (all) R.drawable.ic_downloaded_fill else R.drawable.ic_download_line,
         tint = if (all) Ink.Accent else Ink.Primary,
         enabled = tracks.isNotEmpty(),

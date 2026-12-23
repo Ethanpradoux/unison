@@ -6,6 +6,7 @@ import fr.lulu.unison.artists.Subscriptions
 import fr.lulu.unison.library.LocalTrackId
 import fr.lulu.unison.library.LibraryMix
 import fr.lulu.unison.library.Recommend
+import fr.lulu.unison.model.QueueItem
 import fr.lulu.unison.model.RepeatMode
 import fr.lulu.unison.session.Cmd
 import fr.lulu.unison.model.Track
@@ -71,6 +72,8 @@ class AutoQueue(
 
     /** Lance la recherche si la fin approche. Changer de titre ne l'arrête pas, tant que le dernier de la file reste le même. */
     private fun prepare(s: SessionSnapshot) {
+        // Des titres choisis ont remplacé la suite déjà donnée (retrait annulé) : il en faudra une autre après eux.
+        if (batch?.used == true && s.queue.isNotEmpty() && s.queue.none { it.addedBy == QueueItem.AUTO }) batch = null
         if (!extends(s) || s.queue.size > AHEAD) return
         val last = s.queue.lastOrNull() ?: s.anchor.item ?: return
         if (batch?.uid == last.uid) return

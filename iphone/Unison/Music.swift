@@ -130,9 +130,10 @@ struct Failure: Decodable, Error { let error: String }
         Task { let _: Bool? = await read("cmd", params.merging(["t": name]) { _, new in new }) }
     }
     var undoVersion: Int?
-    func removePending(_ uid: String? = nil) {
+    /// Retire ces titres de la file, ou toute la file ; l'annulation les remet tous.
+    func removePending(_ uids: [String]? = nil) {
         Task {
-            let version: Int? = await read("removePending", uid.map { ["uid": $0] } ?? [:])
+            let version: Int? = await read("removePending", uids.map { ["uids": $0] } ?? [:])
             undoVersion = version
             try? await Task.sleep(for: .seconds(6))
             if undoVersion == version { undoVersion = nil }

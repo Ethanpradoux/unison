@@ -750,7 +750,7 @@ pub fn remove_pending(s: State<'_, AppState>, uid: Option<String>) -> Option<i64
         dispatch(s, uid.map_or(Cmd::Clear, |uid| Cmd::Remove { uid }));
         return None;
     }
-    s.ctl.remove_pending(uid)
+    s.ctl.remove_pending(uid.map(|uid| vec![uid]))
 }
 
 #[tauri::command]

@@ -104,14 +104,22 @@ fn position_advances_pause_and_seek() {
 
 #[test]
 fn speed_nudge_changes_rate() {
-    let (e, rx, _d) = setup();
-    e.set_speed(1.03);
-    e.play(9, "c", 0);
-    e.set_playing(true);
-    wait_for(&rx, |e| matches!(e, Event::Started { token: 9 }), 3).unwrap();
+    // Comparé à une lecture normale faite en même temps : une machine lente ralentit les deux.
+    let start = |speed: f32| {
+        let (e, rx, d) = setup();
+        e.set_speed(speed);
+        e.play(9, "c", 0);
+        e.set_playing(true);
+        wait_for(&rx, |e| matches!(e, Event::Started { token: 9 }), 3).unwrap();
+        (e, d)
+    };
+    let advance = |e: &Engine, from: i64| e.position().unwrap().1 - from;
+    let (normal, _d1) = start(1.0);
+    let (fast, _d2) = start(1.25);
+    let (n0, f0) = (advance(&normal, 0), advance(&fast, 0));
     std::thread::sleep(Duration::from_millis(2000));
-    let (_, p) = e.position().unwrap();
-    assert!((1800..2400).contains(&p) && p > 1990, "p={p}");
+    let ratio = advance(&fast, f0) as f64 / advance(&normal, n0) as f64;
+    assert!((1.1..1.4).contains(&ratio), "ratio={ratio}");
 }
 
 #[test]

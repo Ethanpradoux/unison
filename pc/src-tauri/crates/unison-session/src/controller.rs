@@ -113,12 +113,22 @@ pub struct State {
     bass: usize,
     /// Pendant un blind test : ce qui jouait avant, en pause, à retrouver à la fin.
     blind: Option<SessionSnapshot>,
-    undo: Option<(String, i64, Vec<QueueItem>, Vec<String>)>,
+    /// Dernier retrait annulable : l'état juste après, puis la file et son ordre d'avant.
+    undo: Option<(SessionSnapshot, Vec<QueueItem>, Vec<String>)>,
     /// Volume choisi par l'utilisateur, avant la baisse du minuteur de sommeil.
     volume: f32,
     sleep: Option<SleepTimer>,
     /// Baisse du minuteur appliquée en dernier : le volume n'est redonné au moteur que quand elle change.
     sleep_gain: f32,
+}
+
+/// Vrai si, depuis `after`, la file n'a reçu que des titres de la radio automatique.
+fn only_radio_since(after: &SessionSnapshot, now: &SessionSnapshot) -> bool {
+    let current = |s: &SessionSnapshot| s.anchor.item.as_ref().map(|i| i.uid.clone());
+    let kept: HashSet<&str> = after.queue.iter().map(|q| q.uid.as_str()).collect();
+    after.session_id == now.session_id && after.shuffle == now.shuffle && current(after) == current(now)
+        && now.queue.iter().filter(|q| q.added_by != AUTO || kept.contains(q.uid.as_str())).map(|q| &q.uid)
+            .eq(after.queue.iter().map(|q| &q.uid))
 }
 
 #[derive(Clone)]
@@ -589,10 +599,15 @@ impl Controller {
 
     // ---- commandes ----
 
-    /// Local/host only. Keep the original UIDs, contributors and shuffle order.
-    pub fn remove_pending(&self, uid: Option<String>) -> Option<i64> {
+    /// Retire des titres à suivre, ou toute la file sans `uids` ; rend de quoi annuler, d'un coup, avec [`Self::undo_removal`].
+    /// Réservé à l'hôte et au solo : un invité relaie seulement la demande.
+    pub fn remove_pending(&self, uids: Option<Vec<String>>) -> Option<i64> {
+        let cmds = match uids {
+            None => vec![Cmd::Clear],
+            Some(uids) => uids.into_iter().map(|uid| Cmd::Remove { uid }).collect(),
+        };
         if matches!(self.st.lock().unwrap().role, Role::Guest) {
-            self.dispatch(uid.map_or(Cmd::Clear, |uid| Cmd::Remove { uid }));
+            cmds.into_iter().for_each(|cmd| self.dispatch(cmd));
             return None;
         }
         let snap = {
@@ -600,11 +615,10 @@ impl Controller {
             if matches!(st.role, Role::Guest) || st.blind.is_some() || st.snap.blind.is_some() {
                 return None;
             }
-            let cmd = uid.map_or(Cmd::Clear, |uid| Cmd::Remove { uid });
-            let next = self.logic.apply(&st.snap, &cmd, &st.me.id);
+            let next = cmds.iter().fold(st.snap.clone(), |s, cmd| self.logic.apply(&s, cmd, &st.me.id));
             if next.version == st.snap.version { return None; }
             let previous = std::mem::replace(&mut st.snap, next);
-            st.undo = Some((previous.session_id, st.snap.version, previous.queue, previous.queue_order));
+            st.undo = Some((st.snap.clone(), previous.queue, previous.queue_order));
             st.snap.clone()
         };
         let version = snap.version;
@@ -612,13 +626,16 @@ impl Controller {
         Some(version)
     }
 
+    /// Remet les titres retirés. Refusé si la file a été modifiée depuis ; la radio automatique, la pause ou un
+    /// déplacement dans le titre ne comptent pas.
     pub fn undo_removal(&self, version: i64) -> bool {
         let snap = {
             let mut st = self.st.lock().unwrap();
-            if matches!(st.role, Role::Guest) || st.blind.is_some() || st.snap.blind.is_some()
-                || st.snap.version != version { return false; }
-            let Some((id, saved, queue, order)) = st.undo.take() else { return false };
-            if saved != version || id != st.snap.session_id { return false; }
+            if matches!(st.role, Role::Guest) || st.blind.is_some() || st.snap.blind.is_some() { return false; }
+            let Some((after, queue, order)) = st.undo.take() else { return false };
+            if after.version != version || !only_radio_since(&after, &st.snap) { return false; }
+            // La radio ajoutée entre-temps s'efface : elle reviendra quand la file sera de nouveau vide.
+            st.radio_for = None;
             st.snap.queue = queue;
             st.snap.queue_order = order;
             st.snap.version += 1;
@@ -827,13 +844,37 @@ impl Controller {
                     };
                     known.extend(this.lib.hidden_recommendations().unwrap_or_default());
                     let tracks: Vec<Track> = tracks.into_iter().filter(|t| !known.contains(&t.id)).take(25).collect();
-                    let still = this.st.lock().unwrap().snap.anchor.item.as_ref().map(|i| i.uid.clone());
-                    if !tracks.is_empty() && still.as_deref() == Some(&uid2) {
-                        this.apply_as(AUTO, Cmd::AddMany { tracks, play_next: false, auto: true });
-                    }
+                    this.radio_found(&uid2, tracks);
                 }
             });
         }
+    }
+
+    /// Ajoute la suite trouvée pour le titre `uid`, si la file en a encore besoin : des titres ont pu y être remis
+    /// pendant la recherche.
+    pub fn radio_found(&self, uid: &str, tracks: Vec<Track>) {
+        if tracks.is_empty() {
+            return;
+        }
+        let snap = {
+            let mut st = self.st.lock().unwrap();
+            let s = &st.snap;
+            let needed = !matches!(st.role, Role::Guest) && s.autoplay && s.queue.is_empty() && s.repeat == RepeatMode::Off
+                && s.anchor.item.as_ref().is_some_and(|i| i.uid == uid);
+            if !needed {
+                if st.radio_for.as_deref() == Some(uid) {
+                    st.radio_for = None;
+                }
+                return;
+            }
+            let next = self.logic.apply(s, &Cmd::AddMany { tracks, play_next: false, auto: true }, AUTO);
+            if next.version == s.version {
+                return;
+            }
+            st.snap = next.clone();
+            next
+        };
+        self.publish(snap);
     }
 
     fn alloc(st: &mut State, uid: &str) -> u64 {

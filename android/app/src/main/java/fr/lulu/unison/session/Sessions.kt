@@ -4,6 +4,7 @@ import android.util.Log
 import fr.lulu.unison.model.Track
 import fr.lulu.unison.model.JoinInfo
 import fr.lulu.unison.model.Member
+import fr.lulu.unison.model.QueueItem
 import fr.lulu.unison.model.SessionSnapshot
 import fr.lulu.unison.model.TransportKind
 import fr.lulu.unison.net.ClientTransport
@@ -112,16 +113,31 @@ class HostSession(
 
     override fun hostNow() = System.currentTimeMillis()
 
+    /**
+     * Retire un titre à suivre, ou toute la file ; rend de quoi annuler. L'annulation est refusée si la file a été
+     * modifiée depuis ; la radio automatique, la pause ou un déplacement dans le titre ne comptent pas.
+     */
     fun removePending(cmd: Cmd): (() -> Boolean)? {
         require(cmd is Cmd.Remove || cmd == Cmd.Clear)
         val before = state.value
         val after = logic.apply(before, cmd, me.id)
         if (after == before || !state.compareAndSet(before, after)) return null
         return {
-            state.compareAndSet(after, after.copy(
-                queue = before.queue, queueOrder = before.queueOrder, version = after.version + 1,
-            ))
+            var restored = false
+            mutate { now ->
+                restored = onlyRadioSince(after, now)
+                if (restored) now.copy(queue = before.queue, queueOrder = before.queueOrder, version = now.version + 1) else now
+            }
+            restored
         }
+    }
+
+    /** Vrai si, depuis [after], la file n'a reçu que des titres de la radio automatique. */
+    private fun onlyRadioSince(after: SessionSnapshot, now: SessionSnapshot): Boolean {
+        val kept = after.queue.map { it.uid }
+        return now.blind == null && now.sessionId == after.sessionId && now.shuffle == after.shuffle &&
+            now.anchor.item?.uid == after.anchor.item?.uid &&
+            now.queue.filter { it.addedBy != QueueItem.AUTO || it.uid in kept }.map { it.uid } == kept
     }
 
     override fun send(cmd: Cmd) = command(cmd, me.id)

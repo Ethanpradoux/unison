@@ -74,7 +74,8 @@ struct BlindSetup: View {
         }
         if mode == "Paroles" || mode == "Paroles + Expert" {
             var prepared = [SharedGame.Round]()
-            for song in pool.prefix(count) {
+            // Un titre sans paroles exploitables est remplacé par un autre, sans chercher indéfiniment.
+            for song in pool.prefix(count * 4) where prepared.count < count {
                 if let q = await question(song) { prepared.append(q) }
                 if Task.isCancelled { return }
             }
@@ -153,7 +154,11 @@ struct SoloRound: View {
                     if expert {
                         TextField(q.prompt == nil ? "Titre" : "Mot manquant", text: $text).textFieldStyle(.roundedBorder)
                         Button("Valider") {
-                            answer(text.trimmingCharacters(in: .whitespacesAndNewlines).localizedStandardCompare(q.choices[q.correct]) == .orderedSame)
+                            let input = text
+                            Task {
+                                let ok: Bool? = await music.read("matches", ["input": input, "title": q.choices[q.correct]])
+                                answer(ok == true)
+                            }
                         }
                     } else {
                         ForEach(q.choices.indices, id: \.self) { i in Button(q.choices[i]) { answer(i == q.correct) } }

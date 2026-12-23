@@ -241,8 +241,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun hostNow(): Long = sessions.hostNow()
 
     private var preparingLyrics: kotlinx.coroutines.Job? = null
-    fun startBlindTest(tracks: List<Track>, config: BlindConfig) {
+    fun startBlindTest(chosen: List<Track>, config: BlindConfig) {
         preparingLyrics?.cancel()
+        // Un fichier de ce téléphone ne peut pas se lire chez les autres joueurs.
+        val tracks = if (sessions.snapshot.value.shared) chosen.filterNot { LocalTrackId.isLocal(it.id) } else chosen
         if (config.impostor && (sessions.snapshot.value.members.size < 3 || config.rounds < 2)) {
             toast("Il faut trois joueurs et au moins deux manches")
             return
@@ -251,12 +253,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val session = sessions.snapshot.value.sessionId
         toast("Préparation des paroles…")
         preparingLyrics = viewModelScope.launch {
-            val questions = tracks.shuffled().take(config.rounds.coerceIn(1, 50)).chunked(3).flatMap { batch ->
-                batch.map { track -> async {
-                    val lyrics = runCatching { graph.lyrics.lyricsFor(track) }.getOrNull()
-                    lyrics?.let { fr.lulu.unison.session.lyricQuestion(track, it, config.clipMs) }
-                } }.awaitAll().filterNotNull()
-            }
+            val questions = fr.lulu.unison.session.lyricQuestions(tracks, config) { track -> runCatching { graph.lyrics.lyricsFor(track) }.getOrNull() }
             if (sessions.snapshot.value.sessionId != session) return@launch
             if (questions.isEmpty()) toast("Aucune parole exploitable dans cette sélection")
             else send(Cmd.BlindStart(tracks, config, questions))
@@ -452,9 +449,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * Retient d'où vient la file qu'on lance ([from] : playlist, album… ou null) et le titre touché ([chosen]), pour
      * l'historique et l'accueil.
      */
-    private fun launchedFrom(from: PlayContext?, tracks: List<Track>, chosen: String? = null) = viewModelScope.launch {
-        graph.nowPlaying.set(from, tracks.map { it.id }, chosen)
+    private fun launchedFrom(from: PlayContext?, tracks: List<Track>, chosen: String? = null) {
+        // Une playlist encore en chargement ne doit pas remplacer ce qu'on vient de lancer.
+        startingCollection?.cancel()
+        viewModelScope.launch { graph.nowPlaying.set(from, tracks.map { it.id }, chosen) }
     }
+    private var startingCollection: Job? = null
 
     /**
      * « Tout lire » : remplace la file, même à plusieurs (c'est une action explicite).
@@ -968,18 +968,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun playDiscovery(picks: List<Pick>, index: Int) = play(picks.map { it.track }, index, PlayContext.mark("discover", "À découvrir"))
 
     /** Lit un album ou une playlist depuis sa carte, sans ouvrir sa page. */
-    fun playCollection(browseId: String, shuffle: Boolean = false) = withCollection(browseId) { page ->
-        playAll(page.tracks, shuffle, PlayContext.collection(browseId, page.title, page.artist.ifBlank { page.subtitle }, page.thumbnail, page.isAlbum))
+    fun playCollection(browseId: String, shuffle: Boolean = false) {
+        startingCollection?.cancel()
+        startingCollection = withCollection(browseId, whole = true) { page ->
+            playAll(page.tracks, shuffle, PlayContext.collection(browseId, page.title, page.artist.ifBlank { page.subtitle }, page.thumbnail, page.isAlbum))
+        }
     }
-    fun queueCollection(browseId: String) = withCollection(browseId) { addAllToQueue(it.tracks) }
+    fun queueCollection(browseId: String) { withCollection(browseId, whole = true) { addAllToQueue(it.tracks) } }
     fun saveCollection(browseId: String) = withCollection(browseId) { toggleSaved(browseId, it) }
 
-    private fun withCollection(browseId: String, act: (CollectionPage) -> Unit) {
-        viewModelScope.launch {
-            when (val page = collection(browseId)) {
-                is Load.Ready -> if (page.value.tracks.isEmpty()) toast("Aucun titre lisible ici") else act(page.value)
-                else -> toast("Impossible de charger")
-            }
+    /** [whole] : une longue playlist est chargée jusqu'au bout, dans la limite de [WHOLE_MAX_MS]. */
+    private fun withCollection(browseId: String, whole: Boolean = false, act: (CollectionPage) -> Unit) = viewModelScope.launch {
+        var page = collection(browseId)
+        if (whole && (page as? Load.Ready)?.value?.continuation != null) {
+            toast("Chargement de la playlist…")
+            withTimeoutOrNull(WHOLE_MAX_MS) { collectionPages(browseId).collect { page = it } }
+        }
+        when (val p = page) {
+            is Load.Ready -> if (p.value.tracks.isEmpty()) toast("Aucun titre lisible ici") else act(p.value)
+            else -> toast("Impossible de charger")
         }
     }
 
@@ -1406,6 +1413,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val FIRST_PAINT_MS = 400L
         /** Au-delà, l'indicateur de rafraîchissement s'efface et la suite arrive quand elle arrive. */
         const val REFRESH_MAX_MS = 6_000L
+        /** Attente maximale d'une longue playlist lancée depuis sa carte ; au-delà, on prend ce qui est chargé. */
+        const val WHOLE_MAX_MS = 20_000L
     }
 }
 

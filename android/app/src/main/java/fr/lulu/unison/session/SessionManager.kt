@@ -18,14 +18,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -87,6 +90,15 @@ class SessionManager(
         // La file locale survit au redémarrage de l'app.
         scope.launch {
             local.snapshot.debounce(1_500).collect { s -> withContext(Dispatchers.IO) { persist(s) } }
+        }
+        // Pendant la lecture rien ne change dans la file : l'endroit est noté régulièrement, au cas où l'app serait tuée.
+        scope.launch {
+            local.snapshot.map { it.anchor.playing }.distinctUntilChanged().collectLatest { playing ->
+                while (playing) {
+                    delay(PERSIST_PLAYING_MS)
+                    withContext(Dispatchers.IO) { persist(local.snapshot.value) }
+                }
+            }
         }
         // Le service de premier plan garde le lien réseau en vie tant qu'on est à plusieurs.
         scope.launch {
@@ -194,6 +206,7 @@ class SessionManager(
         s.copy(anchor = s.anchor.copy(positionMs = position, hostTimeMs = 0, playing = false), members = emptyList(), blind = null)
     }.getOrElse { SessionSnapshot() }
 
+    @Synchronized
     private fun persist(s: SessionSnapshot) {
         // Une partie de blind test ne se reprend pas : on garde la file d'avant, pas le titre mystère en cours.
         if (s.blind != null) return
@@ -214,6 +227,7 @@ class SessionManager(
 
     companion object {
         private const val TAG = "UnisonSession"
+        private const val PERSIST_PLAYING_MS = 15_000L
 
         /**
          * Vrai si [control] refuserait de piloter en ce moment : invité d'une session, à plusieurs, ou invitation en

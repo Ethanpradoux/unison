@@ -53,6 +53,9 @@ pub enum Role {
     Guest,
 }
 
+/// Écart au-delà duquel un changement d'ancre est un saut demandé, pas l'imprécision d'une pause.
+const SEEK_TOLERANCE_MS: i64 = 50;
+
 /// Temps accordé à JioSaavn avant de lire le titre sur YouTube Music.
 const SAAVN_BUDGET: std::time::Duration = std::time::Duration::from_secs(6);
 
@@ -109,6 +112,8 @@ pub struct State {
     last_position: Option<(Option<String>, i64, bool, bool)>,
     radio_for: Option<String>,
     loading: bool,
+    /// Position de départ du titre en chargement : le moteur n'en donne pas encore.
+    start_ms: i64,
     ctx: Option<PlayContext>,
     bass: usize,
     /// Pendant un blind test : ce qui jouait avant, en pause, à retrouver à la fin.
@@ -307,6 +312,7 @@ impl Controller {
             last_position: None,
             radio_for: None,
             loading: false,
+            start_ms: 0,
             ctx: None,
             bass: 0,
             blind: None,
@@ -797,8 +803,15 @@ impl Controller {
             // Même titre : un saut demandé (seek, précédent) déplace la tête de lecture.
             let anchor_now = (snap.anchor.position_ms, snap.anchor.host_time_ms, snap.anchor.playing);
             let changed = anchor_now != st.last_anchor;
+            // Position que l'ancre aurait eue sans saut : une pause ou une reprise ne déplace pas le titre.
+            let (ms, at, playing) = st.last_anchor;
+            let expected = if playing { ms + (anchor_now.1 - at).max(0) } else { ms };
             st.last_anchor = anchor_now;
-            if let (true, Some((tok, pos))) = (changed, self.engine.position()) {
+            if st.loading && (anchor_now.0 - expected).abs() > SEEK_TOLERANCE_MS {
+                // Pas encore de son : le titre commencera à l'endroit demandé.
+                st.start_ms = if shared { snap.anchor.position_at(host_now) } else { anchor_now.0 }.max(0);
+                self.engine.seek(st.start_ms as u64);
+            } else if let (true, Some((tok, pos))) = (changed, self.engine.position()) {
                 if Some(tok) == st.cur.as_ref().map(|c| c.0) {
                     let want = snap.anchor.position_at(host_now);
                     let drift = pos - want;
@@ -895,9 +908,10 @@ impl Controller {
         st.cur = Some((tok, item.uid.clone()));
         st.preloaded = None;
         st.loading = true;
+        st.start_ms = start_ms.max(0);
         st.nudging = false;
         self.engine.set_speed(1.0);
-        self.engine.play(tok, &item.track.id, start_ms.max(0) as u64);
+        self.engine.play(tok, &item.track.id, st.start_ms as u64);
     }
 
     /// Appelé toutes les 25 ms : départ différé, dérive, secours de fin de titre, position affichée.
@@ -1061,7 +1075,7 @@ impl Controller {
                         let item = st.snap.anchor.item.clone();
                         if let (Some(item), true) = (item, st.retried.insert(token)) {
                             // Lien expiré ou refusé : on en demande un neuf et on relance au même endroit.
-                            let pos = self.engine.position().map(|p| p.1).unwrap_or(0);
+                            let pos = self.engine.position().filter(|p| p.0 == token).map_or(st.start_ms, |p| p.1);
                             retry = Some((item, pos));
                         } else {
                             st.loading = false;

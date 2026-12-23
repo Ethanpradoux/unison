@@ -321,6 +321,9 @@ impl Worker {
                         }
                     }
                     self.active = Some(a);
+                } else if let Some((_, start)) = &mut self.want_play {
+                    // Titre encore en chargement : il partira de là.
+                    *start = ms;
                 }
             }
             Msg::Speed(s) => self.speed = s as f64,

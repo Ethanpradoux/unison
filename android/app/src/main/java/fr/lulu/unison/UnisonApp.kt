@@ -5,6 +5,7 @@ import android.util.Log
 import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.MediaStore
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -17,7 +18,6 @@ import androidx.media3.database.StandaloneDatabaseProvider
 import fr.lulu.unison.artists.Subscriptions
 import fr.lulu.unison.importer.DeezerLists
 import fr.lulu.unison.importer.Importer
-import fr.lulu.unison.library.Frecency
 import fr.lulu.unison.library.Library
 import fr.lulu.unison.library.LocalMusic
 import fr.lulu.unison.library.MediaStoreAudio
@@ -29,6 +29,7 @@ import fr.lulu.unison.offline.Connectivity
 import fr.lulu.unison.offline.Downloads
 import fr.lulu.unison.lyrics.LyricsRepository
 import fr.lulu.unison.playback.AutoQueue
+import fr.lulu.unison.playback.ListenCounter
 import fr.lulu.unison.playback.PlaybackController
 import fr.lulu.unison.session.SessionManager
 import fr.lulu.unison.source.ImportedSource
@@ -345,46 +346,49 @@ class AppGraph(private val app: Application) {
                 }
             }
         }
-        // Historique : chaque titre réellement lancé sur ce téléphone. Un titre sauté aussitôt (illisible), ou
-        // jamais chargé (hors ligne et pas téléchargé), n'y entre pas.
+        // Historique, comptes et Wrapped : ce qui a réellement joué sur ce téléphone (voir [ListenCounter]).
         scope.launch {
-            // Titre entré dans l'historique mais pas encore assez écouté : un autre le remplace, il a été passé.
-            var pending: String? = null
-            sessions.snapshot.map { it.anchor.item }.distinctUntilChangedBy { it?.uid }.collectLatest { item ->
-                val skipped = pending
-                pending = null
-                if (skipped != null && item != null) scope.launch(Dispatchers.IO) { library.recordSkip(skipped) }
+            val counter = ListenCounter()
+            combine(
+                sessions.snapshot.map { it.anchor.item }.distinctUntilChangedBy { it?.uid },
+                sessions.listenHere,
+                playback.state.map { it.loadedUid.takeIf { _ -> it.playing } }.distinctUntilChanged(),
+            ) { item, here, playingUid -> Triple(item, here, playingUid) }.collectLatest { (item, here, playingUid) ->
                 // Un titre de blind test n'est pas une écoute : il n'entre ni dans l'historique ni dans le Wrapped.
-                if (item == null || item.addedBy == fr.lulu.unison.session.BlindLogic.BLIND_ADDER) return@collectLatest
-                val startedAt = System.currentTimeMillis()
-                delay(HISTORY_DELAY_MS)
-                val loaded = playback.state.value.loadedUid == item.uid
-                val radio = item.addedBy == QueueItem.AUTO
-                if (loaded && sessions.listenHere.value) {
-                    // Jusqu'au bout même si on change de titre, et avant de pouvoir le compter comme passé.
-                    withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
-                        // Rattaché à la playlist ou à l'album d'où la file a été lancée ; la radio n'est rattachée à rien.
-                        library.recordPlay(item.track, if (radio) null else nowPlaying.contextOf(item.track.id), radio)
-                    }
-                    pending = item.track.id
+                val counted = item?.takeIf { it.addedBy != fr.lulu.unison.session.BlindLogic.BLIND_ADDER }
+                var last = SystemClock.elapsedRealtime()
+                suspend fun tick(playedMs: Long) {
+                    val events = counter.update(counted, here, playedMs, playback.positionMs(), playback.durationMs(), System.currentTimeMillis())
+                    // Jusqu'au bout même si on change de titre.
+                    if (events.isNotEmpty()) withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) { events.forEach { record(it) } }
                 }
-                // Wrapped : un titre sauté après quelques secondes n'est pas une écoute, il ne gonfle ni les comptes ni les tops.
-                // Un titre lancé d'une page d'artiste arrive sans durée : le lecteur, lui, la connaît.
-                val needed = Frecency.listenMs(if (loaded) playback.durationMs() else item.track.durationMs)
-                delay((needed - HISTORY_DELAY_MS).coerceAtLeast(0))
-                val counted = pending != null
-                pending = null
-                if (playback.state.value.loadedUid == item.uid && sessions.listenHere.value) {
-                    withContext(Dispatchers.IO) {
-                        if (counted) library.recordListen(item.track.id, radio)
-                        runCatching { wrapped.record(item.track, startedAt) }
-                    }
+                tick(0)
+                while (counted != null && playingUid == counted.uid) {
+                    delay(LISTEN_TICK_MS)
+                    val now = SystemClock.elapsedRealtime()
+                    tick(now - last)
+                    last = now
                 }
             }
         }
     }
 
     /** Relit les dossiers de « Mes fichiers » (autorisation accordée, fichiers ajoutés…). */
+    private suspend fun record(event: ListenCounter.Event) {
+        when (event) {
+            is ListenCounter.Event.Heard -> {
+                val radio = event.item.addedBy == QueueItem.AUTO
+                // Rattaché à la playlist ou à l'album d'où la file a été lancée ; la radio n'est rattachée à rien.
+                library.recordPlay(event.item.track, if (radio) null else nowPlaying.contextOf(event.item.track.id), radio)
+            }
+            is ListenCounter.Event.Listened -> {
+                library.recordListen(event.item.track.id, event.item.addedBy == QueueItem.AUTO)
+                runCatching { wrapped.record(event.track, event.startedAt) }
+            }
+            is ListenCounter.Event.Skipped -> library.recordSkip(event.item.track.id)
+        }
+    }
+
     fun rescanLocal() { localChanged.tryEmit(Unit) }
 
     private fun startLocalMusic() {
@@ -429,11 +433,11 @@ class AppGraph(private val app: Application) {
 
     private companion object {
         const val LOCAL_RESCAN_DEBOUNCE_MS = 2_000L
-        /** Temps passé sur un titre avant qu'il compte comme écouté. */
         private const val SYNC_AFTER_CHANGE_MS = 2_000L
         private const val SHARE_PLAYBACK_TICK_MS = 1_000L
         private const val SYNC_EVERY_MS = 5 * 60_000L
-        const val HISTORY_DELAY_MS = Frecency.HEARD_MS
+        /** Relevé du temps joué, pendant la lecture seulement. */
+        const val LISTEN_TICK_MS = 500L
         const val WARM_UP_DELAY_MS = 1_500L
     }
 }

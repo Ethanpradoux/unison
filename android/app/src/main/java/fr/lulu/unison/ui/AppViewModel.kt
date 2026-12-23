@@ -704,7 +704,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val missing = tracks.filter { downloadStatus.value[it.id] == null || downloadStatus.value[it.id]?.state == DownloadState.FAILED }
         if (missing.isEmpty()) { toast(if (tracks.size == 1) "Déjà téléchargé" else "Tout est déjà téléchargé"); return }
         downloads.download(missing)
-        toast(if (missing.size == 1) "Téléchargement lancé" else "${missing.size} titres à télécharger")
+        toast(
+            when {
+                downloads.paused.value -> "Ajouté : les téléchargements sont en pause"
+                missing.size == 1 -> "Téléchargement lancé"
+                else -> "${missing.size} titres à télécharger"
+            },
+        )
     }
 
     // --- Mes fichiers ---

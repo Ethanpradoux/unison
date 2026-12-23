@@ -83,4 +83,14 @@ class OfflineSkipperTest {
     @Test fun guestsLeaveTheQueueToTheHost() {
         assertEquals(Decision.Play, OfflineSkipper().decide(a, listOf(c), playing = true, host = false, playable = offline))
     }
+
+    @Test fun aDownloadUnknownToTheManagerIsAskedAgainAsItWas() {
+        assertEquals(Download.STOP_REASON_NONE, Downloads.stopReasonOf(DownloadState.QUEUED))
+        assertEquals(Download.STOP_REASON_NONE, Downloads.stopReasonOf(DownloadState.DOWNLOADING))
+        // En pause, il revient en pause.
+        val stop = Downloads.stopReasonOf(DownloadState.PAUSED)!!
+        assertEquals(DownloadState.PAUSED, Downloads.stateOf(Download.STATE_STOPPED, stop))
+        assertTrue(stop != Download.STOP_REASON_NONE)
+        assertNull(Downloads.stopReasonOf(DownloadState.FAILED))
+    }
 }

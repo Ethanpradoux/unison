@@ -270,6 +270,7 @@ class AppGraph(private val app: Application) {
             youtube.warmUp()
         }
         downloads.start()
+        scope.launch { foreground.first { it }; downloads.resumeInterrupted() }
         playback.start()
         startLocalMusic()
         autoQueue.start()
@@ -373,7 +374,6 @@ class AppGraph(private val app: Application) {
         }
     }
 
-    /** Relit les dossiers de « Mes fichiers » (autorisation accordée, fichiers ajoutés…). */
     private suspend fun record(event: ListenCounter.Event) {
         when (event) {
             is ListenCounter.Event.Heard -> {
@@ -389,6 +389,7 @@ class AppGraph(private val app: Application) {
         }
     }
 
+    /** Relit les dossiers de « Mes fichiers » (autorisation accordée, fichiers ajoutés…). */
     fun rescanLocal() { localChanged.tryEmit(Unit) }
 
     private fun startLocalMusic() {

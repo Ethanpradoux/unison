@@ -8,4 +8,4 @@ Unison plays music from YouTube Music, alone or together.
 
 This F-Droid version contains no proprietary library. It has no Unison account, no sync between devices and no Nearby connection: those are in the version published on GitHub.
 
-The app interface is in French. Unison is not affiliated with YouTube or Google.
+The app is available in English and French. Unison is not affiliated with YouTube or Google.

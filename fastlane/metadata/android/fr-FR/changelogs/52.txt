@@ -1,0 +1,2 @@
+- Unison existe maintenant en anglais (Réglages > Langue)
+- Nouvelle version FOSS sans bibliothèque propriétaire, pour F-Droid

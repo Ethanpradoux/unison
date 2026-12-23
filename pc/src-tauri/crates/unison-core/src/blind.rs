@@ -285,7 +285,12 @@ pub fn answer(
         else {
             return;
         };
-        if matches(input, &r.track.title) {
+        let expected = if r.prompt.is_empty() {
+            &r.track.title
+        } else {
+            &r.choices[r.correct as usize]
+        };
+        if matches(input, expected) {
             r.correct
         } else {
             (r.correct + 1) % 4

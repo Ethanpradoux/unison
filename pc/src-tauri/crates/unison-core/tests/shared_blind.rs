@@ -105,6 +105,21 @@ fn host_controls_timing_scoring_and_visibility() {
 }
 
 #[test]
+fn expert_lyrics_accept_the_missing_word_instead_of_the_title() {
+    let mut s = session();
+    let mut r = round();
+    r.prompt = "La nuit porte ____".into();
+    r.choices[2] = "conseil".into();
+    start(&mut s, Config { expert: true, ..Default::default() }, vec![r], 0).unwrap();
+    answer(&mut s, "0", 0, -1, Some("Conseil"), 4010);
+    answer(&mut s, "1", 0, -1, Some("été"), 4020);
+    tick(&mut s, 24000, false);
+    let g = s.blind.unwrap();
+    assert_eq!(g.scores[0].correct, 1);
+    assert_eq!(g.scores[1].correct, 0);
+}
+
+#[test]
 fn typed_answers_are_hidden_until_reveal() {
     let mut s = session();
     start(

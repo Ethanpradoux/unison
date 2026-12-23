@@ -23,7 +23,7 @@ struct BlindSetup: View {
     @State private var mode = "Titres"
     @State private var preparing = false
     private var artists: Bool { mode == "Artistes" }
-    private var expert: Bool { mode == "Expert" }
+    private var expert: Bool { mode == "Expert" || mode == "Paroles + Expert" }
     @State private var teams = false
     @State private var faster = false
     @State private var count = 10
@@ -72,7 +72,7 @@ struct BlindSetup: View {
             let options = ([correct] + answers.filter { $0 != correct }.shuffled().prefix(3)).shuffled()
             return SharedGame.Round(choices: options, correct: options.firstIndex(of: correct) ?? 0, track: track)
         }
-        if mode == "Paroles" {
+        if mode == "Paroles" || mode == "Paroles + Expert" {
             var prepared = [SharedGame.Round]()
             for song in pool.prefix(count) {
                 if let q = await question(song) { prepared.append(q) }
@@ -101,8 +101,9 @@ struct BlindSetup: View {
             Stepper("\(count) manches maximum", value: $count, in: 1...50)
             Stepper("\(seconds) secondes", value: $seconds, in: 10...45, step: 5)
             Picker("Mode", selection: $mode) {
-                ForEach(["Titres", "Artistes", "Expert", "Paroles", "Imposteur"], id: \.self) { Text($0) }
+                ForEach(["Titres", "Artistes", "Expert", "Paroles", "Paroles + Expert", "Imposteur"], id: \.self) { Text($0) }
             }
+            if mode == "Paroles + Expert" { Text("Écris le mot manquant sans proposition de réponse.") }
             if mode == "Paroles" { Text("Complète le dernier mot. Les titres sans paroles exploitables sont ignorés.") }
             if mode == "Imposteur" { Text("Au moins trois joueurs au casque. Discutez puis votez pour la personne qui entend un autre morceau.") }
             if music.playback.shared { Toggle("Deux équipes", isOn: $teams) }
@@ -150,9 +151,9 @@ struct SoloRound: View {
                 } else if ready {
                     if let prompt = q.prompt { Text(prompt).font(.headline) }
                     if expert {
-                        TextField("Titre", text: $text).textFieldStyle(.roundedBorder)
+                        TextField(q.prompt == nil ? "Titre" : "Mot manquant", text: $text).textFieldStyle(.roundedBorder)
                         Button("Valider") {
-                            answer(text.trimmingCharacters(in: .whitespacesAndNewlines).localizedStandardCompare(q.track.title) == .orderedSame)
+                            answer(text.trimmingCharacters(in: .whitespacesAndNewlines).localizedStandardCompare(q.choices[q.correct]) == .orderedSame)
                         }
                     } else {
                         ForEach(q.choices.indices, id: \.self) { i in Button(q.choices[i]) { answer(i == q.correct) } }
@@ -196,7 +197,7 @@ struct SharedRound: View {
                         } else if !music.playback.playing { Text("Prépare-toi…") }
                         else if submitted == game.round { Text("Réponse envoyée") }
                         else if round.choices.isEmpty {
-                            TextField("Titre", text: $text)
+                            TextField((round.prompt ?? "").isEmpty ? "Titre" : "Mot manquant", text: $text)
                             Button("Valider") {
                                 music.command("blindAnswer", ["round":game.round,"choice":-1,"text":text])
                                 text = ""

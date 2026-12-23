@@ -101,6 +101,7 @@ fun BlindSetupSheet(tracks: List<Track>, vm: AppViewModel, onDismiss: () -> Unit
             Text("Blind test", style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(top = 6.dp))
             Text(
                 when (mode) {
+                    "Paroles + Expert" -> "Écris le mot manquant sans proposition de réponse."
                     "Paroles" -> "Complète le dernier mot. Les titres sans paroles exploitables sont ignorés (50 manches maximum)."
                     "Imposteur" -> "À partir de trois joueurs au casque, trouvez qui entend un autre morceau."
                     "Expert" -> "Écris le titre. Tu peux ignorer les accents, la ponctuation et les mentions entre parenthèses."
@@ -110,7 +111,7 @@ fun BlindSetupSheet(tracks: List<Track>, vm: AppViewModel, onDismiss: () -> Unit
                 style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(top = 6.dp),
             )
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Titres", "Artistes", "Expert", "Paroles", "Imposteur").forEach { label -> Chip(label, mode == label, { mode = label }) }
+                listOf("Titres", "Artistes", "Expert", "Paroles", "Paroles + Expert", "Imposteur").forEach { label -> Chip(label, mode == label, { mode = label }) }
             }
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("−2 s par manche", faster, { faster = !faster })
@@ -137,8 +138,8 @@ fun BlindSetupSheet(tracks: List<Track>, vm: AppViewModel, onDismiss: () -> Unit
                 if (showInvite) GlassButton("Inviter", { onDismiss(); nav.together() }, Modifier.weight(1f), icon = R.drawable.ic_qrcode_line)
                 PrimaryButton(
                     "Lancer", { vm.startBlindTest(pool, BlindConfig(
-                        rounds = minOf(rounds, pool.size), clipSeconds = clip, artistOnly = artists, expert = mode == "Expert",
-                        lyrics = mode == "Paroles", impostor = mode == "Imposteur",
+                        rounds = minOf(rounds, pool.size), clipSeconds = clip, artistOnly = artists, expert = mode == "Expert" || mode == "Paroles + Expert",
+                        lyrics = mode == "Paroles" || mode == "Paroles + Expert", impostor = mode == "Imposteur",
                         faster = faster, suddenDeath = death && !snap.shared, teams = teams && snap.members.size >= 4,
                     )); onDismiss() },
                     Modifier.weight(1f), icon = R.drawable.ic_play_fill, enabled = pool.size >= 4,
@@ -279,7 +280,7 @@ private fun GuessPhase(game: BlindGame, me: String, now: Long, memberCount: Int,
                 OutlinedTextField(
                     value = input, onValueChange = { input = it.take(256) }, singleLine = true,
                     enabled = mine == null, modifier = Modifier.fillMaxWidth(),
-                    textStyle = Type.Body.copy(color = Ink.Primary), label = { Text("Titre") },
+                    textStyle = Type.Body.copy(color = Ink.Primary), label = { Text(if (round.prompt.isEmpty()) "Titre" else "Mot manquant") },
                 )
                 PrimaryButton("Valider", { onText(input) }, Modifier.fillMaxWidth(), enabled = mine == null && input.isNotBlank())
             }

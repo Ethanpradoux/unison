@@ -58,6 +58,8 @@ class JoinInfoTest {
         assertEquals(JoinInfo.Companion.Parsed.Outdated, JoinInfo.inspect("unison://join?v=2&s=abc&k=def&n=H&t=lan&h=1.2.3.4&p=1"))
         assertTrue(JoinInfo("s", "k", "H", TransportKind.NEARBY).toUri().startsWith("unison://join?v=${JoinInfo.PROTOCOL}&"))
         assertNull(JoinInfo.parse("unison://join?s=abc&k=def&n=H&t=nearby"))
+        assertEquals(JoinInfo.Companion.Parsed.Invalid, JoinInfo.inspect("unison://join?v=4&s=abc&k=def&t=nearby&n=%zz"))
+        assertEquals(JoinInfo.Companion.Parsed.Invalid, JoinInfo.inspect("unison://join?n=%"))
     }
 }
 

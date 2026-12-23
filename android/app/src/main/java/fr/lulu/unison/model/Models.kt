@@ -147,10 +147,13 @@ data class JoinInfo(
         fun inspect(raw: String): Parsed {
             val text = raw.trim()
             if (!text.startsWith("unison://join?")) return Parsed.Invalid
-            val params = text.substringAfter('?').split('&').mapNotNull {
-                val i = it.indexOf('=')
-                if (i <= 0) null else it.substring(0, i) to java.net.URLDecoder.decode(it.substring(i + 1), "UTF-8")
-            }.toMap()
+            // Un « % » mal formé (lien tronqué, QR code d'ailleurs) fait échouer le décodage.
+            val params = runCatching {
+                text.substringAfter('?').split('&').mapNotNull {
+                    val i = it.indexOf('=')
+                    if (i <= 0) null else it.substring(0, i) to java.net.URLDecoder.decode(it.substring(i + 1), "UTF-8")
+                }.toMap()
+            }.getOrNull() ?: return Parsed.Invalid
             val s = params["s"] ?: return Parsed.Invalid
             val k = params["k"] ?: return Parsed.Invalid
             if ((params["v"]?.toIntOrNull() ?: 1) != PROTOCOL) return Parsed.Outdated

@@ -145,4 +145,11 @@ class YtParserTest {
             org.junit.Assert.assertEquals(t.title, "Daft Punk", t.artist)
         }
     }
+
+    @Test
+    fun aRepeatedResultIsListedOnce() {
+        val root = load("search_albums")
+        val twice = kotlinx.serialization.json.JsonArray(listOf(root, root))
+        assertEquals(YtParser.searchItems(root).map { it.key }, YtParser.searchItems(twice).map { it.key })
+    }
 }

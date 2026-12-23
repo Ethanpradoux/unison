@@ -77,6 +77,7 @@ import fr.lulu.unison.youtube.BrowseRef
 import fr.lulu.unison.youtube.Section
 import fr.lulu.unison.youtube.SongItem
 import fr.lulu.unison.youtube.YtItem
+import fr.lulu.unison.youtube.unique
 
 /** Carte d'un album, d'une playlist, d'un artiste ou d'un clip dans un carrousel. */
 @Composable
@@ -151,7 +152,8 @@ private fun CollectionMenu(item: YtItem, vm: AppViewModel, onDismiss: () -> Unit
 
 /** Une section du catalogue : les titres en colonnes de quatre lignes, le reste en carrousel de cartes. */
 @Composable
-fun SectionBlock(section: Section, vm: AppViewModel) {
+fun SectionBlock(content: Section, vm: AppViewModel) {
+    val section = remember(content) { content.copy(items = content.items.unique()) }
     val nav = LocalNav.current
     val current by vm.currentItem.collectAsStateWithLifecycle()
     val playing by vm.playing.collectAsStateWithLifecycle()
@@ -352,7 +354,7 @@ fun CollectionScreen(browseId: String, vm: AppViewModel) {
                     }
                     if (page.tracks.isEmpty()) item { Notice("Aucun titre lisible ici", icon = R.drawable.ic_music_line) }
                     trackPanel(page.tracks, vm, snap.anchor.item?.track?.id, snap.anchor.playing, numbered = page.isAlbum, onMore = nav.trackMenu, selection = selection, from = from)
-                    items(page.related, key = { "rel:" + it.title }) { section -> SectionBlock(section, vm) }
+                    itemsIndexed(page.related, key = { i, s -> "rel:$i:${s.title}" }) { _, section -> SectionBlock(section, vm) }
                 }
             }
         }
@@ -388,10 +390,10 @@ fun ArtistScreen(browseId: String, vm: AppViewModel) {
                         }
                     }
                 }
-                page.sections.forEach { section ->
+                page.sections.forEachIndexed { at, section ->
                     val songs = section.items.filterIsInstance<SongItem>()
                     if (songs.isNotEmpty() && songs.size == section.items.size && songs.all { it.track.album.isNotBlank() || it.track.durationMs > 0 }) {
-                        item(key = "h:" + section.title) {
+                        item(key = "h:$at:${section.title}") {
                             Row(Modifier.padding(start = Space.Gutter, end = Space.Gutter, top = 20.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 PrimaryButton("Lire", { vm.playAll(songs.map { it.track }, from = from) }, icon = R.drawable.ic_play_fill)
                                 GlassButton("Radio", { vm.startRadio(songs.first().track) }, icon = R.drawable.ic_radio_line)
@@ -400,7 +402,7 @@ fun ArtistScreen(browseId: String, vm: AppViewModel) {
                         }
                         trackPanel(songs.map { it.track }, vm, snap.anchor.item?.track?.id, snap.anchor.playing, numbered = false, onMore = nav.trackMenu, subtitleOf = { it.album.ifBlank { it.artist } }, from = from)
                     } else {
-                        item(key = "s:" + section.title) { SectionBlock(section, vm) }
+                        item(key = "s:$at:${section.title}") { SectionBlock(section, vm) }
                     }
                 }
                 if (page.description.isNotBlank()) {
@@ -429,7 +431,7 @@ fun BrowseScreen(ref: BrowseRef, title: String, vm: AppViewModel) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TopBar(title, onBack = nav.back)
         LoadBox(load, onRetry = { attempt++ }) { sections ->
-            val items = sections.flatMap { it.items }
+            val items = remember(sections) { sections.flatMap { it.items }.unique() }
             if (items.isEmpty()) Notice("Rien à afficher", icon = R.drawable.ic_music_line)
             else LazyColumn(contentPadding = PaddingValues(start = Space.Gutter, end = Space.Gutter, bottom = LocalBottomInset.current + 24.dp)) {
                 items(items.chunked(2), key = { row -> row.first().key }) { row ->

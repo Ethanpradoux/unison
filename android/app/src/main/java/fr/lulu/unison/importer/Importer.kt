@@ -216,7 +216,7 @@ class Importer(
         val lists = account.libraryPlaylists()
             .filter { it.browseId != LIKED && it.browseId != SAVED_EPISODES }
             .map { RemoteList(it.browseId, it.title, it.subtitle, it.thumbnail) }
-        ImportUi.Choose(RemoteSource.YOUTUBE_ACCOUNT, "YouTube Music", listOf(RemoteList(LIKED, "Titres aimés", "Vers tes favoris", "", liked = true)) + lists)
+        ImportUi.Choose(RemoteSource.YOUTUBE_ACCOUNT, "YouTube Music", listOf(RemoteList(LIKED, "Titres aimés", "Vers tes favoris", "", liked = true)) + lists).let { c -> c.copy(lists = c.lists.distinctBy { it.id }) }
     }
 
     /** Lit la playlist ou le profil que désigne [text] ; faux si ce n'est pas un lien reconnu. */
@@ -246,7 +246,7 @@ class Importer(
         is ImportLink.DeezerProfile -> {
             val (name, lists) = deezer.profile(link.id)
             if (lists.isEmpty()) throw ImportException("Ce profil Deezer n'a aucune playlist publique.")
-            ImportUi.Choose(RemoteSource.DEEZER, name, lists)
+            ImportUi.Choose(RemoteSource.DEEZER, name, lists.distinctBy { it.id })
         }
         is ImportLink.YouTubePlaylist -> {
             val page = catalog.collection("VL${link.id}")

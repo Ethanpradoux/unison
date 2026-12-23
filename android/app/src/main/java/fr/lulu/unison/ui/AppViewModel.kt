@@ -1058,7 +1058,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun <T : Any> cached(map: ConcurrentHashMap<String, T>, key: String, fetch: suspend () -> T): Load<T> {
         map[key]?.let { return Load.Ready(it) }
-        return runCatching { fetch() }.fold({ map[key] = it; Load.Ready(it) }, { Load.Failed(OFFLINE) })
+        return catching(fetch).fold({ map[key] = it; Load.Ready(it) }, { Load.Failed(OFFLINE) })
     }
 
     // --- Recherche ---
@@ -1067,6 +1067,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _libraryQuery = MutableStateFlow("")
     val libraryQuery: StateFlow<String> = _libraryQuery.asStateFlow()
+    /** Comme [runCatching], sans prendre pour une panne une demande annulée (recherche remplacée, page quittée). */
+    private suspend fun <T> catching(block: suspend () -> T): Result<T> =
+        try { Result.success(block()) } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
+
 
     /** Titres de la bibliothèque qui correspondent à [libraryQuery] ; null tant que rien n'est cherché. */
     val libraryHits: StateFlow<List<LibraryHit>?> = _libraryQuery
@@ -1190,9 +1194,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (source == null && _search.value.inSource) _search.value = _search.value.copy(inSource = false)
         searchJob = viewModelScope.launch {
             val r: Load<List<YtItem>> = if (source != null) {
-                runCatching { graph.resolver.searchIn(source.id, q).map { SongItem(it) } }
+                catching { graph.resolver.searchIn(source.id, q).map { SongItem(it) } }
                     .fold({ Load.Ready(it) }, { Load.Failed("La source « ${source.name} » ne répond pas. Réessaie plus tard.") })
-            } else runCatching { catalog.search(q, f) }.fold({ Load.Ready(it) }, { Load.Failed(OFFLINE) })
+            } else catching { catalog.search(q, f) }.fold({ Load.Ready(it) }, { Load.Failed(OFFLINE) })
             val now = _search.value
             if (now.query == q && now.filter == f && now.inSource == (source != null)) _search.value = now.copy(results = r)
         }

@@ -710,6 +710,34 @@
     <string name="artists_not_found">Artistes non trouvés : %1$s</string>
     <string name="choose_the_right_version_for">Choisis la bonne version pour « %1$s »</string>
 
+    <!-- playlists intelligentes -->
+    <string name="smart_playlists">Playlists intelligentes</string>
+    <string name="smart_playlists_empty">Elles se composent toutes seules d’après tes écoutes. Écoute encore quelques titres et elles apparaîtront ici.</string>
+    <string name="smart_month">Top du mois</string>
+    <string name="smart_month_detail">Ce que tu as le plus écouté ces 30 derniers jours.</string>
+    <string name="smart_forgotten">Favoris oubliés</string>
+    <string name="smart_forgotten_detail">Des favoris que tu n’as pas écoutés depuis plus d’un mois.</string>
+    <string name="smart_discoveries">Découvertes récentes</string>
+    <string name="smart_discoveries_detail">Entendus pour la première fois ces 30 derniers jours, et déjà réécoutés.</string>
+    <string name="smart_classics">Tes classiques</string>
+    <string name="smart_classics_detail">Les titres vers lesquels tu reviens toujours.</string>
+    <string name="smart_night">Tard le soir</string>
+    <string name="smart_night_detail">Ce que tu écoutes le plus entre 22 h et 5 h.</string>
+    <string name="smart_unplayed">Jamais écoutés</string>
+    <string name="smart_unplayed_detail">Dans tes favoris ou tes playlists, mais pas encore écoutés.</string>
+    <string name="save_as_playlist">Enregistrer en playlist</string>
+
+    <!-- widgets -->
+    <string name="widget_player">Lecture en cours</string>
+    <string name="widget_player_detail">Le titre en cours, ses commandes et la suite</string>
+    <string name="widget_lists">Tes playlists</string>
+    <string name="widget_lists_detail">Tes favoris et tes playlists intelligentes, à portée de doigt</string>
+    <string name="widget_idle">Rien en lecture</string>
+    <string name="widget_idle_detail">Choisis de la musique</string>
+    <string name="widget_lists_empty">Écoute quelques titres : tes playlists apparaîtront ici</string>
+    <string name="widgets">Widgets</string>
+    <string name="widget_cant_pin">Ajoute-le depuis l’écran d’accueil : appui long sur un endroit vide, puis Widgets</string>
+
     <!-- ui/screens/LibraryScreens.kt -->
     <string name="downloads_in_progress_suffix">" · %1$s en cours"</string>
     <string name="create_a_playlist_kept_on_phone">Crée une playlist pour ranger tes titres. Elle reste sur ce téléphone.</string>
@@ -1281,32 +1309,4 @@
     <string name="use_a_link_instead">Utiliser plutôt un lien</string>
     <string name="import_your_playlists_and_listen_to">Importe tes playlists, et écoute les titres que YouTube réserve aux comptes majeurs. La connexion passe par microG RE : Unison ne voit jamais ton mot de passe.</string>
     <string name="mb_from_its_official_page">%1$s Mo, depuis sa page officielle</string>
-
-    <!-- playlists intelligentes -->
-    <string name="smart_playlists">Playlists intelligentes</string>
-    <string name="smart_playlists_empty">Elles se composent toutes seules d’après tes écoutes. Écoute encore quelques titres et elles apparaîtront ici.</string>
-    <string name="smart_month">Top du mois</string>
-    <string name="smart_month_detail">Ce que tu as le plus écouté ces 30 derniers jours.</string>
-    <string name="smart_forgotten">Favoris oubliés</string>
-    <string name="smart_forgotten_detail">Des favoris que tu n’as pas écoutés depuis plus d’un mois.</string>
-    <string name="smart_discoveries">Découvertes récentes</string>
-    <string name="smart_discoveries_detail">Entendus pour la première fois ces 30 derniers jours, et déjà réécoutés.</string>
-    <string name="smart_classics">Tes classiques</string>
-    <string name="smart_classics_detail">Les titres vers lesquels tu reviens toujours.</string>
-    <string name="smart_night">Tard le soir</string>
-    <string name="smart_night_detail">Ce que tu écoutes le plus entre 22 h et 5 h.</string>
-    <string name="smart_unplayed">Jamais écoutés</string>
-    <string name="smart_unplayed_detail">Dans tes favoris ou tes playlists, mais pas encore écoutés.</string>
-    <string name="save_as_playlist">Enregistrer en playlist</string>
-
-    <!-- widgets -->
-    <string name="widget_player">Lecture en cours</string>
-    <string name="widget_player_detail">Le titre en cours, ses commandes et la suite</string>
-    <string name="widget_lists">Tes playlists</string>
-    <string name="widget_lists_detail">Tes favoris et tes playlists intelligentes, à portée de doigt</string>
-    <string name="widget_idle">Rien en lecture</string>
-    <string name="widget_idle_detail">Choisis de la musique</string>
-    <string name="widget_lists_empty">Écoute quelques titres : tes playlists apparaîtront ici</string>
-    <string name="widgets">Widgets</string>
-    <string name="widget_cant_pin">Ajoute-le depuis l’écran d’accueil : appui long sur un endroit vide, puis Widgets</string>
 </resources>

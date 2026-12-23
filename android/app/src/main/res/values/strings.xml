@@ -711,6 +711,34 @@
     <string name="artists_not_found">Artists not found: %1$s</string>
     <string name="choose_the_right_version_for">Choose the right version for “%1$s”</string>
 
+    <!-- playlists intelligentes -->
+    <string name="smart_playlists">Smart playlists</string>
+    <string name="smart_playlists_empty">They put themselves together from what you play. Listen to a few more tracks and they will show up here.</string>
+    <string name="smart_month">Top of the month</string>
+    <string name="smart_month_detail">What you played most over the last 30 days.</string>
+    <string name="smart_forgotten">Forgotten favorites</string>
+    <string name="smart_forgotten_detail">Favorites you haven\'t played in over a month.</string>
+    <string name="smart_discoveries">Recent discoveries</string>
+    <string name="smart_discoveries_detail">First heard in the last 30 days, and already played again.</string>
+    <string name="smart_classics">Your classics</string>
+    <string name="smart_classics_detail">The tracks you keep coming back to.</string>
+    <string name="smart_night">Late night</string>
+    <string name="smart_night_detail">What you play most between 10 PM and 5 AM.</string>
+    <string name="smart_unplayed">Never played</string>
+    <string name="smart_unplayed_detail">In your favorites or playlists, but not played yet.</string>
+    <string name="save_as_playlist">Save as a playlist</string>
+
+    <!-- widgets -->
+    <string name="widget_player">Now playing</string>
+    <string name="widget_player_detail">The current track, its controls and what comes next</string>
+    <string name="widget_lists">Your playlists</string>
+    <string name="widget_lists_detail">Your favorites and smart playlists, one tap away</string>
+    <string name="widget_idle">Nothing playing</string>
+    <string name="widget_idle_detail">Pick some music</string>
+    <string name="widget_lists_empty">Listen to a few tracks: your playlists will show up here</string>
+    <string name="widgets">Widgets</string>
+    <string name="widget_cant_pin">Add it from your home screen: touch and hold an empty spot, then Widgets</string>
+
     <!-- ui/screens/LibraryScreens.kt -->
     <string name="downloads_in_progress_suffix">" · %1$s in progress"</string>
     <string name="create_a_playlist_kept_on_phone">Create a playlist to organize your tracks. It stays on this phone.</string>
@@ -1282,32 +1310,4 @@
     <string name="use_a_link_instead">Use a link instead</string>
     <string name="import_your_playlists_and_listen_to">Import your playlists, and listen to tracks YouTube reserves for adult accounts. Sign-in goes through microG RE: Unison never sees your password.</string>
     <string name="mb_from_its_official_page">%1$s MB, from its official page</string>
-
-    <!-- playlists intelligentes -->
-    <string name="smart_playlists">Smart playlists</string>
-    <string name="smart_playlists_empty">They put themselves together from what you play. Listen to a few more tracks and they will show up here.</string>
-    <string name="smart_month">Top of the month</string>
-    <string name="smart_month_detail">What you played most over the last 30 days.</string>
-    <string name="smart_forgotten">Forgotten favorites</string>
-    <string name="smart_forgotten_detail">Favorites you haven\'t played in over a month.</string>
-    <string name="smart_discoveries">Recent discoveries</string>
-    <string name="smart_discoveries_detail">First heard in the last 30 days, and already played again.</string>
-    <string name="smart_classics">Your classics</string>
-    <string name="smart_classics_detail">The tracks you keep coming back to.</string>
-    <string name="smart_night">Late night</string>
-    <string name="smart_night_detail">What you play most between 10 PM and 5 AM.</string>
-    <string name="smart_unplayed">Never played</string>
-    <string name="smart_unplayed_detail">In your favorites or playlists, but not played yet.</string>
-    <string name="save_as_playlist">Save as a playlist</string>
-
-    <!-- widgets -->
-    <string name="widget_player">Now playing</string>
-    <string name="widget_player_detail">The current track, its controls and what comes next</string>
-    <string name="widget_lists">Your playlists</string>
-    <string name="widget_lists_detail">Your favorites and smart playlists, one tap away</string>
-    <string name="widget_idle">Nothing playing</string>
-    <string name="widget_idle_detail">Pick some music</string>
-    <string name="widget_lists_empty">Listen to a few tracks: your playlists will show up here</string>
-    <string name="widgets">Widgets</string>
-    <string name="widget_cant_pin">Add it from your home screen: touch and hold an empty spot, then Widgets</string>
 </resources>

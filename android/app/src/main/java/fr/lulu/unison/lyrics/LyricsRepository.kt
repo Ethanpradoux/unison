@@ -7,15 +7,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.resumeWithException
 import kotlin.math.abs
 
 /** Un fournisseur de paroles gratuit, sans compte. */
@@ -27,9 +34,15 @@ interface LyricsProvider {
 private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
 private const val UA = "Unison/1.0 (https://github.com/ ; lecteur de paroles)"
 
-private fun OkHttpClient.getText(url: String, ua: String = UA): String? {
-    val req = Request.Builder().url(url).header("User-Agent", ua).build()
-    return newCall(req).execute().use { r -> if (r.isSuccessful) r.body.string() else null }
+/** Le texte à [url], ou null si le serveur refuse. Annuler la coroutine coupe la requête tout de suite. */
+internal suspend fun OkHttpClient.getText(url: String, ua: String = UA): String? = suspendCancellableCoroutine { cont ->
+    val call = newCall(Request.Builder().url(url).header("User-Agent", ua).build())
+    cont.invokeOnCancellation { call.cancel() }
+    call.enqueue(object : Callback {
+        override fun onResponse(call: Call, response: Response) =
+            cont.resumeWith(runCatching { response.use { r -> if (r.isSuccessful) r.body.string() else null } })
+        override fun onFailure(call: Call, e: IOException) = cont.resumeWithException(e)
+    })
 }
 
 /** LRCLIB : base ouverte et communautaire de paroles synchronisées. */
@@ -177,7 +190,10 @@ class LyricsRepository(
             val jobs = providers.map { p ->
                 async {
                     try {
-                        withTimeoutOrNull(PROVIDER_TIMEOUT_MS) { p.find(query) }
+                        withTimeout(PROVIDER_TIMEOUT_MS) { p.find(query) }
+                    } catch (e: TimeoutCancellationException) {
+                        failed = true
+                        null
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (t: Throwable) {

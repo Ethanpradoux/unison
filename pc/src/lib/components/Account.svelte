@@ -23,12 +23,16 @@
     if (connected) otherAccount = await api.syncOtherAccount().catch(() => false);
   });
 
+  /** Le serveur limite la taille et le nombre des playlists : celles qu'il refuse sont nommées. */
+  const synced = (r: api.SyncReport) =>
+    r.refused.length ? `Bibliothèque à jour, sauf ces playlists, trop longues ou trop nombreuses pour le compte : ${r.refused.join(", ")}` : "Bibliothèque à jour";
+
   async function sync() {
     syncing = true; syncMessage = "";
     try {
       const report = await api.syncNow();
       otherAccount = report.otherAccount;
-      if (!otherAccount) syncMessage = "Bibliothèque à jour";
+      if (!otherAccount) syncMessage = synced(report);
     }
     catch (e) { syncMessage = String(e); }
     syncing = false;
@@ -36,7 +40,7 @@
 
   async function adopt(keepHere: boolean) {
     syncing = true; syncMessage = "";
-    try { await api.syncAdopt(keepHere); otherAccount = false; syncMessage = "Bibliothèque à jour"; }
+    try { syncMessage = synced(await api.syncAdopt(keepHere)); otherAccount = false; }
     catch (e) { syncMessage = String(e); }
     syncing = false;
   }

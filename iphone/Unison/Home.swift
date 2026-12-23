@@ -8,7 +8,7 @@ struct Home: View {
             LazyVStack(alignment: .leading, spacing: 22) {
                 HStack {
                     Button {
-                        music.play(mix.shuffled(), 0)
+                        music.playAll(mix.shuffled())
                     } label: {
                         Label("Mon mix", systemImage: "shuffle").frame(maxWidth: .infinity)
                     }.buttonStyle(.glassProminent).disabled(mix.isEmpty)

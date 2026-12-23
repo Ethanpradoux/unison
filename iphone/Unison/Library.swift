@@ -165,7 +165,7 @@ struct ImportView: View {
     @State private var destination = 0
     @State private var busy = false
     @State private var report: Report?
-    struct Report: Decodable { let count: Int; let missing: [String] }
+    struct Report: Decodable { let count: Int; let missing, failed: [String] }
     var body: some View {
         List {
             Section("Fichiers audio") {
@@ -181,6 +181,8 @@ struct ImportView: View {
                 if busy { ProgressView() }
                 if let report {
                     Text("\(report.count) titres trouvés")
+                    if !report.failed.isEmpty { Text("Connexion coupée : \(report.failed.count) titres à réessayer") }
+                    ForEach(report.failed.indices, id: \.self) { Text("Non cherché · " + report.failed[$0]) }
                     ForEach(report.missing.indices, id: \.self) { Text("Introuvable · " + report.missing[$0]) }
                 }
             }

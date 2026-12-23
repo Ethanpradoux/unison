@@ -73,7 +73,7 @@ impl Player for Phone {
     }
     fn apply(&self, cmd: Cmd) {
         if self.mine() {
-            self.ctl.dispatch(cmd)
+            self.ctl.dispatch(cmd);
         }
     }
     fn take(&self, s: SessionSnapshot) {
@@ -104,7 +104,7 @@ pub fn route(remote: &Remote, c: &Controller, cmd: Cmd) -> ResultValue {
             _ => remote.send_cmd(&device, cmd),
         }
     } else {
-        c.dispatch(cmd)
+        return Ok(json!(c.dispatch(cmd)));
     }
     Ok(json!(true))
 }

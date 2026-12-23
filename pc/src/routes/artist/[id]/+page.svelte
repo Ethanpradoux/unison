@@ -43,8 +43,8 @@
       <div class="kicker">Artiste{#if data.listeners} · {data.listeners}{/if}</div>
       <h1>{data.name}</h1>
       <div class="actions">
-        <button class="btn primary" onclick={() => player.play(top, 0, false, ctx)} disabled={!top.length}><Play size={18} fill="currentColor" />Lire</button>
-        <button class="btn" onclick={() => player.play(top, 0, true, ctx)} disabled={!top.length}><Shuffle size={17} />Aléatoire</button>
+        <button class="btn primary" onclick={() => player.playAll(top, false, ctx)} disabled={!top.length}><Play size={18} fill="currentColor" />Lire</button>
+        <button class="btn" onclick={() => player.playAll(top, true, ctx)} disabled={!top.length}><Shuffle size={17} />Aléatoire</button>
         <button class="btn" onclick={follow}>{#if following}<UserCheck size={17} />Suivi{:else}<UserPlus size={17} />Suivre{/if}</button>
       </div>
     {/if}
@@ -56,7 +56,7 @@
     {#if top.length}
       <section class="section" style="margin-top:0">
         <div class="section-head"><h2>Titres populaires</h2></div>
-        {#each top.slice(0, more ? 30 : 5) as t, i (t.id)}<TrackRow track={t} index={i} onplay={() => player.play(top, i, false, ctx)} />{/each}
+        {#each top.slice(0, more ? 30 : 5) as t, i (t.id)}<TrackRow track={t} index={i} onplay={() => player.play(top, i, ctx)} />{/each}
         {#if top.length > 5}<button class="btn ghost" onclick={() => (more = !more)}>{more ? "Voir moins" : "Voir plus"}</button>{/if}
       </section>
     {/if}

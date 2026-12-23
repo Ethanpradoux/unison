@@ -95,7 +95,10 @@ fn every_play_is_logged_for_wrapped() {
     let lib = Library::in_memory().unwrap();
     let track = unison_core::model::Track { id: "a".into(), title: "A".into(), artist: "X".into(), duration_ms: 1_000, ..Default::default() };
     lib.record_play(&track, None, false).unwrap();
-    lib.record_play(&track, None, false).unwrap();
+    // Entendu, mais pas assez pour le Wrapped.
+    assert!(lib.play_events().unwrap().is_empty());
+    lib.record_listen(&track, 10).unwrap();
+    lib.record_listen(&track, 20).unwrap();
     // L'historique regroupe, le journal garde chaque écoute.
     assert_eq!(lib.history(10).unwrap().len(), 1);
     let events = lib.play_events().unwrap();
@@ -122,7 +125,7 @@ fn upgrades_a_wrapped_play_log_and_records_each_play_once() {
     let lib = unison_library::Library::open(&path).unwrap();
     assert_eq!(lib.play_events().unwrap().len(), 1);
     let t = unison_core::model::Track { id: "new".into(), title: "New".into(), artist: "B".into(), duration_ms: 2000, ..Default::default() };
-    lib.record_play(&t, None, false).unwrap();
+    lib.record_listen(&t, 5).unwrap();
     assert_eq!(lib.play_events().unwrap().iter().filter(|e| e.track_id == "new").count(), 1);
     assert_eq!(lib.local_events_after(0, 10).unwrap().len(), 2);
     drop(lib);
@@ -148,7 +151,7 @@ fn rebuilds_a_play_log_that_has_no_id_column() {
     assert_eq!(lib.play_events().unwrap().len(), 2);
     assert_eq!(lib.local_events_after(0, 10).unwrap().len(), 0);
     let t = unison_core::model::Track { id: "new".into(), title: "New".into(), artist: "B".into(), duration_ms: 2000, ..Default::default() };
-    lib.record_play(&t, None, false).unwrap();
+    lib.record_listen(&t, 5).unwrap();
     assert_eq!(lib.local_events_after(0, 10).unwrap().len(), 1);
     drop(lib);
     let _ = std::fs::remove_file(&path);

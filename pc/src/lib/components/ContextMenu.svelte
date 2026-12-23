@@ -3,6 +3,7 @@
   import * as api from "../api";
   import { menu } from "../ui.svelte";
   import { player } from "../player.svelte";
+  import { downloadable, onYouTube } from "../format";
 
   let el: HTMLDivElement | undefined = $state();
   const pos = $derived.by(() => {
@@ -18,7 +19,7 @@
 {#if menu.open && menu.track}
   {@const t = menu.track}
   <div class="menu glass" bind:this={el} style="left:{pos.x}px;top:{pos.y}px" onclick={(e) => e.stopPropagation()} role="menu" tabindex="-1" onkeydown={() => {}}>
-    <button onclick={() => run(() => player.play([t]))}><Play size={17} />Lire maintenant</button>
+    <button onclick={() => run(() => player.playAll([t]))}><Play size={17} />Lire maintenant</button>
     <button onclick={() => run(() => player.addNext(t))}><ListStart size={17} />Écouter juste après</button>
     <button onclick={() => run(() => player.addToQueue(t))}><ListPlus size={17} />Ajouter à la file</button>
     <button onclick={() => run(() => player.toggleFav(t))}><Heart size={17} fill={fav ? "currentColor" : "none"} />{fav ? "Retirer des favoris" : "Ajouter aux favoris"}</button>
@@ -36,8 +37,8 @@
         {/each}
       </div>
     {/if}
-    <button onclick={() => run(() => { api.downloadTracks([t]); player.toast("Téléchargement lancé"); })}><Download size={17} />Télécharger</button>
-    <button onclick={() => menu.copyLink()}><Link size={17} />Copier le lien</button>
+    {#if downloadable(t.id)}<button onclick={() => run(() => player.download([t]))}><Download size={17} />Télécharger</button>{/if}
+    {#if onYouTube(t.id)}<button onclick={() => menu.copyLink()}><Link size={17} />Copier le lien</button>{/if}
     {#if menu.extra.length}<div class="sep"></div>{/if}
     {#each menu.extra as x}
       <button class:danger={x.danger} onclick={() => run(x.run)}>{x.label}</button>

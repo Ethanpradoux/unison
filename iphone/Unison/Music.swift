@@ -1,3 +1,4 @@
+import Accessibility
 import UIKit
 import SwiftUI
 import AVFoundation
@@ -126,7 +127,18 @@ struct Failure: Decodable, Error { let error: String }
     struct Scalar: Decodable {
         init(from decoder: Decoder) throws { _ = try decoder.singleValueContainer() }
     }
+    /// Un appel ou Siri a coupé le son : iOS a arrêté la sortie, qu'il faut rouvrir avant de rejouer.
+    private var interrupted = false
+    private var resumeAfter = false
+    private func restoreAudio() {
+        resumeAfter = false
+        // Refusé (appel encore en cours) : on réessaiera à la prochaine lecture.
+        interrupted = (try? AVAudioSession.sharedInstance().setActive(true)) == nil
+        if !interrupted { Task { let _: Bool? = await read("reopenAudio") } }
+    }
     func command(_ name: String, _ params: [String: Any] = [:]) {
+        // La fin d'une interruption n'est pas toujours annoncée : relancer la musique suffit.
+        if interrupted && ["resume", "playAll"].contains(name) { restoreAudio() }
         Task { let _: Bool? = await read("cmd", params.merging(["t": name]) { _, new in new }) }
     }
     var undoVersion: Int?
@@ -149,8 +161,37 @@ struct Failure: Decodable, Error { let error: String }
         }
     }
     func toggle() { command(playback.playing ? "pause" : "resume") }
+    /// Toucher un titre : seul, on le lance avec ses voisins de liste ; à plusieurs, on l'ajoute à la file commune
+    /// plutôt que de couper ce que tout le monde écoute.
     func play(_ tracks: [Track], _ index: Int) {
+        guard tracks.indices.contains(index) else { return }
+        if playback.shared && playback.item != nil {
+            let track = tracks[index].payload
+            Task {
+                // Faux si la commande n'est pas partie (session en cours de reconnexion).
+                let sent: Bool? = await read("cmd", ["t": "add", "track": track])
+                if sent == true { show("Ajouté à la file") }
+            }
+        } else {
+            playAll(tracks, index)
+        }
+    }
+    /// Mix, radio : remplace la file, même à plusieurs (c'est une action explicite).
+    func playAll(_ tracks: [Track], _ index: Int = 0) {
         command("playAll", ["tracks": tracks.map(\.payload), "index": index])
+    }
+    /// Message court, qui s'efface tout seul.
+    private(set) var notice: String?
+    private var noticeId = 0
+    private func show(_ text: String) {
+        notice = text
+        AccessibilityNotification.Announcement(text).post()
+        noticeId += 1
+        let id = noticeId
+        Task {
+            try? await Task.sleep(for: .seconds(2.5))
+            if noticeId == id { notice = nil }
+        }
     }
     var mix: [Track] {
         var seen = Set<String>()
@@ -239,8 +280,15 @@ struct Failure: Decodable, Error { let error: String }
         }
         #endif
         Task { await loadHome() }
+        var failed = false
         while !Task.isCancelled {
-            guard let tick: Tick = await read("tick") else { return }
+            // Après un échec, l'état complet : celui qu'on n'a pas su lire ne serait pas renvoyé.
+            guard let tick: Tick = await read(failed ? "state" : "tick", quiet: true) else {
+                failed = true
+                try? await Task.sleep(for: .seconds(1))
+                continue
+            }
+            failed = false
             if tick.refresh == true { await refresh() }
             if let message = tick.message { error = message }
             if let next = tick.state {
@@ -273,8 +321,20 @@ struct Failure: Decodable, Error { let error: String }
             }
         }
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] event in
-            if event.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue {
-                Task { @MainActor in self?.command("pause") }
+            let type = event.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            let options = AVAudioSession.InterruptionOptions(rawValue: event.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
+            Task { @MainActor in
+                guard let self else { return }
+                if type == AVAudioSession.InterruptionType.began.rawValue {
+                    // Un second appel pendant le premier : la musique est déjà en pause, on garde ce qui jouait avant.
+                    if !self.interrupted { self.resumeAfter = self.playback.playing }
+                    self.interrupted = true
+                    self.command("pause")
+                } else if type == AVAudioSession.InterruptionType.ended.rawValue {
+                    let resume = self.resumeAfter && options.contains(.shouldResume)
+                    self.restoreAudio()
+                    if resume { self.command("resume") }
+                }
             }
         }
         NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] event in

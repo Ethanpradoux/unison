@@ -55,8 +55,8 @@
     <h1>Mes fichiers</h1>
     {#if view?.tracks.length}
       <div class="acts">
-        <button class="btn primary" onclick={() => player.play(shown, 0, false, ctx)} disabled={!shown.length}><Play size={18} fill="currentColor" />Lire</button>
-        <button class="btn" onclick={() => player.play(shown, 0, true, ctx)} disabled={!shown.length}><Shuffle size={17} />Aléatoire</button>
+        <button class="btn primary" onclick={() => player.playAll(shown, false, ctx)} disabled={!shown.length}><Play size={18} fill="currentColor" />Lire</button>
+        <button class="btn" onclick={() => player.playAll(shown, true, ctx)} disabled={!shown.length}><Shuffle size={17} />Aléatoire</button>
       </div>
     {/if}
   </div>
@@ -85,7 +85,7 @@
       <input class="filter" bind:value={filter} placeholder="Filtrer par titre, artiste ou album" />
       <p class="muted">{plural(shown.length, "titre", "titres")}</p>
       {#each shown.length > progressive.limit ? shown.slice(0, progressive.limit) : shown as t, i (t.id)}
-        <TrackRow track={t} index={i} onplay={() => player.play(shown, i, false, ctx)} extra={[{ label: "Retirer de Mes fichiers", danger: true, run: () => call("local_hide", { ids: [t.id] }) }]} />
+        <TrackRow track={t} index={i} onplay={() => player.play(shown, i, ctx)} extra={[{ label: "Retirer de Mes fichiers", danger: true, run: () => call("local_hide", { ids: [t.id] }) }]} />
       {/each}
       {#if shown.length > progressive.limit}<div class="more" use:progressive.sentinel></div>{/if}
     {:else}

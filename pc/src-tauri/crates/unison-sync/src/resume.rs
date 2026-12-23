@@ -35,6 +35,11 @@ impl Publisher {
         changed || (now.playing && at - sent_at >= EVERY_MS)
     }
 
+    /// À la fermeture, faut-il encore dire que la lecture s'arrête à cet endroit ?
+    pub fn due_at_exit(&self, now: &Playing, at: i64) -> bool {
+        self.due(now, at) || self.last.is_some() && self.due(&Playing { playing: false, ..now.clone() }, at)
+    }
+
     pub fn sent(&mut self, now: Playing, at: i64) {
         self.last = Some((now, at));
     }

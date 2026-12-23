@@ -8,7 +8,7 @@ use unison_audio::source::{Link, Renew};
 use unison_audio::{Engine, Event as AudioEvent, FileSource, HttpSource, Opener, Sink};
 use unison_core::blind;
 use unison_core::clock_sync::ClockSync;
-use unison_core::frecency::PlayContext;
+use unison_core::frecency::{self, PlayContext};
 use unison_core::gapless;
 use unison_core::model::*;
 use unison_core::protocol::Cmd;
@@ -53,6 +53,36 @@ pub enum Role {
     Guest,
 }
 
+/// Le titre en cours, tant qu'il n'est pas compté comme écouté.
+struct Listen {
+    uid: String,
+    track: Track,
+    ctx: Option<PlayContext>,
+    radio: bool,
+    started_at: i64,
+    /// Musique réellement entendue, sans les pauses ni les sauts.
+    heard_ms: i64,
+    /// Dernière position vue.
+    at: i64,
+    in_history: bool,
+    in_wrapped: bool,
+}
+
+/// À noter : entré dans l'historique (deux secondes entendues), ou assez écouté pour le Wrapped.
+enum Heard {
+    Played(Track, Option<PlayContext>, bool),
+    Listened(Track, i64),
+}
+
+/// Une avance plus grande entre deux relevés (25 ms) est un saut, pas de la musique entendue.
+const MAX_STEP_MS: i64 = 1_000;
+
+/// Écart au-delà duquel un changement d'ancre est un saut demandé, pas l'imprécision d'une pause.
+const SEEK_TOLERANCE_MS: i64 = 50;
+
+/// Attente avant de redemander la radio après un échec (connexion coupée).
+const RADIO_RETRY: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// Temps accordé à JioSaavn avant de lire le titre sur YouTube Music.
 const SAAVN_BUDGET: std::time::Duration = std::time::Duration::from_secs(6);
 
@@ -80,16 +110,18 @@ impl SaavnPrefs {
 /// Le même titre sur YouTube Music, d'après son nom, son artiste et sa durée : le secours d'une source en échec,
 /// pour la lecture comme pour les téléchargements.
 pub async fn youtube_match(yt: &InnerTube, t: &Track) -> Result<String, String> {
+    youtube_find(yt, t).await?.ok_or_else(|| "Titre introuvable sur YouTube Music".to_string())
+}
+
+/// Comme [`youtube_match`], en distinguant un titre absent (`None`) d'une recherche en échec.
+async fn youtube_find(yt: &InnerTube, t: &Track) -> Result<Option<String>, String> {
     let en = unison_core::csv_import::Entry { title: t.title.clone(), artist: t.artist.clone() };
     let hits = yt.search(&format!("{} {}", t.title, t.artist), unison_net::innertube::SearchFilter::Songs).await.map_err(|e| e.to_string())?;
-    hits.into_iter()
+    let songs = hits
+        .into_iter()
         .filter_map(|i| if let unison_net::parser::YtItem::Song(x) = i { Some(x) } else { None })
-        .filter(|x| t.duration_ms <= 0 || x.duration_ms <= 0 || (x.duration_ms - t.duration_ms).abs() <= 8_000)
-        .map(|x| (unison_core::csv_import::score(&en, &x.title, &x.artist), x))
-        .filter(|(sc, _)| *sc >= 60)
-        .max_by_key(|(sc, _)| *sc)
-        .map(|(_, x)| x.id)
-        .ok_or_else(|| "Titre introuvable sur YouTube Music".to_string())
+        .filter(|x| t.duration_ms <= 0 || x.duration_ms <= 0 || (x.duration_ms - t.duration_ms).abs() <= 8_000);
+    Ok(unison_net::matcher::best_entry(&en, songs).map(|x| x.id))
 }
 
 pub struct State {
@@ -109,7 +141,10 @@ pub struct State {
     last_position: Option<(Option<String>, i64, bool, bool)>,
     radio_for: Option<String>,
     loading: bool,
+    /// Position de départ du titre en chargement : le moteur n'en donne pas encore.
+    start_ms: i64,
     ctx: Option<PlayContext>,
+    listen: Option<Listen>,
     bass: usize,
     /// Pendant un blind test : ce qui jouait avant, en pause, à retrouver à la fin.
     blind: Option<SessionSnapshot>,
@@ -193,7 +228,7 @@ impl Controller {
         let (saavn2, prefs2) = (saavn.clone(), saavn_prefs.clone());
         let opener: Opener = Arc::new(move |id| {
             let downloaded = |id: &str| {
-                let p = dl_dir.as_ref()?.join(format!("{id}.m4a"));
+                let p = crate::files::path(dl_dir.as_ref()?, id, "m4a");
                 std::fs::File::open(p).ok().map(|f| Box::new(FileSource(f)) as _)
             };
             let http = |info: unison_net::addon::StreamInfo| HttpSource::open(info.url.to_string(), info.headers, None);
@@ -307,7 +342,9 @@ impl Controller {
             last_position: None,
             radio_for: None,
             loading: false,
+            start_ms: 0,
             ctx: None,
+            listen: None,
             bass: 0,
             blind: None,
             undo: None,
@@ -380,6 +417,28 @@ impl Controller {
 
     pub fn me(&self) -> Member {
         self.st.lock().unwrap().me.clone()
+    }
+
+    /// Nouveau nom ou nouvelle couleur : visibles tout de suite, aussi par les invités. Chez un autre hôte, ils
+    /// serviront à la prochaine connexion.
+    pub fn update_me(&self, name: &str, color: i32) {
+        let snap = {
+            let mut st = self.st.lock().unwrap();
+            st.me.name = name.into();
+            st.me.color = color;
+            if matches!(st.role, Role::Guest) {
+                return;
+            }
+            let id = st.me.id.clone();
+            st.snap.host_name = name.into();
+            for m in st.snap.members.iter_mut().filter(|m| m.id == id) {
+                m.name = name.into();
+                m.color = color;
+            }
+            st.snap.version += 1;
+            st.snap.clone()
+        };
+        self.publish(snap);
     }
 
     pub fn host_now(&self) -> i64 {
@@ -607,7 +666,9 @@ impl Controller {
             Some(uids) => uids.into_iter().map(|uid| Cmd::Remove { uid }).collect(),
         };
         if matches!(self.st.lock().unwrap().role, Role::Guest) {
-            cmds.into_iter().for_each(|cmd| self.dispatch(cmd));
+            cmds.into_iter().for_each(|cmd| {
+                self.dispatch(cmd);
+            });
             return None;
         }
         let snap = {
@@ -645,19 +706,20 @@ impl Controller {
         true
     }
 
-    /// Commande d'un membre local : l'hôte (ou le solo) l'applique, l'invité la relaie à l'hôte.
-    pub fn dispatch(&self, cmd: Cmd) {
+    /// Commande d'un membre local : l'hôte (ou le solo) l'applique, l'invité la relaie à l'hôte. Faux si elle est
+    /// refusée ou n'a pas pu partir.
+    pub fn dispatch(&self, cmd: Cmd) -> bool {
         // Pendant un blind test, les touches média ne peuvent que mettre en pause et reprendre.
         if self.st.lock().unwrap().blind.is_some() && !matches!(cmd, Cmd::Pause | Cmd::Resume) {
-            return;
+            return false;
         }
         let guest = matches!(self.st.lock().unwrap().role, Role::Guest);
         if guest {
-            crate::together::send_cmd(self, cmd);
-            return;
+            return crate::together::send_cmd(self, cmd);
         }
         let me = self.st.lock().unwrap().me.id.clone();
         self.apply_as(&me, cmd);
+        true
     }
 
     /// Applique une commande de `by` (hôte ou solo) et diffuse le nouvel état.
@@ -797,8 +859,15 @@ impl Controller {
             // Même titre : un saut demandé (seek, précédent) déplace la tête de lecture.
             let anchor_now = (snap.anchor.position_ms, snap.anchor.host_time_ms, snap.anchor.playing);
             let changed = anchor_now != st.last_anchor;
+            // Position que l'ancre aurait eue sans saut : une pause ou une reprise ne déplace pas le titre.
+            let (ms, at, playing) = st.last_anchor;
+            let expected = if playing { ms + (anchor_now.1 - at).max(0) } else { ms };
             st.last_anchor = anchor_now;
-            if let (true, Some((tok, pos))) = (changed, self.engine.position()) {
+            if st.loading && (anchor_now.0 - expected).abs() > SEEK_TOLERANCE_MS {
+                // Pas encore de son : le titre commencera à l'endroit demandé.
+                st.start_ms = if shared { snap.anchor.position_at(host_now) } else { anchor_now.0 }.max(0);
+                self.engine.seek(st.start_ms as u64);
+            } else if let (true, Some((tok, pos))) = (changed, self.engine.position()) {
                 if Some(tok) == st.cur.as_ref().map(|c| c.0) {
                     let want = snap.anchor.position_at(host_now);
                     let drift = pos - want;
@@ -835,19 +904,52 @@ impl Controller {
         if not_guest && snap.autoplay && snap.queue.is_empty() && snap.repeat == RepeatMode::Off && st.radio_for.as_deref() != Some(&uid) {
             st.radio_for = Some(uid.clone());
             let this = self.clone();
-            let (seed, uid2) = (item.track.id.clone(), uid.clone());
+            let seed = item.track.clone();
             self.rt.spawn(async move {
-                if let Ok(tracks) = this.yt.radio(&seed).await {
-                    let mut known: HashSet<String> = {
-                        let st = this.st.lock().unwrap();
-                        st.snap.history.iter().map(|h| h.track.id.clone()).collect()
-                    };
-                    known.extend(this.lib.hidden_recommendations().unwrap_or_default());
-                    let tracks: Vec<Track> = tracks.into_iter().filter(|t| !known.contains(&t.id)).take(25).collect();
-                    this.radio_found(&uid2, tracks);
-                }
+                let tracks = loop {
+                    match this.radio(&seed).await {
+                        Ok(tracks) => break tracks,
+                        Err(_) => tokio::time::sleep(RADIO_RETRY).await,
+                    }
+                    if !this.wants_radio(&uid) {
+                        return;
+                    }
+                };
+                let mut known: HashSet<String> = {
+                    let st = this.st.lock().unwrap();
+                    st.snap.history.iter().map(|h| h.track.id.clone()).collect()
+                };
+                known.extend(this.lib.hidden_recommendations().unwrap_or_default());
+                let tracks: Vec<Track> = tracks.into_iter().filter(|t| !known.contains(&t.id)).take(25).collect();
+                this.radio_found(&uid, tracks);
             });
         }
+    }
+
+    /// Des titres proches de `seed`. Un fichier ou un titre d'une autre source est d'abord retrouvé sur YouTube Music,
+    /// qui ne connaît pas son identifiant.
+    async fn radio(&self, seed: &Track) -> Result<Vec<Track>, String> {
+        let id = if unison_library::local::is_local(&seed.id) || unison_net::addon::split_id(&seed.id).is_some() {
+            match youtube_find(&self.yt, seed).await? {
+                Some(id) => id,
+                None => return Ok(vec![]),
+            }
+        } else {
+            seed.id.clone()
+        };
+        self.yt.radio(&id).await.map_err(|e| e.to_string())
+    }
+
+    /// Vrai si la suite du titre `uid` manque encore ; sinon, elle sera redemandée quand il le faudra.
+    fn wants_radio(&self, uid: &str) -> bool {
+        let mut st = self.st.lock().unwrap();
+        let s = &st.snap;
+        let needed = !matches!(st.role, Role::Guest) && s.autoplay && s.queue.is_empty() && s.repeat == RepeatMode::Off
+            && s.anchor.item.as_ref().is_some_and(|i| i.uid == uid);
+        if !needed && st.radio_for.as_deref() == Some(uid) {
+            st.radio_for = None;
+        }
+        needed
     }
 
     /// Ajoute la suite trouvée pour le titre `uid`, si la file en a encore besoin : des titres ont pu y être remis
@@ -856,17 +958,12 @@ impl Controller {
         if tracks.is_empty() {
             return;
         }
+        if !self.wants_radio(uid) {
+            return;
+        }
         let snap = {
             let mut st = self.st.lock().unwrap();
             let s = &st.snap;
-            let needed = !matches!(st.role, Role::Guest) && s.autoplay && s.queue.is_empty() && s.repeat == RepeatMode::Off
-                && s.anchor.item.as_ref().is_some_and(|i| i.uid == uid);
-            if !needed {
-                if st.radio_for.as_deref() == Some(uid) {
-                    st.radio_for = None;
-                }
-                return;
-            }
             let next = self.logic.apply(s, &Cmd::AddMany { tracks, play_next: false, auto: true }, AUTO);
             if next.version == s.version {
                 return;
@@ -895,9 +992,10 @@ impl Controller {
         st.cur = Some((tok, item.uid.clone()));
         st.preloaded = None;
         st.loading = true;
+        st.start_ms = start_ms.max(0);
         st.nudging = false;
         self.engine.set_speed(1.0);
-        self.engine.play(tok, &item.track.id, start_ms.max(0) as u64);
+        self.engine.play(tok, &item.track.id, st.start_ms as u64);
     }
 
     /// Appelé toutes les 25 ms : départ différé, dérive, secours de fin de titre, position affichée.
@@ -906,6 +1004,7 @@ impl Controller {
         self.sleep_tick();
         let mut action: Option<Box<dyn FnOnce(&Controller)>> = None;
         let mut position: Option<UiEvent> = None;
+        let mut heard: Option<Heard> = None;
         {
             let mut guard = self.st.lock().unwrap();
             // Lu sur place : copier tout l'état (la file entière) 40 fois par seconde coûtait cher pour une grande file.
@@ -919,6 +1018,7 @@ impl Controller {
             let cur_tok = st.cur.as_ref().map(|c| c.0);
             if let (Some((tok, p)), true) = (pos, go) {
                 if Some(tok) == cur_tok && !st.loading {
+                    heard = Self::count_listen(st, p);
                     let want = st.snap.anchor.position_at(host_now);
                     let drift = p - want;
                     if st.snap.shared() {
@@ -969,12 +1069,37 @@ impl Controller {
                 }
             }
         }
+        match heard {
+            Some(Heard::Played(t, ctx, radio)) => drop(self.lib.record_play(&t, ctx.as_ref(), radio)),
+            Some(Heard::Listened(t, at)) => drop(self.lib.record_listen(&t, at)),
+            None => {}
+        }
         if let Some(a) = action {
             a(self);
         }
         if let Some(p) = position {
             (self.ui)(p);
         }
+    }
+
+    /// Suit ce qu'on entend du titre en cours, à la position `p`.
+    fn count_listen(st: &mut State, p: i64) -> Option<Heard> {
+        let uid = st.cur.as_ref().map(|c| c.1.as_str())?;
+        let l = st.listen.as_mut().filter(|l| l.uid == uid)?;
+        let step = p - l.at;
+        l.at = p;
+        if (0..=MAX_STEP_MS).contains(&step) {
+            l.heard_ms += step;
+        }
+        if !l.in_history && l.heard_ms >= frecency::HEARD_MS {
+            l.in_history = true;
+            return Some(Heard::Played(l.track.clone(), l.ctx.clone(), l.radio));
+        }
+        if !l.in_wrapped && l.heard_ms >= frecency::listen_ms(l.track.duration_ms) {
+            l.in_wrapped = true;
+            return Some(Heard::Listened(l.track.clone(), l.started_at));
+        }
+        None
     }
 
     fn end_of(&self, uid: &str) {
@@ -1006,9 +1131,11 @@ impl Controller {
     fn on_audio_event(&self, e: AudioEvent) {
         match e {
             AudioEvent::Loading { .. } => {}
+            AudioEvent::NoOutput { message } => {
+                (self.ui)(UiEvent::Error { message: format!("Aucun son : {message}. La lecture reprendra dès qu'une sortie audio sera disponible.") });
+            }
             AudioEvent::Started { token } => {
                 let mut advance: Option<String> = None;
-                let mut record: Option<(Track, Option<PlayContext>, bool)> = None;
                 {
                     let mut st = self.st.lock().unwrap();
                     st.loading = false;
@@ -1026,10 +1153,22 @@ impl Controller {
                         }
                     }
                     // Les extraits d'un blind test n'entrent pas dans l'historique.
-                    if let Some(uid) = uid.filter(|_| st.blind.is_none() && st.snap.blind.is_none()) {
+                    let uid = uid.filter(|_| st.blind.is_none() && st.snap.blind.is_none());
+                    // Relancé après une erreur, c'est la même écoute ; enchaîné (titre en boucle compris), une nouvelle.
+                    if let Some(uid) = uid.filter(|uid| advance.is_some() || st.listen.as_ref().is_none_or(|l| l.uid != *uid)) {
                         let item = std::iter::once(&st.snap.anchor.item).flatten().chain(st.snap.queue.iter()).find(|i| i.uid == uid).cloned();
                         if let Some(item) = item {
-                            record = Some((item.track.clone(), st.ctx.clone(), item.added_by == AUTO));
+                            st.listen = Some(Listen {
+                                uid,
+                                radio: item.added_by == AUTO,
+                                track: item.track,
+                                ctx: st.ctx.clone(),
+                                started_at: system_now(),
+                                heard_ms: 0,
+                                at: self.engine.position().map_or(0, |p| p.1),
+                                in_history: false,
+                                in_wrapped: false,
+                            });
                         }
                     }
                 }
@@ -1038,9 +1177,6 @@ impl Controller {
                     if !guest {
                         self.end_of(&prev);
                     }
-                }
-                if let Some((t, ctx, radio)) = record {
-                    let _ = self.lib.record_play(&t, ctx.as_ref(), radio);
                 }
             }
             AudioEvent::Ended { token } => {
@@ -1061,7 +1197,7 @@ impl Controller {
                         let item = st.snap.anchor.item.clone();
                         if let (Some(item), true) = (item, st.retried.insert(token)) {
                             // Lien expiré ou refusé : on en demande un neuf et on relance au même endroit.
-                            let pos = self.engine.position().map(|p| p.1).unwrap_or(0);
+                            let pos = self.engine.position().filter(|p| p.0 == token).map_or(st.start_ms, |p| p.1);
                             retry = Some((item, pos));
                         } else {
                             st.loading = false;

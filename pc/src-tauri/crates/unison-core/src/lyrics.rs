@@ -191,10 +191,11 @@ static NORM_PAREN: LazyLock<Regex> =
 static NORM_DASH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+-\s+.*(remaster|radio|edit|version|live).*$").unwrap());
 
 pub fn norm_title(s: &str) -> String {
-    let stripped: String = s.nfd().filter(|c| !('\u{0300}'..='\u{036f}').contains(c)).collect::<String>().to_lowercase();
+    // Recomposé sans ses accents : le hangul et les kana, eux, doivent garder leur forme.
+    let stripped: String = s.nfd().filter(|c| !('\u{0300}'..='\u{036f}').contains(c)).nfc().collect::<String>().to_lowercase();
     let a = NORM_PAREN.replace_all(&stripped, "");
     let b = NORM_DASH.replace_all(&a, "");
-    b.chars().filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit()).collect()
+    b.chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
 pub mod karaoke {

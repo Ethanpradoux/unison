@@ -326,6 +326,34 @@ pub fn collection(root: &Value, browse_id: &str) -> CollectionPage {
     }
 }
 
+/// Jeton de la suite d'une longue playlist, donnée par morceaux d'une centaine de titres.
+pub fn collection_continuation(root: &Value) -> Option<String> {
+    find_all(root, "musicPlaylistShelfRenderer").first().and_then(|b| continuation_of(b))
+}
+
+/// Un morceau suivant : ses titres et le jeton de celui d'après.
+pub fn tracks_page(root: &Value) -> (Vec<Track>, Option<String>) {
+    // Forme actuelle : des lignes à ajouter, la dernière portant la suite. Forme ancienne : un bloc entier.
+    let block = find_all(root, "appendContinuationItemsAction").first().copied().unwrap_or_else(|| first_value(g(root, "continuationContents")));
+    let tracks = contents_of(block)
+        .iter()
+        .filter_map(|c| c.get("musicResponsiveListItemRenderer").and_then(row))
+        .filter_map(|i| if let YtItem::Song(t) = i { Some(t) } else { None })
+        .collect();
+    (tracks, continuation_of(block))
+}
+
+fn contents_of(block: &Value) -> &[Value] {
+    ["contents", "items", "continuationItems"].iter().map(|k| arr(g(block, k))).find(|a| !a.is_empty()).unwrap_or(&[])
+}
+
+fn continuation_of(block: &Value) -> Option<String> {
+    contents_of(block)
+        .iter()
+        .find_map(|c| find_all(g(c, "continuationItemRenderer"), "continuationCommand").iter().find_map(|c| s(c, "token").map(String::from)))
+        .or_else(|| arr(g(block, "continuations")).iter().find_map(|c| s(g(c, "nextContinuationData"), "continuation").map(String::from)))
+}
+
 pub fn artist(root: &Value) -> ArtistPage {
     let header = ["musicImmersiveHeaderRenderer", "musicVisualHeaderRenderer", "musicResponsiveHeaderRenderer"]
         .iter()
@@ -514,4 +542,32 @@ pub fn parse_duration(t: &str) -> i64 {
         return 0;
     }
     t.split(':').fold(0i64, |acc, p| acc * 60 + p.parse::<i64>().unwrap_or(0)) * 1000
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn song(id: &str) -> Value {
+        json!({"musicResponsiveListItemRenderer": {
+            "playlistItemData": {"videoId": id},
+            "flexColumns": [{"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": id}]}}}]
+        }})
+    }
+
+    #[test]
+    fn follows_both_continuation_shapes() {
+        let more = json!({"continuationItemRenderer": {"continuationEndpoint": {"continuationCommand": {"token": "t2"}}}});
+        let first = json!({"contents": {"musicPlaylistShelfRenderer": {"contents": [song("a"), more.clone()]}}});
+        assert_eq!(collection_continuation(&first).as_deref(), Some("t2"));
+        let page = json!({"onResponseReceivedActions": [{"appendContinuationItemsAction": {"continuationItems": [song("b"), song("c"), more]}}]});
+        let (tracks, next) = tracks_page(&page);
+        assert_eq!(tracks.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["b", "c"]);
+        assert_eq!(next.as_deref(), Some("t2"));
+        let old = json!({"continuationContents": {"musicPlaylistShelfContinuation": {"contents": [song("d")], "continuations": [{"nextContinuationData": {"continuation": "t3"}}]}}});
+        let (tracks, next) = tracks_page(&old);
+        assert_eq!((tracks.len(), next.as_deref()), (1, Some("t3")));
+        assert_eq!(tracks_page(&json!({})), (vec![], None));
+    }
 }

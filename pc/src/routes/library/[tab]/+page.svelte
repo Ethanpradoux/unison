@@ -84,8 +84,8 @@
         <h1>Favoris</h1>
         <p>{plural(favs.length, "titre", "titres")}{total > 0 ? " · " + longDuration(total) : ""}</p>
       <div class="acts">
-        <button class="btn primary" onclick={() => player.play(favs, 0, false, favCtx)}><Play size={18} fill="currentColor" />Lire</button>
-        <button class="btn" onclick={() => player.play(favs, 0, true, favCtx)}><Shuffle size={17} />Aléatoire</button>
+        <button class="btn primary" onclick={() => player.playAll(favs, false, favCtx)}><Play size={18} fill="currentColor" />Lire</button>
+        <button class="btn" onclick={() => player.playAll(favs, true, favCtx)}><Shuffle size={17} />Aléatoire</button>
       </div>
       </div>
     </header>
@@ -93,7 +93,7 @@
   <div class="page-head">
     <h1>{titles[tab] ?? "Bibliothèque"}</h1>
     {#if tab === "downloads" && done.length}
-      <div class="acts"><button class="btn primary" onclick={() => player.play(done, 0, false, { key: "dl", kind: "downloads", title: "Téléchargements", subtitle: "", thumbnail: "" })}><Play size={18} fill="currentColor" />Lire</button></div>
+      <div class="acts"><button class="btn primary" onclick={() => player.playAll(done, false, { key: "dl", kind: "downloads", title: "Téléchargements", subtitle: "", thumbnail: "" })}><Play size={18} fill="currentColor" />Lire</button></div>
     {/if}
     {#if tab === "playlists"}
       <button class="btn primary" onclick={() => (naming = true)}><Plus size={18} />Nouvelle playlist</button>
@@ -107,7 +107,7 @@
         {#snippet children(i)}
           {@const t = favs[i]}
           {#key t.id}
-          <TrackRow track={t} index={i} onplay={() => player.play(favs, i, false, favCtx)} extra={[{ label: "Retirer des favoris", danger: true, run: () => unfavorite([t]) }]} removal={{ label: "Retirer des favoris", item: t, run: unfavorite }} />
+          <TrackRow track={t} index={i} onplay={() => player.play(favs, i, favCtx)} extra={[{ label: "Retirer des favoris", danger: true, run: () => unfavorite([t]) }]} removal={{ label: "Retirer des favoris", item: t, run: unfavorite }} />
           {/key}
         {/snippet}
       </TrackSearch>

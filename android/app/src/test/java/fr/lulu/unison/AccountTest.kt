@@ -148,6 +148,11 @@ class AccountTest {
         assertEquals("a b", EmailLink.params("unison://auth/callback?error_description=a+b")?.get("error_description"))
     }
 
+    @Test fun aDamagedLinkIsRefused() = runBlocking {
+        assertEquals(null, EmailLink.params("unison://auth/callback?a=%"))
+        assertTrue(account().completeEmailLink("unison://auth/callback?access_token=%zz") is AccountResult.Failed)
+    }
+
     @Test fun deletingTheAccountForgetsItHere() = runBlocking {
         reply = 200 to tokens("one")
         val account = account()

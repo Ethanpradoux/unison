@@ -48,9 +48,9 @@
 
   async function playContext(c: PlayContext, e: Event) {
     e.preventDefault();
-    if (c.key === "fav") { const t = await api.favorites(); if (t.length) player.play(t, 0, false, c); }
-    else if (c.key.startsWith("p:")) { const t = (await api.playlistTracks(+c.key.slice(2))).map((r) => r.track); if (t.length) player.play(t, 0, false, c); }
-    else if (c.key.startsWith("c:")) { const p = await api.collection(c.key.slice(2)); if (p.tracks.length) player.play(p.tracks, 0, false, c); }
+    if (c.key === "fav") { const t = await api.favorites(); if (t.length) player.playAll(t, false, c); }
+    else if (c.key.startsWith("p:")) { const t = (await api.playlistTracks(+c.key.slice(2))).map((r) => r.track); if (t.length) player.playAll(t, false, c); }
+    else if (c.key.startsWith("c:")) { const p = await api.collection(c.key.slice(2)); if (p.tracks.length) player.playAll(p.tracks, false, c); }
   }
 
   const quick = (items: YtItem[]) => items.length > 0 && items.every((i) => i.type === "song");

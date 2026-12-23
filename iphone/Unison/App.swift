@@ -39,6 +39,8 @@ struct UnisonWindow: View {
                 #endif
             } else { ProgressView("Unison") }
         }
+        // Avant `environment` : placé après, le message n'aurait pas accès à `music` et l'app planterait.
+        .overlay(alignment: .top) { Notice() }
         .environment(music)
         .preferredColorScheme(appearance == 0 ? nil : (appearance == 1 ? .light : .dark))
         .tint(.indigo)
@@ -74,6 +76,17 @@ struct UnisonWindow: View {
     }
 }
 
+/// Message court en haut de l'écran, qui s'efface tout seul et ne bloque rien (voir `Music.show`).
+private struct Notice: View {
+    @Environment(Music.self) var music
+    var body: some View {
+        if let notice = music.notice {
+            Text(notice).font(.subheadline.bold()).padding(.horizontal, 16).padding(.vertical, 10)
+                .background(.regularMaterial, in: .capsule).padding(.top, 8).allowsHitTesting(false)
+        }
+    }
+}
+
 struct Root: View {
     @Environment(Music.self) var music
     var body: some View {
@@ -105,7 +118,8 @@ struct Root: View {
         }
         .modifier(PlayerAccessory(song: music.track))
         .sheet(isPresented: $model.expanded) {
-            Player().presentationDragIndicator(.visible)
+            // Une feuille recouvre l'app : le message y est répété.
+            Player().overlay(alignment: .top) { Notice() }.presentationDragIndicator(.visible)
         }
     }
 }
@@ -169,7 +183,7 @@ struct TrackMenu: View {
             Button("Radio", systemImage: "radio") {
                 Task {
                     if let tracks: [Track] = await music.read("radio", ["arg":song.id]), !tracks.isEmpty {
-                        music.play(tracks, 0)
+                        music.playAll(tracks)
                     }
                 }
             }

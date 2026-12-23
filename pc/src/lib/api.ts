@@ -16,7 +16,8 @@ export const lyrics = (track: Track) => invoke<Lyrics | null>("lyrics", { track 
 export const palette = (url: string) => invoke<Palette>("palette", { url });
 
 export const snapshot = () => invoke<Snapshot>("snapshot");
-export const dispatch = (cmd: Cmd) => invoke<void>("dispatch", { cmd });
+/** Faux si la commande est refusée ou n'a pas pu partir. */
+export const dispatch = (cmd: Cmd) => invoke<boolean>("dispatch", { cmd });
 export const playTracks = (tracks: Track[], index = 0, shuffle = false, ctx: PlayContext | null = null) =>
   invoke<void>("play_tracks", { tracks, index, shuffle, ctx });
 export const setVolume = (volume: number) => invoke<void>("set_volume", { volume });
@@ -29,7 +30,7 @@ export const accountEmail = () => invoke<string | null>("account_email");
 export const accountSignIn = (email: string, password: string) => invoke<boolean>("account_sign_in", { email, password });
 export const accountSignUp = (email: string, password: string) => invoke<boolean>("account_sign_up", { email, password });
 export const accountSignOut = () => invoke<void>("account_sign_out");
-export interface SyncReport { plays: number; favorites: number; playlists: number; otherAccount: boolean }
+export interface SyncReport { plays: number; favorites: number; playlists: number; otherAccount: boolean; refused: string[] }
 export const syncNow = () => invoke<SyncReport>("sync_now");
 export const syncOtherAccount = () => invoke<boolean>("sync_other_account");
 export const syncAdopt = (keepHere: boolean) => invoke<SyncReport>("sync_adopt", { keepHere });
@@ -81,7 +82,7 @@ export const downloadTracks = (tracks: Track[]) => invoke<void>("download_tracks
 export const downloads = () => invoke<DownloadRow[]>("downloads");
 export const deleteDownload = (id: string) => invoke<void>("delete_download", { id });
 
-export interface ImportReport { total: number; found: number; missing: string[] }
+export interface ImportReport { total: number; found: number; missing: string[]; failed: string[] }
 export const importCsv = (text: string, playlist: string | null) => invoke<ImportReport>("import_csv", { text, playlist });
 
 export const setDiscord = (enabled: boolean) => invoke<Settings>("set_discord", { enabled });

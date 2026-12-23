@@ -6,7 +6,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use symphonia::core::audio::SampleBuffer;
 use symphonia::core::codecs::{CODEC_TYPE_NULL, Decoder, DecoderOptions};
 use symphonia::core::errors::Error as SymError;
@@ -27,6 +27,8 @@ pub enum Event {
     /// Le dernier titre est allé au bout, sans suivant préparé.
     Ended { token: u64 },
     Error { token: u64, message: String },
+    /// On voudrait jouer, mais aucune sortie audio ne répond. La lecture reprendra dès qu'il y en aura une.
+    NoOutput { message: String },
 }
 
 pub enum Sink {
@@ -38,6 +40,16 @@ pub enum Sink {
 const TARGET_MS: u64 = 300;
 /// Attente maximale du fil de décodage quand rien ne bouge (il est réveillé par chaque commande).
 const IDLE_WAIT: Duration = Duration::from_millis(250);
+
+/// Attente entre deux essais d'ouverture de la sortie audio.
+const OUTPUT_RETRY: Duration = if cfg!(test) { Duration::from_millis(50) } else { Duration::from_secs(2) };
+
+/// Sortie ouverte : elle se ferme quand on la lâche.
+type Output = Sender<()>;
+/// À appeler quand la sortie ouverte ne marche plus.
+type Lost = Box<dyn Fn(String) + Send>;
+/// Ouvre une sortie et donne sa fréquence.
+type OpenOutput = Box<dyn FnMut(Arc<Shared>, Lost) -> Result<(Output, u32), String> + Send>;
 
 struct Point {
     abs: u64,
@@ -106,7 +118,9 @@ fn build_stream<T: SizedSample + FromSample<f32> + Send + 'static>(
     device: &cpal::Device,
     config: &cpal::StreamConfig,
     shared: Arc<Shared>,
+    lost: Lost,
 ) -> Result<cpal::Stream, String> {
+    let mut told = false;
     let ch = config.channels as usize;
     let mut scratch: Vec<f32> = vec![];
     let mut gain = 0.0f32;
@@ -124,7 +138,15 @@ fn build_stream<T: SizedSample + FromSample<f32> + Send + 'static>(
                     shared.latency_us.store(d.as_micros() as u64, Ordering::Relaxed);
                 }
             },
-            |e| eprintln!("[audio] {e}"),
+            move |e| {
+                if told {
+                    // Certaines sorties répètent l'erreur en boucle jusqu'à leur fermeture.
+                    std::thread::sleep(Duration::from_millis(50));
+                } else {
+                    told = true;
+                    lost(e.to_string());
+                }
+            },
             None,
         )
         .map_err(|e| e.to_string())
@@ -163,6 +185,10 @@ enum Msg {
     OpenFailed { token: u64, message: String },
     /// Lecture reprise ou mise en pause : réveille le fil s'il attendait sans rien à faire.
     Wake,
+    /// La sortie numéro `id` ne marche plus (casque débranché, veille…).
+    OutputLost { id: u64, message: String },
+    /// Rouvre la sortie, même si elle n'a signalé aucune erreur.
+    ReopenOutput,
 }
 
 /// La source, telle que le décodeur la voit pendant l'ouverture : « sans déplacement ».
@@ -250,9 +276,60 @@ struct Worker {
     next_token: Option<u64>,
     finished: Option<u64>,
     last_reported: Option<u64>,
+    open_output: OpenOutput,
+    output: Option<Output>,
+    /// Numéro de la sortie en cours, pour ignorer les erreurs d'une ancienne.
+    output_id: u64,
+    retry_at: Instant,
+    output_error: String,
+    told_no_output: bool,
+    bass_level: usize,
 }
 
 impl Worker {
+    /// Ouvre la sortie si elle manque : au démarrage, après une perte, puis à intervalles tant que rien ne répond.
+    fn ensure_output(&mut self) {
+        let playing = self.shared.playing.load(Ordering::Relaxed);
+        if self.output.is_none() && Instant::now() >= self.retry_at {
+            self.retry_at = Instant::now() + OUTPUT_RETRY;
+            self.output_id += 1;
+            let (id, tx) = (self.output_id, self.tx.clone());
+            let lost: Lost = Box::new(move |message| {
+                let _ = tx.send(Msg::OutputLost { id, message });
+            });
+            match (self.open_output)(self.shared.clone(), lost) {
+                Ok((out, rate)) => {
+                    self.output = Some(out);
+                    self.told_no_output = false;
+                    self.set_rate(rate);
+                }
+                Err(e) => self.output_error = e,
+            }
+        }
+        if self.output.is_none() && playing && !self.told_no_output {
+            self.told_no_output = true;
+            let _ = self.events.send(Event::NoOutput { message: self.output_error.clone() });
+        }
+    }
+
+    /// La nouvelle sortie a une autre fréquence : le titre reprend où on l'entendait, converti pour elle.
+    fn set_rate(&mut self, rate: u32) {
+        if rate == self.rate {
+            return;
+        }
+        let heard = position(&self.shared);
+        self.rate = rate;
+        self.bass = BassBoost::new(rate, 2);
+        self.bass.set_level(self.bass_level);
+        self.shared.flush();
+        self.shared.rate.store(rate, Ordering::Relaxed);
+        if let Some(a) = &mut self.active {
+            a.resampler = Resampler::new(a.rate, rate);
+            let ms = heard.filter(|(t, _)| *t == a.token).map_or(0, |(_, ms)| ms.max(0) as u64);
+            self.handle(Msg::Seek(ms));
+        }
+    }
+
     fn spawn_open(&self, token: u64, id: String) {
         let (opener, tx) = (self.opener.clone(), self.tx.clone());
         std::thread::spawn(move || {
@@ -321,10 +398,27 @@ impl Worker {
                         }
                     }
                     self.active = Some(a);
+                } else if let Some((_, start)) = &mut self.want_play {
+                    // Titre encore en chargement : il partira de là.
+                    *start = ms;
                 }
             }
             Msg::Speed(s) => self.speed = s as f64,
-            Msg::Bass(l) => self.bass.set_level(l),
+            Msg::Bass(l) => {
+                self.bass_level = l;
+                self.bass.set_level(l);
+            }
+            Msg::OutputLost { id, message } => {
+                if id == self.output_id {
+                    eprintln!("[audio] {message}");
+                    self.output = None;
+                    self.output_error = message;
+                }
+            }
+            Msg::ReopenOutput => {
+                self.output = None;
+                self.retry_at = Instant::now();
+            }
             Msg::Stop => {
                 self.shared.flush();
                 self.active = None;
@@ -501,7 +595,15 @@ pub struct Engine {
 }
 
 impl Engine {
+    /// Démarre même sans sortie audio : elle est ouverte dès qu'il y en a une.
     pub fn start(opener: Opener, events: Sender<Event>, sink: Sink) -> Result<Engine, String> {
+        Self::with_output(opener, events, match sink {
+            Sink::Device => Box::new(open_device),
+            Sink::Discard { rate } => Box::new(move |shared, _| Ok(discard(shared, rate))),
+        })
+    }
+
+    fn with_output(opener: Opener, events: Sender<Event>, open_output: OpenOutput) -> Result<Engine, String> {
         let shared = Arc::new(Shared {
             inner: Mutex::new(Inner::default()),
             playing: AtomicBool::new(false),
@@ -510,40 +612,11 @@ impl Engine {
             rate: AtomicU32::new(48_000),
         });
         let (tx, rx) = mpsc::channel::<Msg>();
-        let (ready_tx, ready_rx) = mpsc::channel::<Result<u32, String>>();
         let (sh, txc) = (shared.clone(), tx.clone());
         std::thread::Builder::new()
             .name("unison-audio".into())
             .spawn(move || {
-                let rate;
-                let _stream;
-                match sink {
-                    Sink::Device => match open_device(sh.clone()) {
-                        Ok((s, r)) => {
-                            rate = r;
-                            _stream = Some(s);
-                        }
-                        Err(e) => {
-                            let _ = ready_tx.send(Err(e));
-                            return;
-                        }
-                    },
-                    Sink::Discard { rate: r } => {
-                        rate = r;
-                        _stream = None;
-                        sh.rate.store(r, Ordering::Relaxed);
-                        let s2 = sh.clone();
-                        std::thread::spawn(move || {
-                            let mut gain = 0.0;
-                            let mut scratch = vec![0.0f32; (r as usize / 100) * 2];
-                            loop {
-                                std::thread::sleep(Duration::from_millis(10));
-                                fill(&s2, &mut scratch, 2, &mut gain);
-                            }
-                        });
-                    }
-                }
-                let _ = ready_tx.send(Ok(rate));
+                let rate = sh.rate.load(Ordering::Relaxed);
                 let mut w = Worker {
                     shared: sh,
                     events,
@@ -558,11 +631,17 @@ impl Engine {
                     next_token: None,
                     finished: None,
                     last_reported: None,
+                    open_output,
+                    output: None,
+                    output_id: 0,
+                    retry_at: Instant::now(),
+                    output_error: String::new(),
+                    told_no_output: false,
+                    bass_level: 0,
                 };
                 run(&mut w, rx);
             })
             .map_err(|e| e.to_string())?;
-        ready_rx.recv().map_err(|_| "moteur audio arrêté".to_string())??;
         Ok(Engine { tx, shared })
     }
 
@@ -600,24 +679,33 @@ impl Engine {
     pub fn set_bass(&self, level: usize) {
         let _ = self.tx.send(Msg::Bass(level));
     }
+    /// Rouvre la sortie audio, quand le système l'a coupée sans prévenir (appel reçu sur iPhone).
+    pub fn reopen_output(&self) {
+        let _ = self.tx.send(Msg::ReopenOutput);
+    }
 
     /// Titre entendu et position (ms), latence de sortie déduite.
     pub fn position(&self) -> Option<(u64, i64)> {
-        let i = self.shared.inner.lock().unwrap();
-        let rate = self.shared.rate.load(Ordering::Relaxed) as u64;
-        let lat = self.shared.latency_us.load(Ordering::Relaxed) * rate / 1_000_000;
-        let heard = i.played.saturating_sub(lat);
-        let p = i.points.iter().rev().find(|p| p.abs <= heard).or_else(|| i.points.front())?;
-        let adv = heard.saturating_sub(p.abs) as f64 * 1000.0 / rate as f64 * p.speed as f64;
-        Some((p.token, (p.media_ms + adv) as i64))
+        position(&self.shared)
     }
+}
+
+fn position(shared: &Shared) -> Option<(u64, i64)> {
+    let i = shared.inner.lock().unwrap();
+    let rate = shared.rate.load(Ordering::Relaxed) as u64;
+    let lat = shared.latency_us.load(Ordering::Relaxed) * rate / 1_000_000;
+    let heard = i.played.saturating_sub(lat);
+    let p = i.points.iter().rev().find(|p| p.abs <= heard).or_else(|| i.points.front())?;
+    let adv = heard.saturating_sub(p.abs) as f64 * 1000.0 / rate as f64 * p.speed as f64;
+    Some((p.token, (p.media_ms + adv) as i64))
 }
 
 fn run(w: &mut Worker, rx: Receiver<Msg>) {
     loop {
         // Toutes les 8 ms tant que le son avance ; à l'arrêt (en pause, ou rien à jouer), le fil attend un message, avec
         // un réveil de secours espacé, au lieu de se réveiller 125 fois par seconde pour rien.
-        let wait = if w.idle() { IDLE_WAIT } else { Duration::from_millis(8) };
+        w.ensure_output();
+        let wait = if w.idle() || w.output.is_none() { IDLE_WAIT } else { Duration::from_millis(8) };
         match rx.recv_timeout(wait) {
             Ok(m) => {
                 w.handle(m);
@@ -633,19 +721,119 @@ fn run(w: &mut Worker, rx: Receiver<Msg>) {
     }
 }
 
-fn open_device(shared: Arc<Shared>) -> Result<(cpal::Stream, u32), String> {
+/// Consomme le son en temps réel, sans rien jouer.
+fn discard(shared: Arc<Shared>, rate: u32) -> (Output, u32) {
+    let (keep, closed) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut gain = 0.0;
+        let mut scratch = vec![0.0f32; (rate as usize / 100) * 2];
+        while closed.try_recv() == Err(mpsc::TryRecvError::Empty) {
+            // Pas `recv_timeout` : sous Windows, il attend 16 ms au lieu de 10 et le son avancerait trop lentement.
+            std::thread::sleep(Duration::from_millis(10));
+            fill(&shared, &mut scratch, 2, &mut gain);
+        }
+    });
+    (keep, rate)
+}
+
+/// Ouvre la sortie par défaut. Le flux vit dans son propre fil : fermer une sortie en panne peut bloquer.
+fn open_device(shared: Arc<Shared>, lost: Lost) -> Result<(Output, u32), String> {
+    let (ready, opened) = mpsc::channel();
+    let (keep, closed) = mpsc::channel::<()>();
+    std::thread::Builder::new()
+        .name("unison-output".into())
+        .spawn(move || match open_stream(shared, lost) {
+            Ok((stream, rate)) => {
+                let _ = ready.send(Ok(rate));
+                let _ = closed.recv();
+                drop(stream);
+            }
+            Err(e) => {
+                let _ = ready.send(Err(e));
+            }
+        })
+        .map_err(|e| e.to_string())?;
+    let rate = opened.recv().map_err(|_| "sortie audio arrêtée")??;
+    Ok((keep, rate))
+}
+
+fn open_stream(shared: Arc<Shared>, lost: Lost) -> Result<(cpal::Stream, u32), String> {
     let host = cpal::default_host();
     let device = host.default_output_device().ok_or("aucune sortie audio")?;
     let supported = device.default_output_config().map_err(|e| e.to_string())?;
     let rate = supported.sample_rate().0;
     let config: cpal::StreamConfig = supported.config();
-    shared.rate.store(rate, Ordering::Relaxed);
     let stream = match supported.sample_format() {
-        cpal::SampleFormat::F32 => build_stream::<f32>(&device, &config, shared)?,
-        cpal::SampleFormat::I16 => build_stream::<i16>(&device, &config, shared)?,
-        cpal::SampleFormat::U16 => build_stream::<u16>(&device, &config, shared)?,
+        cpal::SampleFormat::F32 => build_stream::<f32>(&device, &config, shared, lost)?,
+        cpal::SampleFormat::I16 => build_stream::<i16>(&device, &config, shared, lost)?,
+        cpal::SampleFormat::U16 => build_stream::<u16>(&device, &config, shared, lost)?,
         f => return Err(format!("format de sortie non géré : {f:?}")),
     };
     stream.play().map_err(|e| e.to_string())?;
     Ok((stream, rate))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// WAV mono 16 bits silencieux.
+    fn wav(secs: u32) -> Vec<u8> {
+        let (rate, len) = (8_000u32, 8_000 * secs * 2);
+        let mut b = b"RIFF".to_vec();
+        b.extend((36 + len).to_le_bytes());
+        b.extend(b"WAVEfmt ");
+        b.extend(16u32.to_le_bytes());
+        b.extend([1, 0, 1, 0]);
+        b.extend(rate.to_le_bytes());
+        b.extend((rate * 2).to_le_bytes());
+        b.extend([2, 0, 16, 0]);
+        b.extend(b"data");
+        b.extend(len.to_le_bytes());
+        b.resize(b.len() + len as usize, 0);
+        b
+    }
+
+    fn wait(f: impl Fn() -> bool) -> bool {
+        (0..500).any(|_| f() || { std::thread::sleep(Duration::from_millis(10)); false })
+    }
+
+    /// Pas de sortie au démarrage, puis une qui tombe en panne, remplacée par une d'une autre fréquence.
+    #[test]
+    fn output_missing_then_lost_is_reopened() {
+        let opener: Opener = Arc::new(|_| Ok(Box::new(std::io::Cursor::new(wav(60)))));
+        let (tx, rx) = mpsc::channel();
+        let (plugged, opens) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicU32::new(0)));
+        let broken: Arc<Mutex<Option<Lost>>> = Default::default();
+        let (p2, o2, b2) = (plugged.clone(), opens.clone(), broken.clone());
+        let e = Engine::with_output(opener, tx, Box::new(move |shared, lost| {
+            if !p2.load(Ordering::Relaxed) {
+                return Err("aucune sortie audio".into());
+            }
+            *b2.lock().unwrap() = Some(lost);
+            let n = o2.fetch_add(1, Ordering::Relaxed);
+            Ok(discard(shared, if n == 0 { 48_000 } else { 44_100 }))
+        })).unwrap();
+        let pos = || e.position().map_or(-1, |p| p.1);
+        e.play(1, "a", 20_000);
+        e.set_playing(true);
+        assert!(wait(|| rx.try_iter().any(|e| matches!(e, Event::NoOutput { .. }))), "absence de sortie non signalée");
+        assert!(wait(|| pos() >= 0), "titre jamais chargé");
+        std::thread::sleep(Duration::from_millis(200));
+        assert!((0..20_100).contains(&pos()), "avance sans sortie : {}", pos());
+        plugged.store(true, Ordering::Relaxed);
+        assert!(wait(|| pos() > 20_500), "ne démarre pas une fois la sortie branchée");
+
+        plugged.store(false, Ordering::Relaxed);
+        (broken.lock().unwrap().take().unwrap())("débranchée".into());
+        std::thread::sleep(Duration::from_millis(100));
+        let stopped = pos();
+        std::thread::sleep(Duration::from_millis(200));
+        assert_eq!(pos(), stopped, "avance sans sortie");
+        plugged.store(true, Ordering::Relaxed);
+        assert!(wait(|| pos() > stopped + 300), "ne repart pas");
+        assert!(pos() < stopped + 3_000, "position perdue : {stopped} -> {}", pos());
+        assert_eq!(opens.load(Ordering::Relaxed), 2);
+        assert!(!rx.try_iter().any(|e| matches!(e, Event::Error { .. })));
+    }
 }

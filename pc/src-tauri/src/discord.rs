@@ -43,7 +43,7 @@ pub struct Presence {
     last: Mutex<Last>,
 }
 
-fn activity<'a>(n: &'a Now, link: &'a str, details: &'a str, state: &'a str) -> Activity<'a> {
+fn activity<'a>(n: &'a Now, link: Option<&'a str>, details: &'a str, state: &'a str) -> Activity<'a> {
     let mut a = Activity::new()
         .activity_type(ActivityType::Listening)
         .status_display_type(StatusDisplayType::State)
@@ -63,7 +63,10 @@ fn activity<'a>(n: &'a Now, link: &'a str, details: &'a str, state: &'a str) -> 
     if n.listeners > 1 {
         a = a.party(Party::new().size([n.listeners as i32, n.listeners as i32]));
     }
-    a.buttons(vec![Button::new("Écouter sur YouTube Music", link)])
+    match link {
+        Some(link) => a.buttons(vec![Button::new("Écouter sur YouTube Music", link)]),
+        None => a,
+    }
 }
 
 fn worker(rx: mpsc::Receiver<Msg>) {
@@ -114,10 +117,11 @@ fn worker(rx: mpsc::Receiver<Msg>) {
             }
         }
         if let (Some(c), Some(n)) = (client.as_mut(), pending.as_ref()) {
-            let link = format!("https://music.youtube.com/watch?v={}", n.id);
+            // Un fichier local ou un titre d'une autre source n'a pas de page sur YouTube Music.
+            let link = (!n.id.contains(':')).then(|| format!("https://music.youtube.com/watch?v={}", n.id));
             let state = if n.playing { n.artist.clone() } else { format!("⏸ {}", n.artist) };
             let details = if n.title.chars().count() < 2 { format!("{} ", n.title) } else { n.title.clone() };
-            let act = activity(n, &link, &details, if state.chars().count() < 2 { "—" } else { &state });
+            let act = activity(n, link.as_deref(), &details, if state.chars().count() < 2 { "—" } else { &state });
             if c.set_activity(act).is_err() {
                 client = None;
                 retry_at = Instant::now() + Duration::from_secs(5);

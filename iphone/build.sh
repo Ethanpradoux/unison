@@ -37,7 +37,14 @@ else
     if [[ $screen == Album ]]; then
       result="$(xcrun simctl get_app_container "$device" fr.lulu.unison data)/Documents/album-test.txt"
       for i in {1..15}; do [[ "$result" -nt album-start ]] && break; sleep 1; done
-      [[ "$result" -nt album-start ]] || { echo "Échec du test d’ajout de l’album"; exit 1; }
+      if [[ ! "$result" -nt album-start ]]; then
+        echo "Échec du test d’ajout de l’album"
+        xcrun simctl io "$device" screenshot Echec.png || true
+        xcrun simctl spawn "$device" launchctl list | grep unison || echo "L’app ne tourne plus"
+        xcrun simctl spawn "$device" log show --last 1m --style compact --predicate 'process == "Unison"' | tail -80 || true
+        find ~/Library/Logs/DiagnosticReports -name 'Unison*' -mmin -5 -exec head -c 8000 {} \; || true
+        exit 1
+      fi
     fi
     xcrun simctl io "$device" screenshot "$screen.png"
     if [[ $screen == Mini ]]; then

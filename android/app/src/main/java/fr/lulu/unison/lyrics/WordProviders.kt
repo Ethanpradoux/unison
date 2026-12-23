@@ -11,7 +11,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import org.w3c.dom.Element
 import org.w3c.dom.Node
 import java.io.StringReader
@@ -31,10 +30,7 @@ private val wordJson = Json { ignoreUnknownKeys = true; coerceInputValues = true
 /** Ces services répondent parfois lentement : au-delà, on passe aux autres sources. */
 private fun OkHttpClient.forLyrics(): OkHttpClient = newBuilder().callTimeout(8, TimeUnit.SECONDS).build()
 
-private fun OkHttpClient.fetch(url: String): String? {
-    val req = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 (Android) Unison").build()
-    return newCall(req).execute().use { r -> if (r.isSuccessful) r.body.string() else null }
-}
+private suspend fun OkHttpClient.fetch(url: String): String? = getText(url, "Mozilla/5.0 (Android) Unison")
 
 /** Les paroles collent-elles à la durée du titre (la dernière ligne ne tombe pas après la fin) ? */
 internal fun fitsDuration(lines: List<LyricLine>, track: Track): Boolean =
@@ -104,7 +100,7 @@ class LyricsPlusProvider(http: OkHttpClient) : LyricsProvider {
         }
     }
 
-    private fun fetch(host: String, track: Track): Lyrics? {
+    private suspend fun fetch(host: String, track: Track): Lyrics? {
         val url = "$host/v2/lyrics/get".toHttpUrl().newBuilder()
             .addQueryParameter("title", track.title)
             .addQueryParameter("artist", track.artist)

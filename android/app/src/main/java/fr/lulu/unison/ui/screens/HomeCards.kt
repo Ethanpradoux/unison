@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.library.Pick
 import fr.lulu.unison.library.Recommend
 import fr.lulu.unison.offline.OfflineArt
@@ -54,7 +55,7 @@ fun MixPoster(title: String, subtitle: String, covers: List<String>, busy: Boole
     val haptics = LocalHapticFeedback.current
     Box(
         Modifier.size(PosterWidth, PosterHeight).clip(Radius.Panel).background(Ink.Panel)
-            .semantics { role = Role.Button; contentDescription = "Lire $title" }
+            .semantics { role = Role.Button; contentDescription = tr(R.string.play_title, title) }
             .pressable(enabled = !busy) { haptics.performHapticFeedback(HapticFeedbackType.Confirm); onPlay() },
     ) {
         PosterArt(covers)
@@ -96,7 +97,7 @@ fun DiscoveryCard(pick: Pick, onClick: () -> Unit, onLong: () -> Unit) {
     val reason = Recommend.reason(pick.because)
     Column(
         Modifier.width(136.dp).pressable(onLongClick = onLong, onClick = onClick)
-            .clearAndSetSemantics { role = Role.Button; contentDescription = "Lire ${pick.track.title}, ${pick.track.artist}. $reason" },
+            .clearAndSetSemantics { role = Role.Button; contentDescription = tr(R.string.play_title_with_reason, pick.track.title, pick.track.artist, reason) },
     ) {
         Cover(pick.track.cover, 136.dp)
         Spacer(Modifier.height(8.dp))

@@ -1,5 +1,8 @@
 package fr.lulu.unison.importer
 
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
+import fr.lulu.unison.i18n.trackCountLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runInterruptible
@@ -79,13 +82,13 @@ class DeezerLists(
             val error = (root["error"] as? JsonObject)?.let { json.decodeFromJsonElement(ErrorDto.serializer(), it) }
                 ?: return json.decodeFromJsonElement(dto, root)
             // Trop de demandes en quelques secondes : Deezer répond de nouveau un peu plus tard.
-            if (error.code != QUOTA) throw ImportException("Deezer ne donne pas accès à cette page. Vérifie que la playlist ou le profil est public.")
+            if (error.code != QUOTA) throw ImportException(tr(R.string.deezer_doesnt_give_access_to_this_page))
             if (attempt < RETRIES) delay(retryDelayMs)
         }
         throw IOException("Deezer : trop de demandes")
     }
 
-    private fun PlaylistDto.toList() = RemoteList("$id", title, if (count == 1) "1 titre" else "$count titres", cover.orEmpty(), liked)
+    private fun PlaylistDto.toList() = RemoteList("$id", title, trackCountLabel(count), cover.orEmpty(), liked)
 
     @Serializable private data class ErrorDto(val code: Int = 0)
     @Serializable private data class UserDto(val name: String = "")

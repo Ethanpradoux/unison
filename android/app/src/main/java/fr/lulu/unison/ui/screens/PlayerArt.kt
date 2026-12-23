@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.model.Track
 import fr.lulu.unison.offline.OfflineArt
 import fr.lulu.unison.ui.ArtLayout
@@ -208,21 +209,21 @@ internal fun PlayerArt(
         if (compact) {
             Box(
                 Modifier.artPlace(place, shrink).clip(Radius.Control)
-                    .semantics { contentDescription = "Afficher la pochette"; role = Role.Button }
+                    .semantics { contentDescription = tr(R.string.show_cover); role = Role.Button }
                     .pressable(onClick = onExpand),
             )
         } else {
             Box(
                 Modifier.fillMaxWidth().height(with(density) { place.art.bottom.toDp() })
                     .semantics {
-                        contentDescription = "Pochette"
+                        contentDescription = tr(R.string.cover)
                         customActions = listOf(
-                            CustomAccessibilityAction("Titre suivant") { next(); true },
-                            CustomAccessibilityAction("Titre précédent") { back(); true },
-                            CustomAccessibilityAction("Avancer de 10 secondes") { seekBy(JUMP_MS); true },
-                            CustomAccessibilityAction("Reculer de 10 secondes") { seekBy(-JUMP_MS); true },
-                            CustomAccessibilityAction("Ouvrir la file") { onQueue(); true },
-                            CustomAccessibilityAction("Plus d'options") { menu(); true },
+                            CustomAccessibilityAction(tr(R.string.next_track)) { next(); true },
+                            CustomAccessibilityAction(tr(R.string.previous_track)) { back(); true },
+                            CustomAccessibilityAction(tr(R.string.skip_forward_10_seconds)) { seekBy(JUMP_MS); true },
+                            CustomAccessibilityAction(tr(R.string.skip_back_10_seconds)) { seekBy(-JUMP_MS); true },
+                            CustomAccessibilityAction(tr(R.string.open_queue)) { onQueue(); true },
+                            CustomAccessibilityAction(tr(R.string.more_options)) { menu(); true },
                         )
                     }
                     .pointerInput(Unit) {

@@ -1,5 +1,7 @@
 package fr.lulu.unison.ui
 
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.library.ContextKind
 import fr.lulu.unison.library.PlayContext
 import fr.lulu.unison.model.QueueItem
@@ -16,9 +18,9 @@ data class PlayOrigin(val label: String = "", val place: PlayContext? = null, va
 
 /** [context] : l'endroit d'où le titre en cours a été lancé, s'il est connu. */
 fun playOrigin(snap: SessionSnapshot, isHost: Boolean, context: PlayContext?): PlayOrigin = when {
-    snap.shared -> PlayOrigin(if (isHost || snap.hostName.isBlank()) "Ta session" else "Session de ${snap.hostName}", session = true)
-    snap.anchor.item?.addedBy == QueueItem.AUTO -> PlayOrigin("Radio automatique")
-    context != null && context.title.isNotBlank() -> PlayOrigin("Depuis « ${context.title} »", place = context.takeIf { it.kind in PAGES })
+    snap.shared -> PlayOrigin(if (isHost || snap.hostName.isBlank()) tr(R.string.your_session) else tr(R.string.s_session, snap.hostName), session = true)
+    snap.anchor.item?.addedBy == QueueItem.AUTO -> PlayOrigin(tr(R.string.auto_radio))
+    context != null && context.title.isNotBlank() -> PlayOrigin(tr(R.string.from, context.displayTitle), place = context.takeIf { it.kind in PAGES })
     else -> PlayOrigin()
 }
 

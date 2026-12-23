@@ -1,5 +1,8 @@
 package fr.lulu.unison.importer
 
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
+
 /** Une playlist (ou un profil) d'un autre service, reconnue dans un lien collé ou partagé. */
 sealed interface ImportLink {
     data class YouTubePlaylist(val id: String) : ImportLink
@@ -41,7 +44,7 @@ class ImportException(message: String) : Exception(message)
 fun uniqueNames(names: List<String>): List<String> {
     val used = HashSet<String>()
     return names.map { raw ->
-        val base = raw.trim().take(MAX_NAME).trim().ifBlank { "Import" }
+        val base = raw.trim().take(MAX_NAME).trim().ifBlank { tr(R.string.import_name) }
         var name = base
         var n = 2
         while (!used.add(name)) {

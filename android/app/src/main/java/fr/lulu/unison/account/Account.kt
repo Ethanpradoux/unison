@@ -1,5 +1,7 @@
 package fr.lulu.unison.account
 
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -84,11 +86,11 @@ class Account(
      * account must be the one created on this phone, so a crafted link cannot sign the phone into someone else's account.
      */
     suspend fun completeEmailLink(link: String): AccountResult = lock.withLock {
-        val params = EmailLink.params(link) ?: return@withLock AccountResult.Failed("Lien de confirmation illisible")
+        val params = EmailLink.params(link) ?: return@withLock AccountResult.Failed(tr(R.string.unreadable_confirmation_link))
         params["error_code"]?.let { code ->
             return@withLock AccountResult.Failed(
-                if (code == "otp_expired") "Ce lien a expiré ou a déjà servi. Connecte-toi avec ton e-mail et ton mot de passe."
-                else "La confirmation a échoué (${params["error_description"] ?: code})"
+                if (code == "otp_expired") tr(R.string.this_link_has_expired_or_was_already)
+                else tr(R.string.confirmation_failed, params["error_description"] ?: code)
             )
         }
         val pending = runCatching { pendingFile.readText().trim() }.getOrNull()
@@ -100,30 +102,30 @@ class Account(
             val tokenHash = params["token_hash"]
             if (access == null && tokenHash != null) {
                 val type = params["type"]?.takeIf { it in OTP_TYPES }
-                    ?: return@withLock AccountResult.Failed("Lien de confirmation incomplet")
+                    ?: return@withLock AccountResult.Failed(tr(R.string.incomplete_confirmation_link))
                 val (code, body) = post("verify", buildJsonObject { put("type", type); put("token_hash", tokenHash) })
                 if (body.string("error_code") == "otp_expired" || code == 403) {
-                    return@withLock AccountResult.Failed("Ce lien a expiré ou a déjà servi. Connecte-toi avec ton e-mail et ton mot de passe.")
+                    return@withLock AccountResult.Failed(tr(R.string.this_link_has_expired_or_was_already))
                 }
                 if (code !in 200..299) return@withLock AccountResult.Failed(explain(code, body))
                 access = body.string("access_token")
                 refresh = body.string("refresh_token")
                 seconds = runCatching { body["expires_in"]?.jsonPrimitive?.longOrNull }.getOrNull() ?: 3600
             }
-            if (access == null || refresh == null) return@withLock AccountResult.Failed("Lien de confirmation incomplet")
+            if (access == null || refresh == null) return@withLock AccountResult.Failed(tr(R.string.incomplete_confirmation_link))
             val (code, user) = get("user", access)
-            if (code == 401 || code == 403) return@withLock AccountResult.Failed("Ce lien a expiré. Connecte-toi avec ton e-mail et ton mot de passe.")
+            if (code == 401 || code == 403) return@withLock AccountResult.Failed(tr(R.string.this_link_has_expired_sign_in_with))
             if (code !in 200..299) return@withLock AccountResult.Failed(explain(code, user))
-            val id = user.string("id") ?: return@withLock AccountResult.Failed("Réponse du serveur inattendue")
+            val id = user.string("id") ?: return@withLock AccountResult.Failed(tr(R.string.unexpected_server_response))
             val email = user.string("email").orEmpty()
             if (pending == null || !email.equals(pending, ignoreCase = true)) {
-                return@withLock AccountResult.Failed("Ce lien ne correspond pas au compte créé sur ce téléphone. Connecte-toi avec ton e-mail et ton mot de passe.")
+                return@withLock AccountResult.Failed(tr(R.string.this_link_doesnt_match_the_account))
             }
             save(AccountSession(id, email, access, refresh, now() + seconds * 1000))
             runCatching { pendingFile.delete() }
             AccountResult.SignedIn
         } catch (e: IOException) {
-            AccountResult.Failed("Serveur injoignable. Vérifie ta connexion.")
+            AccountResult.Failed(tr(R.string.cant_reach_the_server_check_your))
         }
     }
 
@@ -135,7 +137,7 @@ class Account(
             save(session)
             AccountResult.SignedIn
         } catch (e: IOException) {
-            AccountResult.Failed("Serveur injoignable. Vérifie ta connexion.")
+            AccountResult.Failed(tr(R.string.cant_reach_the_server_check_your))
         }
     }
 
@@ -177,7 +179,7 @@ class Account(
      * The server function only ever deletes the signed-in account.
      */
     suspend fun deleteAccount(): AccountResult {
-        val token = accessToken() ?: return AccountResult.Failed("Reconnecte-toi pour supprimer ton compte.")
+        val token = accessToken() ?: return AccountResult.Failed(tr(R.string.sign_in_again_to_delete_your_account))
         return lock.withLock {
             try {
                 val (code, body) = post("/rest/v1/rpc/delete_my_account", buildJsonObject {}, token)
@@ -185,7 +187,7 @@ class Account(
                 save(null)
                 AccountResult.SignedIn
             } catch (e: IOException) {
-                AccountResult.Failed("Serveur injoignable. Vérifie ta connexion.")
+                AccountResult.Failed(tr(R.string.cant_reach_the_server_check_your))
             }
         }
     }
@@ -240,18 +242,18 @@ class Account(
     }
 
     private fun explain(code: Int, body: JsonObject): String = when (body.string("error_code")) {
-        "invalid_credentials" -> "E-mail ou mot de passe incorrect"
-        "email_not_confirmed" -> "Confirme d'abord ton adresse avec le lien reçu par e-mail"
-        "user_already_exists", "email_exists" -> "Un compte existe déjà avec cet e-mail"
-        "weak_password" -> "Mot de passe trop faible : prends-en un plus long"
-        "email_address_invalid", "validation_failed" -> "Adresse e-mail ou mot de passe invalide"
-        "over_email_send_rate_limit", "over_request_rate_limit" -> "Trop d'essais. Réessaie dans quelques minutes."
-        "signup_disabled", "email_provider_disabled" -> "La création de compte est fermée pour le moment."
-        "user_banned" -> "Ce compte est suspendu."
-        "captcha_failed" -> "Vérification anti-robot échouée. Réessaie."
-        "email_address_not_authorized" -> "Cette adresse ne peut pas recevoir d'e-mail de confirmation."
-        "session_not_found", "refresh_token_not_found" -> "Session expirée : reconnecte-toi."
-        else -> "Le serveur a refusé la demande (erreur $code)"
+        "invalid_credentials" -> tr(R.string.wrong_email_or_password)
+        "email_not_confirmed" -> tr(R.string.first_confirm_your_address_with_the)
+        "user_already_exists", "email_exists" -> tr(R.string.an_account_already_exists_with_this)
+        "weak_password" -> tr(R.string.password_too_weak_choose_a_longer_one)
+        "email_address_invalid", "validation_failed" -> tr(R.string.invalid_email_address_or_password)
+        "over_email_send_rate_limit", "over_request_rate_limit" -> tr(R.string.too_many_attempts_try_again_in_a)
+        "signup_disabled", "email_provider_disabled" -> tr(R.string.account_creation_is_closed_for_now)
+        "user_banned" -> tr(R.string.this_account_is_suspended)
+        "captcha_failed" -> tr(R.string.anti_bot_check_failed_try_again)
+        "email_address_not_authorized" -> tr(R.string.this_address_cant_receive_a)
+        "session_not_found", "refresh_token_not_found" -> tr(R.string.session_expired_sign_in_again)
+        else -> tr(R.string.the_server_refused_the_request_error, code)
     }
 
     private companion object {

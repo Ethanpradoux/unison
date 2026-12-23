@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.library.Library
 import fr.lulu.unison.model.Track
 import fr.lulu.unison.youtube.MusicCatalog
@@ -180,7 +182,7 @@ class Importer(
 
     init {
         scope.launch(Dispatchers.IO) {
-            if (pendingCsv.exists() && _state.value == ImportUi.Idle) _state.value = ImportUi.Interrupted(pendingName.readTextOrNull() ?: "Import")
+            if (pendingCsv.exists() && _state.value == ImportUi.Idle) _state.value = ImportUi.Interrupted(pendingName.readTextOrNull() ?: tr(R.string.import_name))
         }
     }
 
@@ -200,13 +202,13 @@ class Importer(
             }
             result.fold(
                 onSuccess = { (name, text, plan) ->
-                    if (plan.isEmpty) _state.value = ImportUi.Failed("Ce fichier ne ressemble pas à un export de bibliothèque (colonnes de titre et d'artiste introuvables).")
+                    if (plan.isEmpty) _state.value = ImportUi.Failed(tr(R.string.this_file_doesnt_look_like_a_library))
                     else {
                         withContext(Dispatchers.IO) { dir.mkdirs(); pendingCsv.writeText(text); pendingName.writeText(name); matchesFile.delete() }
                         _state.value = ImportUi.Ready(name, plan)
                     }
                 },
-                onFailure = { _state.value = ImportUi.Failed("Impossible de lire ce fichier.") },
+                onFailure = { _state.value = ImportUi.Failed(tr(R.string.cant_read_this_file)) },
             )
         }
     }
@@ -216,7 +218,7 @@ class Importer(
         val lists = account.libraryPlaylists()
             .filter { it.browseId != LIKED && it.browseId != SAVED_EPISODES }
             .map { RemoteList(it.browseId, it.title, it.subtitle, it.thumbnail) }
-        ImportUi.Choose(RemoteSource.YOUTUBE_ACCOUNT, "YouTube Music", listOf(RemoteList(LIKED, "Titres aimés", "Vers tes favoris", "", liked = true)) + lists).let { c -> c.copy(lists = c.lists.distinctBy { it.id }) }
+        ImportUi.Choose(RemoteSource.YOUTUBE_ACCOUNT, "YouTube Music", listOf(RemoteList(LIKED, tr(R.string.liked_songs), tr(R.string.to_your_favorites), "", liked = true)) + lists).let { c -> c.copy(lists = c.lists.distinctBy { it.id }) }
     }
 
     /** Lit la playlist ou le profil que désigne [text] ; faux si ce n'est pas un lien reconnu. */
@@ -241,17 +243,17 @@ class Importer(
     }
 
     private suspend fun describe(link: ImportLink): ImportUi = when (link) {
-        is ImportLink.DeezerShort -> describe(deezer.resolve(link) ?: throw ImportException("Ce lien n'ouvre ni une playlist ni un profil Deezer."))
+        is ImportLink.DeezerShort -> describe(deezer.resolve(link) ?: throw ImportException(tr(R.string.this_link_opens_neither_a_deezer)))
         is ImportLink.DeezerPlaylist -> deezer.playlist(link.id).let { ImportUi.Choose(RemoteSource.DEEZER, it.title, listOf(it)) }
         is ImportLink.DeezerProfile -> {
             val (name, lists) = deezer.profile(link.id)
-            if (lists.isEmpty()) throw ImportException("Ce profil Deezer n'a aucune playlist publique.")
+            if (lists.isEmpty()) throw ImportException(tr(R.string.this_deezer_profile_has_no_public))
             ImportUi.Choose(RemoteSource.DEEZER, name, lists.distinctBy { it.id })
         }
         is ImportLink.YouTubePlaylist -> {
             val page = catalog.collection("VL${link.id}")
-            if (page.tracks.isEmpty()) throw ImportException("Cette playlist YouTube est introuvable, vide ou privée.")
-            val list = RemoteList("VL${link.id}", page.title.ifBlank { "Playlist YouTube" }, trackCount(page.info), page.thumbnail)
+            if (page.tracks.isEmpty()) throw ImportException(tr(R.string.this_youtube_playlist_cant_be_found_or))
+            val list = RemoteList("VL${link.id}", page.title.ifBlank { tr(R.string.youtube_playlist) }, trackCount(page.info), page.thumbnail)
             ImportUi.Choose(RemoteSource.YOUTUBE_LINK, list.title, listOf(list))
         }
     }
@@ -266,7 +268,7 @@ class Importer(
             is ImportException, is YouTubeSignedOutException -> e.message
             else -> null
         }
-        return ImportUi.Failed(message ?: "Lecture impossible, vérifie ta connexion.", fromFile = false)
+        return ImportUi.Failed(message ?: tr(R.string.cant_read_it_check_your_connection), fromFile = false)
     }
 
     /** Importe les playlists choisies. [toFavorites] : dans les favoris plutôt que dans des playlists. */
@@ -335,7 +337,7 @@ class Importer(
         job = scope.launch {
             val loaded = withContext(Dispatchers.IO) {
                 val text = pendingCsv.readTextOrNull() ?: return@withContext null
-                val name = pendingName.readTextOrNull() ?: "Import"
+                val name = pendingName.readTextOrNull() ?: tr(R.string.import_name)
                 Triple(name, LibraryCsv.plan(text, fallbackPlaylist = name), readMatches())
             } ?: run { _state.value = ImportUi.Idle; return@launch }
             val (name, plan, known) = loaded
@@ -454,8 +456,8 @@ class Importer(
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                 if (c.moveToFirst()) c.getString(0) else null
             }
-        }.getOrNull() ?: uri.lastPathSegment ?: "Import"
-        return raw.substringBeforeLast('.').ifBlank { "Import" }.take(60)
+        }.getOrNull() ?: uri.lastPathSegment ?: tr(R.string.import_name)
+        return raw.substringBeforeLast('.').ifBlank { tr(R.string.import_name) }.take(60)
     }
 
     private fun File.readTextOrNull() = runCatching { if (exists()) readText() else null }.getOrNull()

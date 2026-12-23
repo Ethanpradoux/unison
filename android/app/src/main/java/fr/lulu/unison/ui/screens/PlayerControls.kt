@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -72,6 +73,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.model.RepeatMode
 import fr.lulu.unison.model.SessionSnapshot
 import fr.lulu.unison.session.Cmd
@@ -169,10 +171,10 @@ fun SeekBar(vm: AppViewModel, modifier: Modifier = Modifier) {
         Box(
             Modifier.fillMaxWidth().height(28.dp)
                 .semantics {
-                    contentDescription = "Position dans le titre"
+                    contentDescription = tr(R.string.position_in_track)
                     if (enabled) {
                         val at = (second * 1000).coerceIn(0, duration)
-                        stateDescription = "${formatTime(at)} sur ${formatTime(duration)}"
+                        stateDescription = tr(R.string.of, formatTime(at), formatTime(duration))
                         progressBarRangeInfo = ProgressBarRangeInfo(at.toFloat(), 0f..duration.toFloat())
                         setProgress { vm.send(Cmd.Seek(it.toLong().coerceIn(0, duration))); true }
                     }
@@ -266,8 +268,8 @@ internal fun Transport(vm: AppViewModel, snap: SessionSnapshot, modifier: Modifi
         modifier.fillMaxWidth().padding(horizontal = 18.dp),
         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
     ) {
-        ModeBtn(R.drawable.ic_shuffle_line, if (snap.shuffle) "Désactiver l'aléatoire" else "Activer l'aléatoire", snap.shuffle, vm::toggleShuffle)
-        IconBtn(R.drawable.ic_prev_fill, "Précédent", { vm.send(Cmd.Previous) }, size = 60.dp, iconSize = 40.dp, enabled = has)
+        ModeBtn(R.drawable.ic_shuffle_line, if (snap.shuffle) stringResource(R.string.turn_off_shuffle) else stringResource(R.string.turn_on_shuffle), snap.shuffle, vm::toggleShuffle)
+        IconBtn(R.drawable.ic_prev_fill, stringResource(R.string.previous), { vm.send(Cmd.Previous) }, size = 60.dp, iconSize = 40.dp, enabled = has)
         PlayPauseButton(
             playing = snap.anchor.playing,
             buffering = player.buffering && snap.anchor.playing,
@@ -276,12 +278,12 @@ internal fun Transport(vm: AppViewModel, snap: SessionSnapshot, modifier: Modifi
             iconSize = 56.dp,
             enabled = has || snap.queue.isNotEmpty(),
         )
-        IconBtn(R.drawable.ic_next_fill, "Suivant", { vm.send(Cmd.Skip) }, size = 60.dp, iconSize = 40.dp, enabled = has)
+        IconBtn(R.drawable.ic_next_fill, stringResource(R.string.next_track_button), { vm.send(Cmd.Skip) }, size = 60.dp, iconSize = 40.dp, enabled = has)
         val icon = if (snap.repeat == RepeatMode.ONE) R.drawable.ic_repeat_one_line else R.drawable.ic_repeat_line
-        ModeBtn(icon, "Répéter", snap.repeat != RepeatMode.OFF, {
+        ModeBtn(icon, stringResource(R.string.repeat), snap.repeat != RepeatMode.OFF, {
             val next = RepeatMode.entries[(snap.repeat.ordinal + 1) % RepeatMode.entries.size]
             vm.send(Cmd.SetRepeat(next))
-            vm.toast(when (next) { RepeatMode.OFF -> "Répétition désactivée"; RepeatMode.ALL -> "Répéter la file"; RepeatMode.ONE -> "Répéter ce titre" })
+            vm.toast(when (next) { RepeatMode.OFF -> tr(R.string.repeat_off); RepeatMode.ALL -> tr(R.string.repeat_queue); RepeatMode.ONE -> tr(R.string.repeat_this_track) })
         })
     }
 }

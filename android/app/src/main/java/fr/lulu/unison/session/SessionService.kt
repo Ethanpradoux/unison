@@ -13,6 +13,9 @@ import androidx.lifecycle.lifecycleScope
 import fr.lulu.unison.MainActivity
 import fr.lulu.unison.R
 import fr.lulu.unison.UnisonApp
+import fr.lulu.unison.i18n.Texts
+import fr.lulu.unison.i18n.tr
+import fr.lulu.unison.i18n.trn
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
@@ -23,10 +26,10 @@ class SessionService : LifecycleService() {
     override fun onCreate() {
         super.onCreate()
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Écoute à plusieurs", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) },
-        )
-        startForeground(ID, build("Unison", "Écoute à plusieurs"), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        nm.createNotificationChannel(channel())
+        startForeground(ID, build("Unison", tr(R.string.group_listening)), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        // Changer la langue de l'app renomme aussi la catégorie de notifications.
+        lifecycleScope.launch { Texts.locale.collect { nm.createNotificationChannel(channel()) } }
 
         wifiLock = getSystemService(WifiManager::class.java)
             .createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "unison:session")
@@ -34,12 +37,12 @@ class SessionService : LifecycleService() {
 
         val manager = (application as UnisonApp).graph.sessions
         lifecycleScope.launch {
-            combine(manager.snapshot, manager.status) { s, st -> s to st }.collect { (s, st) ->
-                val title = if (manager.isHost) "Ta session · ${s.members.size} pers." else "Session de ${s.hostName} · ${s.members.size} pers."
+            combine(manager.snapshot, manager.status, Texts.locale) { s, st, _ -> s to st }.collect { (s, st) ->
+                val title = if (manager.isHost) trn(R.plurals.n_your_session_people_short, s.members.size) else trn(R.plurals.n_session_of_people_short, s.members.size, s.hostName)
                 val text = when (st) {
-                    is LinkStatus.Reconnecting -> "Reconnexion…"
+                    is LinkStatus.Reconnecting -> tr(R.string.reconnecting)
                     is LinkStatus.Lost -> st.reason
-                    LinkStatus.Connected -> if (manager.isHost && s.members.size < 2) "En attente d'invités" else "Lecture synchronisée"
+                    LinkStatus.Connected -> if (manager.isHost && s.members.size < 2) tr(R.string.waiting_for_guests) else tr(R.string.playing_in_sync)
                 }
                 nm.notify(ID, build(title, text))
             }
@@ -52,6 +55,9 @@ class SessionService : LifecycleService() {
         }
         return super.onStartCommand(intent, flags, startId)
     }
+
+    private fun channel() =
+        NotificationChannel(CHANNEL, tr(R.string.group_listening), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) }
 
     private fun build(title: String, text: String): Notification {
         val open = PendingIntent.getActivity(
@@ -69,7 +75,7 @@ class SessionService : LifecycleService() {
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .addAction(0, "Quitter", leave)
+            .addAction(0, tr(R.string.leave), leave)
             .build()
     }
 

@@ -8,6 +8,8 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.youtube.Quality
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -185,7 +187,7 @@ class Prefs(private val context: Context) {
     suspend fun setLocalFolders(folders: Set<String>) { context.store.edit { it[kLocalFolders] = folders } }
     suspend fun setEnrichLocal(on: Boolean) { context.store.edit { it[kEnrichLocal] = on } }
 
-    private fun defaultName(): String = Build.MODEL?.take(24)?.ifBlank { null } ?: "Mon téléphone"
+    private fun defaultName(): String = Build.MODEL?.take(24)?.ifBlank { null } ?: tr(R.string.default_phone_name)
 }
 
 /** Palette des avatars (ARGB). */

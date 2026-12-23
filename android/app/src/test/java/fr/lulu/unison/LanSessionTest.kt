@@ -22,6 +22,8 @@ import org.junit.Test
 
 /** Hôte + invités réels sur le réseau local (WebSocket), sans téléphone. */
 class LanSessionTest {
+    init { FileTexts.french() }
+
     private fun track(id: String, title: String) = Track(id, title, "Artiste", durationMs = 200_000)
 
     @Test fun soloQueueOpensToGuestsAndCloses() = runBlocking {

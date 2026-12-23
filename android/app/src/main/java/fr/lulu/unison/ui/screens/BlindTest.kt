@@ -1,6 +1,7 @@
 package fr.lulu.unison.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,6 +50,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.lulu.unison.R
+import fr.lulu.unison.i18n.Texts
+import fr.lulu.unison.i18n.WireText
+import fr.lulu.unison.i18n.trn
 import fr.lulu.unison.session.BlindLogic
 import fr.lulu.unison.library.LocalTrackId
 import fr.lulu.unison.model.BlindConfig
@@ -95,67 +100,73 @@ fun BlindSetupSheet(tracks: List<Track>, vm: AppViewModel, onDismiss: () -> Unit
     }
     var rounds by remember(roundChoices) { mutableStateOf(roundChoices.lastOrNull { it <= 10 } ?: roundChoices.first()) }
     Sheet(onDismiss) {
-        var mode by remember { mutableStateOf("Titres") }
+        var mode by remember { mutableStateOf(BlindMode.Titles) }
         var faster by remember { mutableStateOf(false) }
         var death by remember { mutableStateOf(false) }
         var teams by remember { mutableStateOf(false) }
-        val artists = mode == "Artistes"
+        val artists = mode == BlindMode.Artists
         val pool = remember(playable, artists) {
             if (artists) playable.filter { it.artist.isNotBlank() }.distinctBy { it.artist.trim().lowercase() } else playable
         }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
-            Text("Blind test", style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(top = 6.dp))
+            Text(stringResource(R.string.blind_test), style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(top = 6.dp))
             Text(
                 when (mode) {
-                    "Paroles + Expert" -> "Écris le mot manquant sans proposition de réponse."
-                    "Paroles" -> "Complète le dernier mot. Les titres sans paroles exploitables sont ignorés (50 manches maximum)."
-                    "Imposteur" -> "À partir de trois joueurs au casque, trouvez qui entend un autre morceau."
-                    "Expert" -> "Écris le titre. Tu peux ignorer les accents, la ponctuation et les mentions entre parenthèses."
-                    "Artistes" -> "Trouve l’artiste parmi quatre choix. Un extrait par artiste."
-                    else -> "Trouve le titre parmi quatre choix. Plus tu réponds vite, plus tu marques."
+                    BlindMode.LyricsExpert -> stringResource(R.string.type_the_missing_word_with_no_choices)
+                    BlindMode.Lyrics -> stringResource(R.string.complete_the_last_word_tracks_without)
+                    BlindMode.Impostor -> stringResource(R.string.for_three_or_more_players_wearing)
+                    BlindMode.Expert -> stringResource(R.string.type_the_title_you_can_ignore_accents)
+                    BlindMode.Artists -> stringResource(R.string.find_the_artist_among_four_choices_one)
+                    BlindMode.Titles -> stringResource(R.string.find_the_track_among_four_choices_the)
                 },
                 style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(top = 6.dp),
             )
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Titres", "Artistes", "Expert", "Paroles", "Paroles + Expert", "Imposteur").forEach { label -> Chip(label, mode == label, { mode = label }) }
+                BlindMode.entries.forEach { m -> Chip(stringResource(m.label), mode == m, { mode = m }) }
             }
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("−2 s par manche", faster, { faster = !faster })
-                if (!snap.shared) Chip("Mort subite", death, { death = !death })
-                if (snap.members.size >= 4) Chip("Deux équipes", teams, { teams = !teams })
+                Chip(stringResource(R.string.n_2_s_per_round), faster, { faster = !faster })
+                if (!snap.shared) Chip(stringResource(R.string.sudden_death), death, { death = !death })
+                if (snap.members.size >= 4) Chip(stringResource(R.string.two_teams), teams, { teams = !teams })
             }
-            if (teams && snap.members.size >= 4) Text("Équipes alternées par ordre d’arrivée, classées à la moyenne des points.", style = Type.Caption, color = Ink.Secondary)
-            if (artists && pool.size < 4) Text("Il faut quatre artistes différents.", style = Type.Caption, color = Ink.Danger)
-            Text("Manches", style = Type.Label, color = Ink.Tertiary, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
+            if (teams && snap.members.size >= 4) Text(stringResource(R.string.teams_alternate_by_order_of_arrival_and), style = Type.Caption, color = Ink.Secondary)
+            if (artists && pool.size < 4) Text(stringResource(R.string.you_need_four_different_artists), style = Type.Caption, color = Ink.Danger)
+            Text(stringResource(R.string.rounds), style = Type.Label, color = Ink.Tertiary, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                (roundChoices.filter { it < pool.size } + minOf(pool.size, 1000)).distinct().forEach { n -> Chip(if (n == pool.size) "Toutes ($n)" else "$n", minOf(rounds, pool.size) == n, { rounds = n }) }
+                (roundChoices.filter { it < pool.size } + minOf(pool.size, 1000)).distinct().forEach { n -> Chip(if (n == pool.size) stringResource(R.string.all, n) else "$n", minOf(rounds, pool.size) == n, { rounds = n }) }
             }
-            Text("Durée de l'extrait", style = Type.Label, color = Ink.Tertiary, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
+            Text(stringResource(R.string.clip_length), style = Type.Label, color = Ink.Tertiary, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(10, 20, 30).forEach { s -> Chip("$s s", clip == s, { clip = s }) }
             }
             Spacer(Modifier.height(14.dp))
             Text(
-                if (snap.shared) "${snap.members.size} joueurs dans la session" else "Seul pour l'instant : invite des amis avec un QR code pour jouer à plusieurs.",
+                if (snap.shared) trn(R.plurals.n_players_in_the_session, snap.members.size) else stringResource(R.string.just_you_for_now_invite_friends_with),
                 style = Type.Caption, color = Ink.Tertiary,
             )
             Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (showInvite) GlassButton("Inviter", { onDismiss(); nav.together() }, Modifier.weight(1f), icon = R.drawable.ic_qrcode_line)
+                if (showInvite) GlassButton(stringResource(R.string.invite), { onDismiss(); nav.together() }, Modifier.weight(1f), icon = R.drawable.ic_qrcode_line)
                 PrimaryButton(
-                    "Lancer", { vm.startBlindTest(pool, BlindConfig(
-                        rounds = minOf(rounds, pool.size), clipSeconds = clip, artistOnly = artists, expert = mode == "Expert" || mode == "Paroles + Expert",
-                        lyrics = mode == "Paroles" || mode == "Paroles + Expert", impostor = mode == "Imposteur",
+                    stringResource(R.string.start), { vm.startBlindTest(pool, BlindConfig(
+                        rounds = minOf(rounds, pool.size), clipSeconds = clip, artistOnly = artists, expert = mode == BlindMode.Expert || mode == BlindMode.LyricsExpert,
+                        lyrics = mode == BlindMode.Lyrics || mode == BlindMode.LyricsExpert, impostor = mode == BlindMode.Impostor,
                         faster = faster, suddenDeath = death && !snap.shared, teams = teams && snap.members.size >= 4,
                     )); onDismiss() },
                     Modifier.weight(1f), icon = R.drawable.ic_play_fill, enabled = pool.size >= 4,
                 )
             }
             if (playable.size < 4) {
-                Text("Il faut 4 titres différents assez longs. Essaie un extrait plus court.", style = Type.Caption, color = Ink.Danger, modifier = Modifier.padding(top = 8.dp))
+                Text(stringResource(R.string.you_need_4_different_tracks_that_are), style = Type.Caption, color = Ink.Danger, modifier = Modifier.padding(top = 8.dp))
             }
         }
     }
+}
+
+/** Modes de jeu proposés, dans l'ordre d'affichage. */
+private enum class BlindMode(@param:StringRes val label: Int) {
+    Titles(R.string.tracks), Artists(R.string.artists), Expert(R.string.expert),
+    Lyrics(R.string.lyrics), LyricsExpert(R.string.lyrics_expert), Impostor(R.string.impostor),
 }
 
 /** Choix de la liste sur laquelle jouer (favoris ou playlist d'au moins 4 titres), depuis l'écran Écouter ensemble. */
@@ -169,10 +180,10 @@ fun BlindPlaylistPicker(vm: AppViewModel, onPicked: (List<Track>) -> Unit, onDis
         .filter { it.addedBy != "auto" }.map { it.track }.distinctBy { it.id }
     val usable = playlists.filter { it.count >= 4 }
     Sheet(onDismiss) {
-        Text("Blind test sur…", style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
+        Text(stringResource(R.string.blind_test_on), style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            if (group.size >= 4) SheetAction(R.drawable.ic_queue_line, "File commune", detail = "${group.size}") { onPicked(group) }
-            if (favorites.size >= 4) SheetAction(R.drawable.ic_heart_fill, "Favoris", detail = "${favorites.size}") { onPicked(favorites) }
+            if (group.size >= 4) SheetAction(R.drawable.ic_queue_line, stringResource(R.string.shared_queue), detail = "${group.size}") { onPicked(group) }
+            if (favorites.size >= 4) SheetAction(R.drawable.ic_heart_fill, stringResource(R.string.favorites), detail = "${favorites.size}") { onPicked(favorites) }
             usable.forEach { p ->
                 SheetAction(R.drawable.ic_queue_line, p.name, detail = "${p.count}") {
                     scope.launch { onPicked(vm.playlistTracks(p.pid).first().map { it.track.toTrack() }) }
@@ -180,7 +191,7 @@ fun BlindPlaylistPicker(vm: AppViewModel, onPicked: (List<Track>) -> Unit, onDis
             }
             if (usable.isEmpty() && favorites.size < 4 && group.size < 4) {
                 Text(
-                    "Il faut une playlist (ou des favoris) avec au moins 4 titres.",
+                    stringResource(R.string.you_need_a_playlist_or_favorites_with),
                     style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
                 )
             }
@@ -209,7 +220,7 @@ fun BlindTestScreen(game: BlindGame, vm: AppViewModel) {
         seen = game.round to game.phase
     }
     val player by vm.player.collectAsStateWithLifecycle()
-    val notice = player.error ?: skipped?.let { "Manche ${it + 1} passée : son titre était illisible" }
+    val notice = player.error ?: skipped?.let { stringResource(R.string.round_skipped_its_track_couldnt_be, it + 1) }
     val me = vm.myId
     BackHandler { leaving = true }
 
@@ -223,9 +234,9 @@ fun BlindTestScreen(game: BlindGame, vm: AppViewModel) {
     }
 
     if (leaving) {
-        if (vm.isHost) Confirm("Arrêter la partie ?", "Elle s'arrête pour tout le monde.", "Arrêter", onDismiss = { leaving = false }) {
+        if (vm.isHost) Confirm(stringResource(R.string.stop_the_game), stringResource(R.string.it_stops_for_everyone), stringResource(R.string.stop), onDismiss = { leaving = false }) {
             leaving = false; vm.endBlindTest()
-        } else Confirm("Quitter la partie ?", "Tu quittes aussi la session de ${snap.hostName}.", "Quitter", onDismiss = { leaving = false }) {
+        } else Confirm(stringResource(R.string.leave_the_game_question), stringResource(R.string.youll_also_leave_s_session, snap.hostName), stringResource(R.string.leave), onDismiss = { leaving = false }) {
             leaving = false; vm.leave()
         }
     }
@@ -236,17 +247,17 @@ private fun BlindContent(game: BlindGame, vm: AppViewModel, memberCount: Int, no
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 20.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (game.phase == BlindPhase.DONE) "Classement" else "Manche ${game.round + 1} / ${game.rounds.size}",
+                if (game.phase == BlindPhase.DONE) stringResource(R.string.leaderboard) else stringResource(R.string.round, game.round + 1, game.rounds.size),
                 style = Type.Title, color = Ink.Primary, modifier = Modifier.weight(1f),
             )
             if (game.config.teams) {
                 val team = if (game.team(0).any { it.memberId == me }) "A" else "B"
-                Text("Équipe $team · ", style = Type.Caption, color = Ink.Primary)
+                Text(stringResource(R.string.team, team), style = Type.Caption, color = Ink.Primary)
             }
             game.scores.firstOrNull { it.memberId == me }?.let {
-                Text("${it.points} pts", style = Type.Label, color = Ink.Accent)
+                Text(stringResource(R.string.points, it.points), style = Type.Label, color = Ink.Accent)
             }
-            IconBtn(R.drawable.ic_close_line, "Quitter la partie", onLeave, background = Ink.Fill)
+            IconBtn(R.drawable.ic_close_line, stringResource(R.string.leave_the_game), onLeave, background = Ink.Fill)
         }
         when (game.phase) {
             BlindPhase.GUESS -> GuessPhase(game, me, now, memberCount, notice, { vm.answerBlind(game.round, it) }, { vm.answerBlindText(game.round, it) })
@@ -265,7 +276,7 @@ private fun GuessPhase(game: BlindGame, me: String, now: Long, memberCount: Int,
         if (countdown > 0) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Prêt ?", style = Type.Heading, color = Ink.Secondary)
+                    Text(stringResource(R.string.ready), style = Type.Heading, color = Ink.Secondary)
                     Text(((countdown + 999) / 1000).toString(), style = Type.Hero.copy(fontSize = 96.sp), color = Ink.Primary)
                     if (notice != null) Text(notice, style = Type.Body, color = Ink.Secondary, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
                 }
@@ -282,13 +293,13 @@ private fun GuessPhase(game: BlindGame, me: String, now: Long, memberCount: Int,
         Spacer(Modifier.weight(1f))
         Glyph(R.drawable.ic_headphone_fill, tint = Ink.Accent, size = 56.dp, modifier = Modifier.align(Alignment.CenterHorizontally))
         Text(
-            round.prompt.ifEmpty { if (game.config.artistOnly) "Qui chante ?" else "Quel est ce titre ?" }, style = if (round.prompt.isEmpty()) Type.Hero else Type.Heading, color = Ink.Primary, textAlign = TextAlign.Center,
+            WireText.localized(round.prompt).ifEmpty { if (game.config.artistOnly) stringResource(R.string.whos_singing) else stringResource(R.string.whats_this_track) }, style = if (round.prompt.isEmpty()) Type.Hero else Type.Heading, color = Ink.Primary, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
         )
         if (notice != null) Text(notice, style = Type.Body, color = Ink.Danger, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
         Text(
-            if (mine == null) "Réponds vite : les points baissent avec le temps"
-            else "Réponse envoyée · ${game.guesses.size}/$memberCount ont répondu",
+            if (mine == null) stringResource(R.string.answer_fast_points_drop_over_time)
+            else stringResource(R.string.answer_sent_have_answered, game.guesses.size, memberCount),
             style = Type.Body, color = Ink.Secondary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
         )
         Spacer(Modifier.weight(1f))
@@ -298,9 +309,9 @@ private fun GuessPhase(game: BlindGame, me: String, now: Long, memberCount: Int,
                 OutlinedTextField(
                     value = input, onValueChange = { input = it.take(256) }, singleLine = true,
                     enabled = mine == null, modifier = Modifier.fillMaxWidth(),
-                    textStyle = Type.Body.copy(color = Ink.Primary), label = { Text(if (round.prompt.isEmpty()) "Titre" else "Mot manquant") },
+                    textStyle = Type.Body.copy(color = Ink.Primary), label = { Text(if (round.prompt.isEmpty()) stringResource(R.string.track_title) else stringResource(R.string.missing_word)) },
                 )
-                PrimaryButton("Valider", { onText(input) }, Modifier.fillMaxWidth(), enabled = mine == null && input.isNotBlank())
+                PrimaryButton(stringResource(R.string.submit), { onText(input) }, Modifier.fillMaxWidth(), enabled = mine == null && input.isNotBlank())
             }
         } else Column(Modifier.weight(5f, fill = false).verticalScroll(rememberScrollState())) {
             round.choices.forEachIndexed { i, label ->
@@ -330,13 +341,13 @@ private fun RevealPhase(game: BlindGame, me: String, now: Long) {
         Spacer(Modifier.height(14.dp))
         Text(
             when {
-                mine == null -> "Pas de réponse"
-                won -> "+${mine.points} pts"
-                else -> "Raté"
+                mine == null -> stringResource(R.string.no_answer)
+                won -> stringResource(R.string.points_gained, mine.points)
+                else -> stringResource(R.string.wrong_answer)
             },
             style = Type.Heading, color = if (won) Good else if (mine == null) Ink.Tertiary else Ink.Danger,
         )
-        if (won && mine != null) Text("en ${"%.1f".format(mine.elapsedMs / 1000.0)} s", style = Type.Caption, color = Ink.Tertiary)
+        if (won && mine != null) Text(stringResource(R.string.in_seconds_precise, "%.1f".format(Texts.locale.value, mine.elapsedMs / 1000.0)), style = Type.Caption, color = Ink.Tertiary)
         // La série ne rapporte rien : elle est là pour le plaisir de la voir grandir.
         val streak = game.scores.firstOrNull { it.memberId == me }?.streak ?: 0
         if (streak >= 2) StreakBadge(streak, Modifier.padding(top = 10.dp))
@@ -345,7 +356,7 @@ private fun RevealPhase(game: BlindGame, me: String, now: Long) {
         Spacer(Modifier.height(14.dp))
         val seconds = ((game.deadlineMs - now).coerceAtLeast(0) + 999) / 1000
         Text(
-            if (game.isLast || game.eliminated) "Classement dans $seconds s" else "Manche suivante dans $seconds s",
+            if (game.isLast || game.eliminated) stringResource(R.string.leaderboard_in_s, seconds) else stringResource(R.string.next_round_in_s, seconds),
             style = Type.Caption, color = Ink.Tertiary,
         )
         Spacer(Modifier.height(20.dp))
@@ -361,7 +372,7 @@ private fun DonePhase(game: BlindGame, me: String, isHost: Boolean, vm: AppViewM
         if (game.config.teams) {
             val teams = listOf("A", "B").mapIndexed { i, label -> label to game.team(i) }
             teams.filter { it.second.isNotEmpty() }.sortedByDescending { it.second.map { p -> p.points }.average() }.forEach { (label, players) ->
-                Text("Équipe $label · ${players.sumOf { it.points } / players.size} pts en moyenne", style = Type.Title, color = Ink.Accent)
+                Text(stringResource(R.string.team_pts_on_average, label, players.sumOf { it.points } / players.size), style = Type.Title, color = Ink.Accent)
                 Text(players.joinToString { it.name }, style = Type.Caption, color = Ink.Secondary)
             }
         }
@@ -371,10 +382,10 @@ private fun DonePhase(game: BlindGame, me: String, isHost: Boolean, vm: AppViewM
         val points = ranking.firstOrNull { it.memberId == me }?.points ?: 0
         val best = maxOf(points, prefs.getInt(key, 0))
         LaunchedEffect(key, best) { prefs.edit().putInt(key, best).apply() }
-        Text("Record personnel · $best pts", style = Type.Label, color = Ink.Accent)
+        Text(stringResource(R.string.personal_best_pts, best), style = Type.Label, color = Ink.Accent)
         if (rank > 0 && ranking.size > 1) {
             Text(
-                if (rank == 1) "Premier au classement individuel !" else "Tu termines ${rank}e sur ${ranking.size}",
+                if (rank == 1) stringResource(R.string.first_in_the_individual_ranking) else stringResource(R.string.you_finished_of, rank, ranking.size),
                 style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(top = 18.dp),
             )
         }
@@ -386,16 +397,16 @@ private fun DonePhase(game: BlindGame, me: String, isHost: Boolean, vm: AppViewM
         val tracks = remember(game) { game.rounds.map { it.track } }
         if (isHost) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GlassButton("Terminer", { vm.endBlindTest() }, Modifier.weight(1f))
+                GlassButton(stringResource(R.string.finish), { vm.endBlindTest() }, Modifier.weight(1f))
                 PrimaryButton(
-                    "Rejouer", { vm.endBlindTest(); vm.startBlindTest(tracks, game.config) },
+                    stringResource(R.string.play_again), { vm.endBlindTest(); vm.startBlindTest(tracks, game.config) },
                     Modifier.weight(1f), icon = R.drawable.ic_refresh_line, enabled = tracks.size >= 4 || (game.config.lyrics && tracks.isNotEmpty()),
                 )
             }
         } else {
-            Text("L'hôte peut relancer une partie.", style = Type.Caption, color = Ink.Tertiary)
+            Text(stringResource(R.string.the_host_can_start_another_game), style = Type.Caption, color = Ink.Tertiary)
             Spacer(Modifier.height(10.dp))
-            GlassButton("Quitter la session", { vm.leave() }, Modifier.fillMaxWidth(), icon = R.drawable.ic_exit_line, tint = Ink.Danger)
+            GlassButton(stringResource(R.string.leave_session), { vm.leave() }, Modifier.fillMaxWidth(), icon = R.drawable.ic_exit_line, tint = Ink.Danger)
         }
         Spacer(Modifier.height(20.dp))
     }
@@ -412,10 +423,10 @@ private fun Podium(top: List<BlindScore>, me: String) {
                 Text(listOf("", "1", "2", "3")[place], style = Type.Hero, color = if (place == 1) Ink.Accent else Ink.Secondary)
                 Avatar(s.name, s.color, size = if (place == 1) 72.dp else 56.dp)
                 Text(
-                    s.name + if (s.memberId == me) " (toi)" else "", style = Type.Row, color = Ink.Primary, maxLines = 1,
+                    s.name + if (s.memberId == me) stringResource(R.string.you_suffix) else "", style = Type.Row, color = Ink.Primary, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp),
                 )
-                Text("${s.points} pts", style = Type.Label, color = Ink.Secondary)
+                Text(stringResource(R.string.points, s.points), style = Type.Label, color = Ink.Secondary)
                 Spacer(Modifier.height(if (place == 1) 20.dp else if (place == 2) 10.dp else 0.dp))
             }
         }
@@ -433,10 +444,10 @@ private fun Scoreboard(game: BlindGame, me: String, limit: Int, gained: Map<Stri
                 Avatar(s.name, s.color, size = 32.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(s.name + if (s.memberId == me) " (toi)" else "", style = Type.Row, color = Ink.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(s.name + if (s.memberId == me) stringResource(R.string.you_suffix) else "", style = Type.Row, color = Ink.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (detailed) {
-                        val avg = s.averageMs?.let { " · ${"%.1f".format(it / 1000.0)} s en moyenne" }.orEmpty()
-                        Text("${s.correct}/${s.history.size} bonnes réponses$avg", style = Type.Caption, color = Ink.Tertiary)
+                        val avg = s.averageMs?.let { stringResource(R.string.s_on_average, "%.1f".format(Texts.locale.value, it / 1000.0)) }.orEmpty()
+                        Text(stringResource(R.string.correct_answers_and_average, s.correct, s.history.size, avg), style = Type.Caption, color = Ink.Tertiary)
                     }
                 }
                 val g = gained[s.memberId] ?: 0
@@ -444,7 +455,7 @@ private fun Scoreboard(game: BlindGame, me: String, limit: Int, gained: Map<Stri
                 Text("${s.points}", style = Type.Title, color = Ink.Primary)
             }
         }
-        if (ranking.size > limit) Text("+ ${ranking.size - limit} autres", style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+        if (ranking.size > limit) Text(stringResource(R.string.others, ranking.size - limit), style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
     }
 }
 
@@ -457,7 +468,7 @@ private fun StreakBadge(streak: Int, modifier: Modifier = Modifier) {
     ) {
         Glyph(R.drawable.ic_sparkles_fill, tint = Ink.Accent, size = 16.dp)
         Spacer(Modifier.width(8.dp))
-        Text("Série de $streak", style = Type.Label, color = Ink.Accent)
+        Text(stringResource(R.string.streak_of, streak), style = Type.Label, color = Ink.Accent)
     }
 }
 
@@ -476,14 +487,14 @@ private fun StreakStats(game: BlindGame, me: String) {
     val players = game.ranking
     val best = players.maxOfOrNull { it.bestStreak } ?: 0
     Column(Modifier.fillMaxWidth()) {
-        Text("Séries", style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+        Text(stringResource(R.string.streaks), style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
         GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Glyph(R.drawable.ic_sparkles_fill, tint = Ink.Accent, size = 28.dp)
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(
-                        if (best == 0) "Aucune bonne réponse" else "Meilleure série : $best",
+                        if (best == 0) stringResource(R.string.no_correct_answers) else stringResource(R.string.best_streak, best),
                         style = Type.Title, color = Ink.Primary,
                     )
                     val holders = players.filter { best > 0 && it.bestStreak == best }
@@ -496,10 +507,10 @@ private fun StreakStats(game: BlindGame, me: String) {
                 Spacer(Modifier.height(14.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        s.name + if (s.memberId == me) " (toi)" else "", style = Type.Row, color = Ink.Primary,
+                        s.name + if (s.memberId == me) stringResource(R.string.you_suffix) else "", style = Type.Row, color = Ink.Primary,
                         modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
-                    Text("meilleure : ${s.bestStreak}", style = Type.Caption, color = Ink.Tertiary)
+                    Text(stringResource(R.string.best, s.bestStreak), style = Type.Caption, color = Ink.Tertiary)
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

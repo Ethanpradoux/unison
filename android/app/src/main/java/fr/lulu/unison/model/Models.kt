@@ -1,5 +1,7 @@
 package fr.lulu.unison.model
 
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import kotlinx.serialization.Serializable
 
 /**
@@ -161,7 +163,7 @@ data class JoinInfo(
             val h = params["h"]
             val p = params["p"]?.toIntOrNull()
             if (t == TransportKind.LAN && (h == null || p == null)) return Parsed.Invalid
-            return Parsed.Ok(JoinInfo(s, k, params["n"] ?: "Hôte", t, h, p))
+            return Parsed.Ok(JoinInfo(s, k, params["n"] ?: tr(R.string.host), t, h, p))
         }
     }
 }

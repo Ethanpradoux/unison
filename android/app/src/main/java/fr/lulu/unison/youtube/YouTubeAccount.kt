@@ -6,6 +6,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -78,10 +80,10 @@ object MicroG {
         val manager = AccountManager.get(activity)
         val result = manager.getAuthToken(account, SERVICE, Bundle(), activity, null, null).result
         val url = result.getString(AccountManager.KEY_AUTHTOKEN)
-            ?: throw IllegalStateException(result.getString(AccountManager.KEY_ERROR_MESSAGE) ?: "microG n'a pas répondu")
+            ?: throw IllegalStateException(result.getString(AccountManager.KEY_ERROR_MESSAGE) ?: tr(R.string.microg_didnt_respond))
         // L'adresse ne sert qu'une fois : on ne la laisse pas en cache.
         runCatching { manager.invalidateAuthToken(account.type, url) }
-        if (!url.startsWith("https://") || url.contains("WILL_NOT_SIGN_IN")) throw IllegalStateException("Google a refusé la connexion")
+        if (!url.startsWith("https://") || url.contains("WILL_NOT_SIGN_IN")) throw IllegalStateException(tr(R.string.google_refused_the_sign_in))
         url
     }
 

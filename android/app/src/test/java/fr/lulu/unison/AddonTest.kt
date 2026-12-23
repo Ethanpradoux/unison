@@ -32,6 +32,8 @@ import java.net.InetAddress
 private const val SOURCE = "https://example.test"
 
 class AddonFormatTest {
+    init { FileTexts.french() }
+
     private fun manifest(text: String) = (AddonFormat.parseManifest(text) as AddonFormat.Parsed.Ok).value
     private fun invalid(text: String) = (AddonFormat.parseManifest(text) as AddonFormat.Parsed.Invalid).reason
 
@@ -159,6 +161,8 @@ class AddonFormatTest {
 }
 
 class SourcePolicyTest {
+    init { FileTexts.french() }
+
     private val release = SourcePolicy(debugLocal = false)
     private val debug = SourcePolicy(debugLocal = true)
 
@@ -253,6 +257,8 @@ class SourcePolicyTest {
 
 /** Une vraie source factice (MockWebServer), servie en HTTP sur cette machine, comme par une autre app du téléphone. */
 class ManifestSourceTest {
+    init { FileTexts.french() }
+
     private lateinit var server: MockWebServer
     private val http = OkHttpClient()
     private val policy = SourcePolicy(debugLocal = false)

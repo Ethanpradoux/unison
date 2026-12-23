@@ -14,6 +14,8 @@ import com.google.android.gms.nearby.connection.Payload
 import com.google.android.gms.nearby.connection.PayloadCallback
 import com.google.android.gms.nearby.connection.PayloadTransferUpdate
 import com.google.android.gms.nearby.connection.Strategy
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.model.JoinInfo
 import fr.lulu.unison.session.Msg
 import fr.lulu.unison.session.decodeMsg
@@ -98,7 +100,7 @@ class NearbyHost(context: Context, private val endpointName: String) : HostTrans
                 AdvertisingOptions.Builder().setStrategy(STRATEGY).build(),
             ).await()
         } catch (t: Throwable) {
-            throw TransportException("Le mode sans Wi-Fi n'a pas pu démarrer (Bluetooth activé ?)", t)
+            throw TransportException(tr(R.string.couldnt_start_no_wi_fi_mode_is), t)
         }
         return null to null
     }
@@ -129,7 +131,7 @@ class NearbyClient(context: Context) : ClientTransport {
             override fun onConnectionResult(endpointId: String, res: ConnectionResolution) {
                 val link = router.links[endpointId]
                 if (res.status.isSuccess && link != null) result.complete(link)
-                else result.completeExceptionally(TransportException("Connexion refusée par ${info.hostName}"))
+                else result.completeExceptionally(TransportException(tr(R.string.connection_declined_by, info.hostName)))
             }
 
             override fun onDisconnected(endpointId: String) {
@@ -142,7 +144,7 @@ class NearbyClient(context: Context) : ClientTransport {
                 if (!ei.endpointName.endsWith("|${info.sessionId}")) return
                 client.stopDiscovery()
                 client.requestConnection(myName, endpointId, lifecycle)
-                    .addOnFailureListener { result.completeExceptionally(TransportException("Connexion impossible", it)) }
+                    .addOnFailureListener { result.completeExceptionally(TransportException(tr(R.string.connection_failed), it)) }
             }
 
             override fun onEndpointLost(endpointId: String) = Unit
@@ -155,7 +157,7 @@ class NearbyClient(context: Context) : ClientTransport {
             client.stopDiscovery(); throw t
         } catch (t: Throwable) {
             client.stopDiscovery()
-            throw TransportException("${info.hostName} est introuvable à proximité", t)
+            throw TransportException(tr(R.string.cant_be_found_nearby, info.hostName), t)
         }
     }
 

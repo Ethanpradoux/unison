@@ -1,5 +1,7 @@
 package fr.lulu.unison.library
 
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.importer.ImportMatch
 import fr.lulu.unison.model.Track
 import kotlin.math.pow
@@ -30,6 +32,23 @@ data class PlayContext(
     /** Une simple marque (« ~… »), qui n'est pas un endroit à montrer sur l'accueil. */
     val isMark: Boolean get() = key.startsWith("~")
 
+    /**
+     * Nom à afficher. [title] est gardé sur le téléphone avec l'écoute : pour les endroits que l'app nomme elle-même,
+     * il serait resté dans la langue d'alors.
+     */
+    val displayTitle: String
+        get() = when (key) {
+            "fav" -> tr(R.string.favorites)
+            "most" -> tr(R.string.most_played)
+            "dl" -> tr(R.string.download_channel)
+            "~hot" -> tr(R.string.on_repeat)
+            "~discover" -> tr(R.string.discover)
+            "~mix" -> tr(R.string.your_mix)
+            "~missed" -> tr(R.string.its_been_a_while)
+            "~loved" -> tr(R.string.songs_you_love)
+            else -> title
+        }
+
     /** Identifiant de la page (pid d'une playlist, browseId d'un album ou d'un artiste). */
     val id: String get() = key.substringAfter(':')
 
@@ -40,11 +59,11 @@ data class PlayContext(
         fun collection(browseId: String, title: String, subtitle: String, thumbnail: String, isAlbum: Boolean) =
             PlayContext("c:$browseId", if (isAlbum) ContextKind.ALBUM else ContextKind.YT_PLAYLIST, title, subtitle, thumbnail)
 
-        fun artist(browseId: String, name: String, thumbnail: String) = PlayContext("a:$browseId", ContextKind.ARTIST, name, "Artiste", thumbnail)
+        fun artist(browseId: String, name: String, thumbnail: String) = PlayContext("a:$browseId", ContextKind.ARTIST, name, "", thumbnail)
 
-        val Favorites = PlayContext("fav", ContextKind.FAVORITES, "Favoris")
-        val MostPlayed = PlayContext("most", ContextKind.MOST_PLAYED, "Les plus écoutés")
-        val Downloads = PlayContext("dl", ContextKind.DOWNLOADS, "Téléchargements")
+        val Favorites get() = PlayContext("fav", ContextKind.FAVORITES, tr(R.string.favorites))
+        val MostPlayed get() = PlayContext("most", ContextKind.MOST_PLAYED, tr(R.string.most_played))
+        val Downloads get() = PlayContext("dl", ContextKind.DOWNLOADS, tr(R.string.download_channel))
 
         /** Marque des titres venus de la radio automatique : ni d'un contexte, ni lancés seuls. */
         const val RADIO = "~radio"

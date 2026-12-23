@@ -155,6 +155,8 @@ class TrackMatcherTest {
 /** Résolution multi-sources avec de fausses sources en mémoire. */
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class SourceResolverTest {
+    init { FileTexts.french() }
+
     private class FakeSource(override val id: String, val tracks: List<Track>, var fail: Boolean = false, var slowMs: Long = 0, var expiresAt: Long = Long.MAX_VALUE) : fr.lulu.unison.source.MusicSource {
         override val displayName = id
         val streamed = mutableListOf<String>()
@@ -516,6 +518,8 @@ class SourceResolverTest {
 }
 
 class QualityLabelTest {
+    init { FileTexts.french() }
+
     private fun d(mime: String?, rate: Int? = null, depth: Int? = null, kbps: Int? = null) = fr.lulu.unison.source.DecodedFormat(mime, rate, depth, kbps)
     private fun declared(codec: String?, rate: Int? = null, depth: Int? = null, kbps: Int? = null) =
         StreamInfo(url = "https://cdn.example.test/x", expiresAtMs = 0, codec = codec, sampleRateHz = rate, bitDepth = depth, bitrateKbps = kbps, sourceId = "s1", cacheKey = "k")

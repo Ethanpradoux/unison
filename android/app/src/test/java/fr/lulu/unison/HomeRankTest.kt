@@ -17,6 +17,8 @@ import org.junit.Test
 import kotlin.random.Random
 
 class HomeRankTest {
+    init { FileTexts.french() }
+
     private val day = 24 * 3_600_000L
     private val now = 100 * day
 

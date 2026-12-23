@@ -32,6 +32,8 @@ import java.time.LocalDate
 import kotlin.random.Random
 
 class RecommendTest {
+    init { FileTexts.french() }
+
     @get:Rule val folder = TemporaryFolder()
     private val day = 24 * 3_600_000L
     private val now = 100 * day

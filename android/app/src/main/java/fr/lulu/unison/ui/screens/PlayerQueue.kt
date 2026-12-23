@@ -1,5 +1,6 @@
 package fr.lulu.unison.ui.screens
 
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Animatable
@@ -43,6 +44,9 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
+import fr.lulu.unison.i18n.trackCountLabel
+import fr.lulu.unison.i18n.trn
 import fr.lulu.unison.model.QueueItem
 import fr.lulu.unison.model.SessionSnapshot
 import fr.lulu.unison.session.Cmd
@@ -72,34 +76,34 @@ internal fun QueuePage(vm: AppViewModel, snap: SessionSnapshot) {
     }
     var clearing by remember { mutableStateOf(false) }
     if (clearing) Confirm(
-        "Vider la file ?", if (local.size > 1) "Les ${local.size} titres à suivre seront retirés." else "Le titre à suivre sera retiré.", "Vider",
+        stringResource(R.string.clear_the_queue), trn(R.plurals.n_the_next_tracks_will_be_removed, local.size), stringResource(R.string.clear_queue_button),
         onDismiss = { clearing = false }, onConfirm = { clearing = false; vm.removePending(Cmd.Clear) },
     )
     var menu by remember { mutableStateOf<QueueItem?>(null) }
     menu?.let { item ->
-        TrackMenu(item.track, vm, onDismiss = { menu = null }, inPlayer = true, removeLabel = "Retirer de la file", onRemove = { vm.removePending(Cmd.Remove(item.uid)) })
+        TrackMenu(item.track, vm, onDismiss = { menu = null }, inPlayer = true, removeLabel = stringResource(R.string.remove_from_queue), onRemove = { vm.removePending(Cmd.Remove(item.uid)) })
     }
     Column(Modifier.fillMaxSize()) {
         // L'en-tête reste en place : « Radio » et « Vider » sont toujours à portée.
         Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("À suivre", style = Type.Heading, color = Ink.Primary)
-                Text(if (local.isEmpty()) "La file est vide" else "${local.size} titre${if (local.size > 1) "s" else ""}", style = Type.Body, color = Ink.Secondary)
+                Text(stringResource(R.string.up_next), style = Type.Heading, color = Ink.Primary)
+                Text(if (local.isEmpty()) stringResource(R.string.the_queue_is_empty) else trackCountLabel(local.size), style = Type.Body, color = Ink.Secondary)
             }
             QueuePill(
-                if (snap.autoplay) R.drawable.ic_sparkles_fill else R.drawable.ic_sparkles_line, "Radio", "Radio automatique", on = snap.autoplay,
+                if (snap.autoplay) R.drawable.ic_sparkles_fill else R.drawable.ic_sparkles_line, stringResource(R.string.radio), stringResource(R.string.auto_radio), on = snap.autoplay,
             ) {
                 vm.send(Cmd.SetAutoplay(!snap.autoplay))
-                vm.toast(if (snap.autoplay) "Radio automatique désactivée" else "La file se prolongera avec des titres proches")
+                vm.toast(if (snap.autoplay) tr(R.string.auto_radio_off) else tr(R.string.the_queue_will_carry_on_with_similar))
             }
             if (local.isNotEmpty()) {
                 Spacer(Modifier.width(8.dp))
-                QueuePill(R.drawable.ic_delete_line, "Vider", "Vider la file") { clearing = true }
+                QueuePill(R.drawable.ic_delete_line, stringResource(R.string.clear_queue_button), stringResource(R.string.clear_queue)) { clearing = true }
             }
         }
         val undo by vm.undoQueue.collectAsStateWithLifecycle()
         if (undo != null) androidx.compose.material3.TextButton(onClick = vm::undoRemoval) {
-            Text("Annuler la suppression", color = Ink.Accent)
+            Text(stringResource(R.string.undo_removal), color = Ink.Accent)
         }
         LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth().fadeEdges(top = 0.02f), contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp)) {
             items(local, key = { it.uid }) { item ->
@@ -132,7 +136,7 @@ private fun QueuePill(@DrawableRes icon: Int, label: String, spoken: String, on:
             .semantics(mergeDescendants = true) {
                 contentDescription = spoken
                 role = if (on == null) Role.Button else Role.Switch
-                if (on != null) stateDescription = if (on) "Activée" else "Désactivée"
+                if (on != null) stateDescription = if (on) tr(R.string.state_on_feminine) else tr(R.string.state_off_feminine)
             }
             .pressable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -151,7 +155,7 @@ private fun QueueRow(
     onPlay: () -> Unit, onMenu: () -> Unit, onRemove: () -> Unit, handle: Modifier,
 ) {
     val by = when {
-        item.addedBy == QueueItem.AUTO -> "Radio"
+        item.addedBy == QueueItem.AUTO -> stringResource(R.string.radio)
         snap.shared -> snap.member(item.addedBy)?.name
         else -> null
     }
@@ -168,7 +172,7 @@ private fun QueueRow(
         ) { Glyph(R.drawable.ic_delete_line, tint = Ink.Primary, size = 24.dp) }
         Row(
             Modifier.fillMaxSize()
-                .swipeToAct(offset, threshold, "Retirer de la file", onRemove, direction = -1)
+                .swipeToAct(offset, threshold, stringResource(R.string.remove_from_queue), onRemove, direction = -1)
                 .background(if (dragging) Ink.FillStrong else Color.Transparent)
                 .pressable(
                     scale = 0.985f,

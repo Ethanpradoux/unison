@@ -12,6 +12,8 @@ import androidx.media3.exoplayer.dash.manifest.DashManifest
 import androidx.media3.exoplayer.dash.manifest.DashManifestParser
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.upstream.ParsingLoadable
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.source.SourceRefusedException
 import fr.lulu.unison.source.StreamGuard
 import fr.lulu.unison.source.StreamInfo
@@ -41,7 +43,7 @@ class DashStreams(
     }
 
     private fun guarded(upstream: DataSource.Factory, stream: StreamInfo) = ResolvingDataSource.Factory(upstream) { spec ->
-        if (!guard.follow(stream.url, spec.uri.toString())) throw SourceRefusedException("Adresse du manifeste refusée par la sécurité des sources")
+        if (!guard.follow(stream.url, spec.uri.toString())) throw SourceRefusedException(tr(R.string.manifest_address_blocked_by_source))
         spec.withAdditionalHeaders(stream.headers)
     }
 }
@@ -51,10 +53,10 @@ internal class AudioManifestParser : DashManifestParser() {
     override fun parse(uri: Uri, inputStream: InputStream): DashManifest = super.parse(uri, inputStream).also { m ->
         if (m.dynamic) throw refused("direct")
         val audio = (0 until m.periodCount).all { p -> m.getPeriod(p).adaptationSets.any { it.type == C.TRACK_TYPE_AUDIO } }
-        if (m.periodCount == 0 || !audio) throw refused("sans piste audio")
+        if (m.periodCount == 0 || !audio) throw refused(tr(R.string.no_audio_track))
     }
 
-    override fun parseContentProtection(xpp: XmlPullParser) = throw refused("chiffré (DRM)")
+    override fun parseContentProtection(xpp: XmlPullParser) = throw refused(tr(R.string.encrypted_drm))
 
-    private fun refused(why: String) = ParserException.createForMalformedManifest("Flux DASH refusé : $why", null)
+    private fun refused(why: String) = ParserException.createForMalformedManifest(tr(R.string.dash_stream_rejected, why), null)
 }

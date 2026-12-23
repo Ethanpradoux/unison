@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -48,6 +49,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
+import fr.lulu.unison.i18n.trn
 import fr.lulu.unison.library.ContextKind
 import fr.lulu.unison.library.HeardArtist
 import fr.lulu.unison.library.HomeRank
@@ -87,9 +90,9 @@ import kotlin.random.Random
 
 /** Titre des mixes, selon l'heure. */
 private fun mixesTitle(): String = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
-    in 5..11 -> "Pour toi ce matin"
-    in 12..17 -> "Pour toi cet après-midi"
-    else -> "Pour toi ce soir"
+    in 5..11 -> tr(R.string.for_you_this_morning)
+    in 12..17 -> tr(R.string.for_you_this_afternoon)
+    else -> tr(R.string.for_you_this_evening)
 }
 
 /**
@@ -157,12 +160,12 @@ fun HomeScreen(vm: AppViewModel) {
                 Text(hello, style = Type.Section, color = Ink.Primary, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Box(contentAlignment = Alignment.TopEnd) {
                     IconBtn(
-                        if (session.shared) R.drawable.ic_group_fill else R.drawable.ic_group_line, "Écouter ensemble", nav.together,
+                        if (session.shared) R.drawable.ic_group_fill else R.drawable.ic_group_line, stringResource(R.string.listen_together), nav.together,
                         tint = if (session.shared) Ink.Accent else Ink.Secondary,
                     )
                     if (session.shared) Box(Modifier.padding(top = 9.dp, end = 9.dp).size(8.dp).clip(CircleShape).background(Ink.Accent))
                 }
-                IconBtn(R.drawable.ic_settings_line, "Réglages", nav.settings, tint = Ink.Secondary)
+                IconBtn(R.drawable.ic_settings_line, stringResource(R.string.settings), nav.settings, tint = Ink.Secondary)
             }
         }
         if (session.shared) {
@@ -191,7 +194,7 @@ fun HomeScreen(vm: AppViewModel) {
                 SectionHeader(forYou)
                 LazyRow(state = rowState(found.mixes.map { it.key }, library), contentPadding = PaddingValues(horizontal = Space.Gutter), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (library) item(key = "mix") {
-                        MixPoster("Ton mix", if (discover.isEmpty()) "Tes titres, mélangés" else "Tes titres, et du neuf", mixCovers, busy = mixing) { vm.playMix(discoveries = true) }
+                        MixPoster(stringResource(R.string.your_mix), if (discover.isEmpty()) stringResource(R.string.your_tracks_shuffled) else stringResource(R.string.your_tracks_plus_something_new), mixCovers, busy = mixing) { vm.playMix(discoveries = true) }
                     }
                     items(found.mixes, key = { it.key }) { mix ->
                         MixPoster(mix.title, mix.subtitle, remember(mix) { mix.covers }) { vm.playHomeMix(mix) }
@@ -202,7 +205,7 @@ fun HomeScreen(vm: AppViewModel) {
 
         if (rewind.isNotEmpty()) {
             item(key = "recent", contentType = "row") {
-                SectionHeader("Réécouter", action = "Historique", onAction = nav.history)
+                SectionHeader(stringResource(R.string.listen_again), action = stringResource(R.string.history), onAction = nav.history)
                 val songs = rewind.filterIsInstance<RewindItem.Song>().map { it.track }
                 LazyRow(contentPadding = PaddingValues(horizontal = Space.Gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(rewind, key = { it.key }) { item ->
@@ -216,7 +219,7 @@ fun HomeScreen(vm: AppViewModel) {
         }
         if (replay.hot.isNotEmpty()) {
             item(key = "hot", contentType = "hot") {
-                SectionHeader("En ce moment", action = "Tout lire", onAction = { vm.playAll(replay.hot, from = HotContext) })
+                SectionHeader(stringResource(R.string.on_repeat), action = stringResource(R.string.play_all), onAction = { vm.playAll(replay.hot, from = HotContext) })
                 val rows = minOf(replay.hot.size / 2, 4).coerceAtLeast(2)
                 LazyHorizontalGrid(
                     GridCells.Fixed(rows), Modifier.fillMaxWidth().height(60.dp * rows), state = rememberSaveable(seed, saver = LazyGridState.Saver) { LazyGridState() },
@@ -230,7 +233,7 @@ fun HomeScreen(vm: AppViewModel) {
         }
         if (discover.size >= 3) {
             item(key = "discover", contentType = "row") {
-                SectionHeader("À découvrir")
+                SectionHeader(stringResource(R.string.discover))
                 LazyRow(state = rowState(found.savedAt), contentPadding = PaddingValues(horizontal = Space.Gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     itemsIndexed(discover, key = { _, p -> p.track.id }) { i, pick ->
                         DiscoveryCard(pick, onClick = { vm.playDiscovery(discover, i) }, onLong = { nav.trackMenu(pick.track) })
@@ -241,7 +244,7 @@ fun HomeScreen(vm: AppViewModel) {
 
         if (artists.isNotEmpty()) {
             item(key = "mine", contentType = "row") {
-                SectionHeader("Tes artistes")
+                SectionHeader(stringResource(R.string.your_artists))
                 LazyRow(state = rowState(seed), contentPadding = PaddingValues(horizontal = Space.Gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(artists, key = { it.key }) { a ->
                         ItemCard(
@@ -252,15 +255,15 @@ fun HomeScreen(vm: AppViewModel) {
                 }
             }
         }
-        songs("missed", "Ça fait longtemps", replay.missed, seed, vm, nav)
-        replay.bestOf.getOrNull(0)?.let { songs("best:0", "Ton best of ${it.name}", it.tracks, seed, vm, nav) }
+        songs("missed", tr(R.string.its_been_a_while), replay.missed, seed, vm, nav)
+        replay.bestOf.getOrNull(0)?.let { songs("best:0", tr(R.string.your_best_of, it.name), it.tracks, seed, vm, nav) }
         val releases = artistFeed?.releases.orEmpty().filter { RadioMix.isRecent(it) }
-        if (releases.isNotEmpty()) item(key = "mine-new", contentType = "section") { SectionBlock(Section("Sorties récentes", releases), vm) }
-        songs("loved", "Tes coups de cœur", replay.loved, seed, vm, nav, action = "Favoris", onAction = nav.favorites)
-        replay.bestOf.getOrNull(1)?.let { songs("best:1", "Ton best of ${it.name}", it.tracks, seed, vm, nav) }
+        if (releases.isNotEmpty()) item(key = "mine-new", contentType = "section") { SectionBlock(Section(stringResource(R.string.new_releases), releases), vm) }
+        songs("loved", tr(R.string.songs_you_love), replay.loved, seed, vm, nav, action = tr(R.string.favorites), onAction = nav.favorites)
+        replay.bestOf.getOrNull(1)?.let { songs("best:1", tr(R.string.your_best_of, it.name), it.tracks, seed, vm, nav) }
         if (newArtists.size >= 3) {
             item(key = "new-artists", contentType = "row") {
-                SectionHeader("Artistes à découvrir")
+                SectionHeader(stringResource(R.string.artists_to_discover))
                 LazyRow(contentPadding = PaddingValues(horizontal = Space.Gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(newArtists, key = { it.browseId }) { a -> ItemCard(a.copy(subtitle = ""), onClick = { nav.artist(a.browseId) }, width = 112.dp) }
                 }
@@ -271,7 +274,7 @@ fun HomeScreen(vm: AppViewModel) {
         if (found.isEmpty) when (val h = home) {
             Load.Loading -> if (!personal) item(key = "loading") { Column { repeat(3) { SkeletonSection() } } }
             is Load.Failed -> if (!personal) item(key = "failed") {
-                Notice("YouTube Music ne répond pas", detail = h.message, icon = R.drawable.ic_wifi_line, action = "Réessayer", onAction = vm::loadHome)
+                Notice(stringResource(R.string.youtube_music_isnt_responding), detail = h.message, icon = R.drawable.ic_wifi_line, action = stringResource(R.string.try_again), onAction = vm::loadHome)
             }
             is Load.Ready -> {
                 val sections = h.value.map { sec -> sec.copy(items = sec.items.filterNot { it is SongItem && !wanted(it.track) }) }
@@ -299,7 +302,7 @@ private fun Replay.filtered(wanted: (Track) -> Boolean) = Replay(
     bestOf.map { it.copy(tracks = it.tracks.filter(wanted)) }, artists.filter { wanted(it.track) },
 )
 
-private val HotContext = PlayContext.mark("hot", "En ce moment")
+private val HotContext get() = PlayContext.mark("hot", tr(R.string.on_repeat))
 
 /** Une rangée de titres qu'on connaît ; toucher un titre enchaîne sur les suivants. */
 private fun LazyListScope.songs(
@@ -308,7 +311,7 @@ private fun LazyListScope.songs(
     if (tracks.size < 3) return
     val from = PlayContext.mark(key, title)
     item(key = key, contentType = "row") {
-        SectionHeader(title, action = action ?: "Tout lire", onAction = onAction ?: { vm.playAll(tracks, from = from) })
+        SectionHeader(title, action = action ?: tr(R.string.play_all), onAction = onAction ?: { vm.playAll(tracks, from = from) })
         LazyRow(state = rowState(seed), contentPadding = PaddingValues(horizontal = Space.Gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             itemsIndexed(tracks, key = { _, t -> t.id }) { i, t -> RecentCard(t, onClick = { vm.play(tracks, i, from) }, onLong = { nav.trackMenu(t) }) }
         }
@@ -340,9 +343,9 @@ private fun TasteCard(onClick: () -> Unit) {
         Modifier.padding(horizontal = Space.Gutter, vertical = 10.dp).fillMaxWidth().clip(Radius.Panel)
             .background(Brush.linearGradient(listOf(Color(0xFF4A2478), Color(0xFF2B3F86)))).padding(18.dp),
     ) {
-        Text("Choisis tes artistes", style = Type.Heading, color = Ink.Primary)
-        Text("Trois suffisent pour préparer tes mixes et tes découvertes.", style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(top = 4.dp, bottom = 16.dp))
-        PrimaryButton("Choisir", onClick, Modifier.fillMaxWidth())
+        Text(stringResource(R.string.pick_your_artists), style = Type.Heading, color = Ink.Primary)
+        Text(stringResource(R.string.three_are_enough_to_prepare_your_mixes), style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(top = 4.dp, bottom = 16.dp))
+        PrimaryButton(stringResource(R.string.choose), onClick, Modifier.fillMaxWidth())
     }
 }
 
@@ -374,9 +377,9 @@ private fun SessionPill(members: Int, hostName: String, isHost: Boolean, onClick
         Spacer(Modifier.width(10.dp))
         RollingText(
             when {
-                isHost && members < 2 -> "Ta session est ouverte · en attente d'invités"
-                isHost -> "Ta session · $members personnes"
-                else -> "Session de $hostName · $members personnes"
+                isHost && members < 2 -> stringResource(R.string.your_session_is_open_waiting_for_guests)
+                isHost -> trn(R.plurals.n_your_session_people, members)
+                else -> trn(R.plurals.n_session_of_people, members, hostName)
             },
             style = Type.Label, color = Ink.Primary, maxLines = 1, modifier = Modifier.weight(1f),
         )
@@ -422,14 +425,14 @@ private fun PlaceCard(ctx: PlayContext, onClick: () -> Unit) {
         PlaceCover(ctx, 124.dp)
         Spacer(Modifier.height(8.dp))
         Text(ctx.title, style = Type.Label, color = Ink.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(ctx.subtitle.ifBlank { kindLabel(ctx.kind) }, style = Type.Caption, color = Ink.Tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(ctx.subtitle.takeIf { it.isNotBlank() && !artist } ?: kindLabel(ctx.kind), style = Type.Caption, color = Ink.Tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 private fun kindLabel(kind: String) = when (kind) {
-    ContextKind.ALBUM -> "Album"
-    ContextKind.ARTIST -> "Artiste"
-    else -> "Playlist"
+    ContextKind.ALBUM -> tr(R.string.album)
+    ContextKind.ARTIST -> tr(R.string.artist)
+    else -> tr(R.string.playlist)
 }
 
 @Composable

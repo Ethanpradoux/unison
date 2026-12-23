@@ -1,5 +1,7 @@
 package fr.lulu.unison.account
 
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.model.Track
 import kotlin.math.abs
 
@@ -19,7 +21,7 @@ object Resume {
 
     /** Le nom de ce téléphone, tel que les autres appareils l'affichent (« Pixel 8 »). */
     val deviceName: String by lazy {
-        runCatching { android.os.Build.MODEL }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }?.take(64) ?: "Téléphone"
+        runCatching { android.os.Build.MODEL }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }?.take(64) ?: tr(R.string.phone)
     }
 
     /** Ce que joue cet appareil à un instant donné. */

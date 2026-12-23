@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -52,6 +53,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
+import fr.lulu.unison.i18n.trn
 import fr.lulu.unison.importer.ImportEntry
 import fr.lulu.unison.importer.ImportReport
 import fr.lulu.unison.importer.ImportTarget
@@ -88,7 +91,7 @@ private val CsvTypes = arrayOf("text/*", "application/csv", "application/vnd.ms-
 fun ImportScreen(vm: AppViewModel) {
     val nav = LocalNav.current
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        TopBar("Importer une bibliothèque", onBack = nav.back)
+        TopBar(stringResource(R.string.import_a_library), onBack = nav.back)
         ImportFlow(vm, onDone = nav.back) { pickFile -> Intro(vm, onPick = pickFile) }
     }
 }
@@ -105,19 +108,19 @@ internal fun ImportFlow(vm: AppViewModel, onDone: () -> Unit, modifier: Modifier
             ImportUi.Idle -> idle { pick.launch(CsvTypes) }
             ImportUi.Reading -> CenterBox(Modifier.fillMaxSize()) { Spinner() }
             is ImportUi.Choose -> Choose(s, onImport = { lists, favorites -> vm.importLists(s, lists, favorites) }, onCancel = vm::dismissImport)
-            is ImportUi.Fetching -> ProgressPanel("Lecture des playlists…", "${s.done} sur ${s.total}", s.done, s.total)
+            is ImportUi.Fetching -> ProgressPanel(stringResource(R.string.reading_playlists), stringResource(R.string.of, s.done, s.total), s.done, s.total)
             is ImportUi.Failed -> if (!s.fromFile) Notice(
-                "Import impossible", detail = s.message, icon = R.drawable.ic_info_line, action = "Retour", onAction = vm::dismissImport,
+                stringResource(R.string.import_failed), detail = s.message, icon = R.drawable.ic_info_line, action = stringResource(R.string.back), onAction = vm::dismissImport,
             ) else Notice(
-                "Import impossible", detail = s.message, icon = R.drawable.ic_info_line,
-                action = "Choisir un autre fichier", onAction = { pick.launch(CsvTypes) },
+                stringResource(R.string.import_failed), detail = s.message, icon = R.drawable.ic_info_line,
+                action = stringResource(R.string.choose_another_file), onAction = { pick.launch(CsvTypes) },
             )
             is ImportUi.Interrupted -> Column {
                 Notice(
-                    "Import interrompu", detail = "L'import de « ${s.name} » s'est arrêté avant la fin. Les titres déjà retrouvés ne seront pas recherchés à nouveau.",
-                    icon = R.drawable.ic_refresh_line, action = "Reprendre", onAction = vm::startImport,
+                    stringResource(R.string.import_interrupted), detail = stringResource(R.string.the_import_of_stopped_before_the_end, s.name),
+                    icon = R.drawable.ic_refresh_line, action = stringResource(R.string.resume), onAction = vm::startImport,
                 )
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { GlassButton("Abandonner", vm::cancelImport) }
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { GlassButton(stringResource(R.string.discard), vm::cancelImport) }
             }
             is ImportUi.Ready -> Preview(s, onStart = vm::startImport, onCancel = vm::cancelImport)
             is ImportUi.Running -> Progress(s)
@@ -133,17 +136,16 @@ private fun Intro(vm: AppViewModel, onPick: () -> Unit) {
         Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = Space.Gutter).padding(bottom = LocalBottomInset.current + 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        ImportCard(R.drawable.ic_music_line, "Importer depuis YouTube Music", "Tes playlists et tes titres aimés, copiés tels quels. Tu choisis lesquels.") {
+        ImportCard(R.drawable.ic_music_line, stringResource(R.string.import_from_youtube_music), stringResource(R.string.your_playlists_and_liked_songs_copied)) {
             YouTubeImportAction(vm)
         }
-        ImportCard(R.drawable.ic_link_line, "Importer avec un lien", "Une playlist publique YouTube Music ou Deezer, ou un profil Deezer public pour voir toutes ses playlists.") {
+        ImportCard(R.drawable.ic_link_line, stringResource(R.string.import_with_a_link), stringResource(R.string.import_link_detail)) {
             LinkImportAction(vm)
         }
         ImportCard(
-            R.drawable.ic_import_line, "Importer un fichier CSV",
-            "Pour Spotify, Apple Music et les autres : exporte ta bibliothèque avec TuneMyMusic, Exportify ou Soundiiz, puis choisis le fichier. " +
-                "Favoris, playlists et artistes suivis sont repris.",
-        ) { GlassButton("Choisir un fichier CSV", onPick, Modifier.fillMaxWidth()) }
+            R.drawable.ic_import_line, stringResource(R.string.import_a_csv_file),
+            stringResource(R.string.import_csv_detail),
+        ) { GlassButton(stringResource(R.string.choose_a_csv_file), onPick, Modifier.fillMaxWidth()) }
     }
 }
 
@@ -152,7 +154,7 @@ private fun Intro(vm: AppViewModel, onPick: () -> Unit) {
 private fun YouTubeImportAction(vm: AppViewModel) {
     val login by vm.youtubeLogin.collectAsStateWithLifecycle()
     ImportOnceSignedIn(vm)
-    if (login != null) PrimaryButton("Choisir mes playlists", vm::openYouTubeImport, Modifier.fillMaxWidth())
+    if (login != null) PrimaryButton(stringResource(R.string.choose_my_playlists), vm::openYouTubeImport, Modifier.fillMaxWidth())
     else YouTubeConnect(vm, thenPlaylists = true)
 }
 
@@ -167,9 +169,9 @@ internal fun ImportOnceSignedIn(vm: AppViewModel) {
 private fun LinkImportAction(vm: AppViewModel) {
     var link by rememberSaveable { mutableStateOf("") }
     val submit = { if (link.isNotBlank()) vm.openImportLink(link) }
-    InputField(link, { link = it.take(500) }, "Colle le lien ici", R.drawable.ic_link_line, ImeAction.Go, submit)
+    InputField(link, { link = it.take(500) }, stringResource(R.string.paste_the_link_here), R.drawable.ic_link_line, ImeAction.Go, submit)
     Spacer(Modifier.height(12.dp))
-    PrimaryButton("Continuer", submit, Modifier.fillMaxWidth(), enabled = link.isNotBlank())
+    PrimaryButton(stringResource(R.string.continue_button), submit, Modifier.fillMaxWidth(), enabled = link.isNotBlank())
 }
 
 @Composable
@@ -204,40 +206,40 @@ private fun Choose(s: ImportUi.Choose, onImport: (List<RemoteList>, Boolean) -> 
                             Text(listOf(s.source.label, single.detail).filter { it.isNotBlank() }.joinToString(" · "), style = Type.Body, color = Ink.Secondary)
                         }
                     }
-                    Text("Où mettre les titres ?", style = Type.Label, color = Ink.Secondary, modifier = Modifier.padding(top = 20.dp, bottom = 4.dp))
-                    Option("Dans une playlist", "Une playlist du même nom sera complétée", !favorites, Role.RadioButton) { favorites = false }
-                    Option("Dans mes favoris", "", favorites, Role.RadioButton) { favorites = true }
+                    Text(stringResource(R.string.where_should_the_tracks_go), style = Type.Label, color = Ink.Secondary, modifier = Modifier.padding(top = 20.dp, bottom = 4.dp))
+                    Option(stringResource(R.string.in_a_playlist), stringResource(R.string.a_playlist_with_the_same_name_option), !favorites, Role.RadioButton) { favorites = false }
+                    Option(stringResource(R.string.in_my_favorites), "", favorites, Role.RadioButton) { favorites = true }
                 }
             } else {
                 item {
                     Row(Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Que veux-tu importer ?", style = Type.Heading, color = Ink.Primary)
-                            Text("Une playlist du même nom sera complétée.", style = Type.Caption, color = Ink.Tertiary)
+                            Text(stringResource(R.string.what_do_you_want_to_import), style = Type.Heading, color = Ink.Primary)
+                            Text(stringResource(R.string.a_playlist_with_the_same_name_note), style = Type.Caption, color = Ink.Tertiary)
                         }
                         val all = picked.size == s.lists.size
-                        GlassButton(if (all) "Aucune" else "Toutes", { picked = if (all) emptySet() else s.lists.map { it.id }.toSet() })
+                        GlassButton(if (all) stringResource(R.string.select_none) else stringResource(R.string.select_all), { picked = if (all) emptySet() else s.lists.map { it.id }.toSet() })
                     }
                 }
                 items(s.lists, key = { it.id }) { l ->
-                    Option(l.title, if (l.liked) "Vers tes favoris" else l.detail, l.id in picked, Role.Checkbox, l) {
+                    Option(l.title, if (l.liked) stringResource(R.string.to_your_favorites) else l.detail, l.id in picked, Role.Checkbox, l) {
                         picked = if (l.id in picked) picked - l.id else picked + l.id
                     }
                 }
             }
             item {
                 Text(
-                    if (s.source == RemoteSource.DEEZER) "Deezer donne le nom des titres ; chacun est ensuite cherché sur YouTube Music. Tu peux quitter cet écran pendant ce temps."
-                    else "Les titres sont copiés tels quels, sans recherche.",
+                    if (s.source == RemoteSource.DEEZER) stringResource(R.string.deezer_gives_the_track_names_each_one)
+                    else stringResource(R.string.tracks_are_copied_as_they_are_with),
                     style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(horizontal = 4.dp, vertical = 14.dp),
                 )
             }
         }
         // Toujours visible, même au bout de cent playlists.
         Row(Modifier.padding(start = Space.Gutter, end = Space.Gutter, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            GlassButton("Annuler", onCancel)
+            GlassButton(stringResource(R.string.cancel), onCancel)
             PrimaryButton(
-                if (single != null || picked.isEmpty()) "Importer" else "Importer (${picked.size})",
+                if (single != null || picked.isEmpty()) stringResource(R.string.import_action) else stringResource(R.string.import_label, picked.size),
                 { onImport(s.lists.filter { it.id in picked }, single != null && favorites) },
                 Modifier.weight(1f).alpha(if (picked.isEmpty()) 0.4f else 1f), icon = R.drawable.ic_import_line, enabled = picked.isNotEmpty(),
             )
@@ -290,7 +292,7 @@ internal fun InputField(value: String, onChange: (String) -> Unit, hint: String,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        if (value.isNotEmpty()) IconBtn(R.drawable.ic_close_line, "Effacer", { onChange("") }, size = 42.dp, iconSize = 18.dp, tint = Ink.Secondary)
+        if (value.isNotEmpty()) IconBtn(R.drawable.ic_close_line, stringResource(R.string.clear_text), { onChange("") }, size = 42.dp, iconSize = 18.dp, tint = Ink.Secondary)
     }
 }
 
@@ -300,19 +302,19 @@ private fun Preview(s: ImportUi.Ready, onStart: () -> Unit, onCancel: () -> Unit
     LazyColumn(contentPadding = PaddingValues(start = Space.Gutter, end = Space.Gutter, bottom = LocalBottomInset.current + 24.dp)) {
         item {
             GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(18.dp)) {
-                Text("« ${s.name} »", style = Type.Heading, color = Ink.Primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text("Voici ce que contient le fichier :", style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
-                if (plan.favorites > 0) Line(R.drawable.ic_heart_fill, "Favoris", "${plan.favorites}")
+                Text(stringResource(R.string.quoted_name, s.name), style = Type.Heading, color = Ink.Primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.heres_what_the_file_contains), style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
+                if (plan.favorites > 0) Line(R.drawable.ic_heart_fill, stringResource(R.string.favorites), "${plan.favorites}")
                 plan.playlists.forEach { (name, n) -> Line(R.drawable.ic_queue_line, name, "$n") }
-                if (plan.artists.isNotEmpty()) Line(R.drawable.ic_user_line, "Artistes à suivre", "${plan.artists.size}")
-                if (plan.skipped > 0) Line(R.drawable.ic_info_line, "Lignes ignorées", "${plan.skipped}")
+                if (plan.artists.isNotEmpty()) Line(R.drawable.ic_user_line, stringResource(R.string.artists_to_follow), "${plan.artists.size}")
+                if (plan.skipped > 0) Line(R.drawable.ic_info_line, stringResource(R.string.skipped_lines), "${plan.skipped}")
                 Text(
-                    "La recherche prend un peu de temps (quelques recherches à la fois). Tu peux quitter cet écran : l'import continue, et reprend là où il en était si l'app est fermée.",
+                    stringResource(R.string.the_search_takes_a_little_while_a),
                     style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(top = 12.dp),
                 )
                 Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GlassButton("Annuler", onCancel)
-                    PrimaryButton("Importer", onStart, icon = R.drawable.ic_import_line)
+                    GlassButton(stringResource(R.string.cancel), onCancel)
+                    PrimaryButton(stringResource(R.string.import_action), onStart, icon = R.drawable.ic_import_line)
                 }
             }
         }
@@ -331,8 +333,8 @@ private fun Line(icon: Int, label: String, value: String) {
 
 @Composable
 private fun Progress(s: ImportUi.Running) = ProgressPanel(
-    if (s.artists) "Recherche des artistes…" else "Recherche des titres…",
-    "${s.done} titres sur ${s.total} · ${s.found} retrouvés", s.done, s.total,
+    if (s.artists) stringResource(R.string.searching_for_artists) else stringResource(R.string.searching_for_tracks),
+    stringResource(R.string.of_tracks_found, s.done, s.total, s.found), s.done, s.total,
 )
 
 @Composable
@@ -345,7 +347,7 @@ private fun ProgressPanel(title: String, detail: String, done: Int, total: Int) 
             Box(Modifier.padding(top = 16.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(Ink.FillStrong)) {
                 Box(Modifier.fillMaxWidth(fraction.coerceIn(0.02f, 1f)).height(6.dp).clip(RoundedCornerShape(50)).background(Color.White))
             }
-            Text("Tu peux continuer à utiliser Unison pendant ce temps.", style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(top = 12.dp))
+            Text(stringResource(R.string.you_can_keep_using_unison_in_the), style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(top = 12.dp))
         }
     }
 }
@@ -355,30 +357,30 @@ private fun Report(name: String, r: ImportReport, onManual: (ImportEntry.Song) -
     LazyColumn(contentPadding = PaddingValues(start = Space.Gutter, end = Space.Gutter, bottom = LocalBottomInset.current + 24.dp)) {
         item {
             GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(18.dp)) {
-                Text("Import terminé", style = Type.Heading, color = Ink.Primary)
-                Text("« $name »", style = Type.Body, color = Ink.Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.import_complete), style = Type.Heading, color = Ink.Primary)
+                Text(stringResource(R.string.quoted_name, name), style = Type.Body, color = Ink.Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(10.dp))
-                Line(R.drawable.ic_heart_fill, "Favoris importés", "${r.favorites}")
+                Line(R.drawable.ic_heart_fill, stringResource(R.string.favorites_imported), "${r.favorites}")
                 r.playlists.forEach { (p, n) -> Line(R.drawable.ic_queue_line, p, "$n") }
-                if (r.artists > 0 || r.artistsNotFound.isNotEmpty()) Line(R.drawable.ic_user_line, "Artistes suivis", "${r.artists}")
-                Line(R.drawable.ic_search_line, "Non trouvés", "${r.notFound.size}")
-                if (r.ignored > 0) Line(R.drawable.ic_info_line, "Ignorés (doublons, lignes vides…)", "${r.ignored}")
+                if (r.artists > 0 || r.artistsNotFound.isNotEmpty()) Line(R.drawable.ic_user_line, stringResource(R.string.artists_followed), "${r.artists}")
+                Line(R.drawable.ic_search_line, stringResource(R.string.not_found), "${r.notFound.size}")
+                if (r.ignored > 0) Line(R.drawable.ic_info_line, stringResource(R.string.skipped_duplicates_empty_lines), "${r.ignored}")
                 if (r.failed > 0) {
-                    Text("${r.failed} recherches ont échoué faute de réseau.", style = Type.Caption, color = Ink.Accent, modifier = Modifier.padding(top = 8.dp))
+                    Text(trn(R.plurals.n_searches_failed_because_of_the_network, r.failed), style = Type.Caption, color = Ink.Accent, modifier = Modifier.padding(top = 8.dp))
                 }
                 if (r.failedLists.isNotEmpty()) {
-                    Text("Playlists non lues, à réessayer : " + r.failedLists.joinToString(", "), style = Type.Caption, color = Ink.Accent, modifier = Modifier.padding(top = 8.dp))
+                    Text(stringResource(R.string.playlists_not_read_to_try_again, r.failedLists.joinToString(", ")), style = Type.Caption, color = Ink.Accent, modifier = Modifier.padding(top = 8.dp))
                 }
                 Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (r.failed > 0) GlassButton("Reprendre", onRetry, icon = R.drawable.ic_refresh_line)
-                    PrimaryButton("Terminé", onDone)
+                    if (r.failed > 0) GlassButton(stringResource(R.string.resume), onRetry, icon = R.drawable.ic_refresh_line)
+                    PrimaryButton(stringResource(R.string.done), onDone)
                 }
             }
         }
         if (r.notFound.isNotEmpty()) {
             item {
-                Text("Non trouvés", style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(start = 8.dp, top = 22.dp))
-                Text("Touche un titre pour le chercher toi-même.", style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
+                Text(stringResource(R.string.not_found), style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(start = 8.dp, top = 22.dp))
+                Text(stringResource(R.string.tap_a_track_to_search_for_it), style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
             }
             items(r.notFound, key = { "${it.line}" }) { e ->
                 Row(
@@ -388,7 +390,7 @@ private fun Report(name: String, r: ImportReport, onManual: (ImportEntry.Song) -
                     Column(Modifier.weight(1f)) {
                         Text(e.title, style = Type.Row, color = Ink.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            listOf(e.artist, (e.target as? ImportTarget.Playlist)?.name ?: "Favoris").filter { it.isNotBlank() }.joinToString(" · "),
+                            listOf(e.artist, (e.target as? ImportTarget.Playlist)?.name ?: stringResource(R.string.favorites)).filter { it.isNotBlank() }.joinToString(" · "),
                             style = Type.Body, color = Ink.Tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -397,7 +399,7 @@ private fun Report(name: String, r: ImportReport, onManual: (ImportEntry.Song) -
             }
         }
         if (r.artistsNotFound.isNotEmpty()) item {
-            Text("Artistes non trouvés : " + r.artistsNotFound.joinToString(", "), style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(8.dp))
+            Text(stringResource(R.string.artists_not_found, r.artistsNotFound.joinToString(", ")), style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(8.dp))
         }
     }
 }
@@ -411,21 +413,21 @@ private fun ManualMatch(entry: ImportEntry.Song, vm: AppViewModel, onDismiss: ()
     var attempt by remember(entry) { mutableIntStateOf(0) }
     val results by produceState<Load<List<Track>>>(Load.Loading, entry, submitted, attempt) {
         value = Load.Loading
-        value = vm.importCandidates(entry, submitted)?.let { Load.Ready(it) } ?: Load.Failed("Recherche impossible, vérifie ta connexion.")
+        value = vm.importCandidates(entry, submitted)?.let { Load.Ready(it) } ?: Load.Failed(tr(R.string.search_failed_check_your_connection))
     }
     val submit = { if (input.isNotBlank()) { submitted = input.trim(); attempt++ } }
     Sheet(onDismiss, expand = true) {
         Text(entry.title, style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(horizontal = 22.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
-            "Choisis la bonne version pour « ${(entry.target as? ImportTarget.Playlist)?.name ?: "Favoris"} »",
+            stringResource(R.string.choose_the_right_version_for, (entry.target as? ImportTarget.Playlist)?.name ?: stringResource(R.string.favorites)),
             style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp),
         )
-        InputField(input, { input = it.take(120) }, "Titre, artiste…", R.drawable.ic_search_line, ImeAction.Search, submit, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        InputField(input, { input = it.take(120) }, stringResource(R.string.track_artist), R.drawable.ic_search_line, ImeAction.Search, submit, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
             when (val r = results) {
                 Load.Loading -> CenterBox { Spinner() }
-                is Load.Failed -> Notice("Recherche impossible", detail = r.message, icon = R.drawable.ic_wifi_line, action = "Réessayer", onAction = { attempt++ })
-                is Load.Ready -> if (r.value.isEmpty()) Notice("Aucun résultat", detail = "Essaie avec d'autres mots.", icon = R.drawable.ic_search_line)
+                is Load.Failed -> Notice(stringResource(R.string.search_failed), detail = r.message, icon = R.drawable.ic_wifi_line, action = stringResource(R.string.try_again), onAction = { attempt++ })
+                is Load.Ready -> if (r.value.isEmpty()) Notice(stringResource(R.string.no_results), detail = stringResource(R.string.try_different_words), icon = R.drawable.ic_search_line)
                 else r.value.forEach { t -> TrackRow(t, onClick = { vm.resolveImport(entry, t); onDismiss() }) }
             }
         }

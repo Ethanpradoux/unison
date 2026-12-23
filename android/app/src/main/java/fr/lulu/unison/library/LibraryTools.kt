@@ -1,5 +1,7 @@
 package fr.lulu.unison.library
 
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.model.Track
 import java.text.Normalizer
 import kotlin.math.ln
@@ -36,11 +38,11 @@ data class LibraryHit(val track: Track, val sources: List<LibrarySource>) {
     }
 
     private fun label(s: LibrarySource) = when (s) {
-        LibrarySource.Favorite -> "Favoris"
+        LibrarySource.Favorite -> tr(R.string.favorites)
         is LibrarySource.Playlist -> s.name
-        LibrarySource.Download -> "Téléchargé"
-        LibrarySource.LocalFile -> "Mes fichiers"
-        is LibrarySource.History -> "Écouté"
+        LibrarySource.Download -> tr(R.string.downloaded)
+        LibrarySource.LocalFile -> tr(R.string.my_files)
+        is LibrarySource.History -> tr(R.string.listened)
         is LibrarySource.Saved -> s.title
     }
 }

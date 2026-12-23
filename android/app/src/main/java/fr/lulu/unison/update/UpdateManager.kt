@@ -5,6 +5,8 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.util.Log
 import fr.lulu.unison.BuildConfig
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -60,7 +62,7 @@ class UpdateManager(
                 else if (manual) UpdateState.UpToDate else UpdateState.Idle
             } catch (t: Throwable) {
                 Log.w(TAG, "recherche de mise à jour", t)
-                if (manual) UpdateState.Failed("Impossible de joindre GitHub. Vérifie ta connexion.") else UpdateState.Idle
+                if (manual) UpdateState.Failed(tr(R.string.cant_reach_github_check_your_connection)) else UpdateState.Idle
             }
         }
     }
@@ -88,7 +90,7 @@ class UpdateManager(
             } catch (t: Throwable) {
                 if (!isActive) return@launch
                 Log.w(TAG, "téléchargement", t)
-                _state.value = UpdateState.Failed(t.message ?: "Téléchargement impossible", release)
+                _state.value = UpdateState.Failed(t.message ?: tr(R.string.download_failed), release)
             }
         }
     }
@@ -104,9 +106,9 @@ class UpdateManager(
     /** Refuse tout fichier qui n'est pas une version plus récente de cette même app. */
     private fun verifyApk(file: File, release: Release) {
         val info = context.packageManager.getPackageArchiveInfo(file.path, 0)
-        check(info != null && info.packageName == context.packageName) { "Ce fichier n'est pas Unison" }
+        check(info != null && info.packageName == context.packageName) { tr(R.string.this_file_isnt_unison) }
         val current = context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
-        check(info.longVersionCode > current) { "Cette version n'est pas plus récente" }
+        check(info.longVersionCode > current) { tr(R.string.this_version_isnt_newer) }
     }
 
     fun canInstall() = apk.canInstall()
@@ -134,7 +136,7 @@ class UpdateManager(
                 (s as? UpdateState.Installing)?.let { UpdateState.Available(it.release) } ?: s
             }
             else -> _state.update { s ->
-                UpdateState.Failed(message ?: "L'installation a échoué", (s as? UpdateState.Installing)?.release)
+                UpdateState.Failed(message ?: tr(R.string.installation_failed), (s as? UpdateState.Installing)?.release)
             }
         }
     }

@@ -57,6 +57,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.ui.LocalReduceMotion
 import fr.lulu.unison.ui.theme.Ink
 import fr.lulu.unison.ui.theme.Motion
@@ -113,7 +114,7 @@ fun HeartButton(on: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier
     ) {
         Box(
             Modifier.matchParentSize().clip(CircleShape).background(Ink.FillHover)
-                .semantics { contentDescription = if (on) "Retirer des favoris" else "Ajouter aux favoris"; role = Role.Button }
+                .semantics { contentDescription = if (on) tr(R.string.remove_from_favorites) else tr(R.string.add_to_favorites); role = Role.Button }
                 .pressable(scale = 0.88f) {
                     haptics.performHapticFeedback(if (on) HapticFeedbackType.ToggleOff else HapticFeedbackType.Confirm)
                     onToggle()
@@ -169,7 +170,7 @@ fun PlayPauseButton(
 ) {
     Box(
         modifier.clip(CircleShape)
-            .semantics { contentDescription = if (playing) "Pause" else "Lecture"; role = Role.Button }
+            .semantics { contentDescription = if (playing) tr(R.string.pause) else tr(R.string.play_button_description); role = Role.Button }
             .pressable(enabled, scale = 0.9f, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

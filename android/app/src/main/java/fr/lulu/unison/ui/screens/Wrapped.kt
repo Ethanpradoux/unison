@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,6 +60,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.lulu.unison.BuildConfig
 import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
+import fr.lulu.unison.i18n.trn
 import fr.lulu.unison.ui.AppViewModel
 import fr.lulu.unison.ui.LocalBottomInset
 import fr.lulu.unison.ui.LocalNav
@@ -82,6 +85,7 @@ import fr.lulu.unison.wrapped.Wrapped
 import fr.lulu.unison.wrapped.WrappedPeriod
 import fr.lulu.unison.wrapped.WrappedShare
 import fr.lulu.unison.wrapped.WrappedStats
+import java.time.DayOfWeek
 
 /** Ouvre la feuille de partage Android avec l'invitation au quiz de ce Wrapped. */
 fun shareWrappedQuiz(context: android.content.Context, vm: AppViewModel, w: Wrapped) {
@@ -89,7 +93,7 @@ fun shareWrappedQuiz(context: android.content.Context, vm: AppViewModel, w: Wrap
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, WrappedShare.message(vm.wrappedCard(w)))
     }
-    context.startActivity(Intent.createChooser(send, "Défier mes amis"))
+    context.startActivity(Intent.createChooser(send, tr(R.string.challenge_my_friends)))
 }
 
 private val Gradients = listOf(
@@ -101,7 +105,7 @@ private val Gradients = listOf(
 
 private fun gradientFor(period: WrappedPeriod) = Gradients[((period.month ?: 0) + period.year) % Gradients.size]
 
-private fun title(period: WrappedPeriod) = if (period.isYear) "Ton année ${period.year}" else period.label.replaceFirstChar { it.uppercase() }
+private fun title(period: WrappedPeriod) = if (period.isYear) tr(R.string.your, period.year) else period.label.replaceFirstChar { it.uppercase() }
 
 // --- Liste ---
 
@@ -111,11 +115,11 @@ fun WrappedListScreen(vm: AppViewModel) {
     val home by vm.wrappedHome.collectAsStateWithLifecycle()
     var confirmClear by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        TopBar("Wrapped", onBack = nav.back)
+        TopBar(stringResource(R.string.wrapped), onBack = nav.back)
         if (home.entries.isEmpty()) {
             Notice(
-                "Pas encore de Wrapped",
-                detail = "Écoute de la musique avec Unison : ton Wrapped du mois est prêt le 1er du mois suivant, et celui de l'année début janvier.",
+                stringResource(R.string.no_wrapped_yet),
+                detail = stringResource(R.string.listen_to_music_with_unison_your),
                 icon = R.drawable.ic_sparkles_line,
             )
         } else {
@@ -128,14 +132,14 @@ fun WrappedListScreen(vm: AppViewModel) {
                 item(key = "clear") {
                     Column(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         GlassButton(
-                            if (confirmClear) "Appuie encore pour effacer" else "Effacer les données du Wrapped",
+                            if (confirmClear) stringResource(R.string.tap_again_to_erase) else stringResource(R.string.erase_wrapped_data),
                             { if (confirmClear) { vm.clearWrappedData(); confirmClear = false } else confirmClear = true },
                             tint = if (confirmClear) Ink.Danger else Ink.Secondary,
                         )
                         if (confirmClear) {
                             Text(
-                                "Ton historique d'écoute sera effacé de ce téléphone${if (BuildConfig.FOSS) "" else " et de ton compte Unison"}. " +
-                                    "Tes autres appareils gardent leur copie tant que tu ne l'effaces pas aussi.",
+                                if (BuildConfig.FOSS) stringResource(R.string.erase_history_phone)
+                                else stringResource(R.string.erase_history_phone_and_account),
                                 style = Type.Caption, color = Ink.Secondary, textAlign = TextAlign.Center,
                                 modifier = Modifier.padding(top = 10.dp, start = 24.dp, end = 24.dp),
                             )
@@ -160,16 +164,16 @@ private fun WrappedCardRow(e: WrappedEntry, onClick: () -> Unit) {
                 Text(title(e.period), style = if (e.period.isYear) Type.Section else Type.Title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     when {
-                        !e.ready && e.period.isYear -> "Aperçu · le Wrapped complet arrive le 1er janvier"
-                        !e.ready -> "Aperçu · le Wrapped complet arrive le 1er du mois prochain"
-                        else -> WrappedStats.plural(e.plays, "écoute")
+                        !e.ready && e.period.isYear -> stringResource(R.string.preview_the_full_wrapped_arrives_on)
+                        !e.ready -> stringResource(R.string.preview_the_full_wrapped_arrives_on_the)
+                        else -> WrappedStats.playsLabel(e.plays)
                     },
                     style = Type.Body, color = Color.White.copy(alpha = 0.85f), maxLines = 2,
                 )
             }
             if (e.ready && !e.seen) {
                 Text(
-                    "Nouveau", style = Type.Caption, color = Color.Black,
+                    stringResource(R.string.new_label), style = Type.Caption, color = Color.Black,
                     modifier = Modifier.clip(Radius.Pill).background(Color.White).padding(horizontal = 10.dp, vertical = 4.dp),
                 )
             } else {
@@ -227,8 +231,8 @@ fun WrappedStoryScreen(key: String, vm: AppViewModel) {
         w != null -> Story(w, vm)
         !loaded -> Box(Modifier.fillMaxSize().statusBarsPadding(), contentAlignment = Alignment.Center) { Spinner() }
         else -> Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            TopBar("Wrapped", onBack = nav.back)
-            Notice("Pas assez d'écoutes", detail = "Il faut au moins ${WrappedStats.MIN_PLAYS} écoutes sur la période pour raconter quelque chose.", icon = R.drawable.ic_sparkles_line)
+            TopBar(stringResource(R.string.wrapped), onBack = nav.back)
+            Notice(stringResource(R.string.not_enough_plays), detail = stringResource(R.string.it_takes_at_least_plays_over_the, WrappedStats.MIN_PLAYS), icon = R.drawable.ic_sparkles_line)
         }
     }
 }
@@ -292,8 +296,8 @@ private fun Story(w: Wrapped, vm: AppViewModel) {
                 }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("UNISON WRAPPED", style = Type.Caption, color = Color.White.copy(alpha = 0.75f), modifier = Modifier.weight(1f).padding(start = 6.dp))
-                IconBtn(R.drawable.ic_close_line, "Fermer", nav.back, tint = Color.White)
+                Text(stringResource(R.string.unison_wrapped), style = Type.Caption, color = Color.White.copy(alpha = 0.75f), modifier = Modifier.weight(1f).padding(start = 6.dp))
+                IconBtn(R.drawable.ic_close_line, stringResource(R.string.close), nav.back, tint = Color.White)
             }
         }
     }
@@ -336,29 +340,29 @@ private fun Kicker(text: String, delayMs: Int = 0) =
 
 @Composable
 private fun IntroSlide(w: Wrapped) {
-    Reveal(0) { Text(if (w.period.isYear) "TON ANNÉE" else "TON MOIS", style = Type.Label, color = WrappedSoft) }
+    Reveal(0) { Text(if (w.period.isYear) stringResource(R.string.your_year) else stringResource(R.string.your_month), style = Type.Label, color = WrappedSoft) }
     Spacer(Modifier.height(10.dp))
-    Reveal(250) { Text("en musique", style = WrappedType.Mid, color = Color.White) }
+    Reveal(250) { Text(stringResource(R.string.in_music), style = WrappedType.Mid, color = Color.White) }
     Spacer(Modifier.height(18.dp))
     Reveal(650) { Text(w.period.short.replaceFirstChar { it.uppercase() }, style = WrappedType.Display, color = Color.White, textAlign = Centered) }
     if (!w.period.isYear) Reveal(900) { Text("${w.period.year}", style = WrappedType.Big, color = WrappedSoft) }
     Spacer(Modifier.height(36.dp))
     val pulse by rememberInfiniteTransition(label = "souffle").animateFloat(0.4f, 1f, infiniteRepeatable(tween(1_100), androidx.compose.animation.core.RepeatMode.Reverse), label = "alpha")
-    Reveal(1500) { Text("Touche pour continuer", style = Type.Body, color = Color.White, modifier = Modifier.graphicsLayer { alpha = pulse }) }
+    Reveal(1500) { Text(stringResource(R.string.tap_to_continue), style = Type.Body, color = Color.White, modifier = Modifier.graphicsLayer { alpha = pulse }) }
 }
 
 @Composable
 private fun MinutesSlide(w: Wrapped) {
-    Kicker(if (w.period.isYear) "En ${w.period.year}, tu as écouté" else "En ${w.period.short}, tu as écouté")
+    Kicker(stringResource(R.string.in_you_listened_to, w.period.short))
     Spacer(Modifier.height(10.dp))
     CountUp(w.minutes, WrappedType.Display.copy(fontSize = 72.sp))
-    Reveal(700) { Text("minutes de musique", style = WrappedType.Mid, color = Color.White, textAlign = Centered) }
+    Reveal(700) { Text(stringResource(R.string.minutes_of_music), style = WrappedType.Mid, color = Color.White, textAlign = Centered) }
     Spacer(Modifier.height(22.dp))
     Reveal(2_100) { Text(WrappedStats.funFact(w.minutes), style = WrappedType.Lead, color = WrappedSoft, textAlign = Centered) }
     Spacer(Modifier.height(10.dp))
     Reveal(2_500) {
         Text(
-            "${WrappedStats.plural(w.plays, "écoute")} · ${WrappedStats.plural(w.distinctTracks, "titre")} différent${if (w.distinctTracks > 1) "s" else ""}",
+            "${WrappedStats.playsLabel(w.plays)} · ${trn(R.plurals.n_different_tracks, w.distinctTracks)}",
             style = Type.Body, color = WrappedSoft, textAlign = Centered,
         )
     }
@@ -367,7 +371,7 @@ private fun MinutesSlide(w: Wrapped) {
 @Composable
 private fun TopArtistSlide(w: Wrapped) {
     val a = w.topArtists.first()
-    Kicker(if (w.period.isYear) "Ton artiste de l'année" else "Ton artiste du mois")
+    Kicker(if (w.period.isYear) stringResource(R.string.your_artist_of_the_year) else stringResource(R.string.your_artist_of_the_month))
     Spacer(Modifier.height(22.dp))
     Reveal(300) {
         Box(contentAlignment = Alignment.Center) {
@@ -378,12 +382,12 @@ private fun TopArtistSlide(w: Wrapped) {
     Spacer(Modifier.height(24.dp))
     Reveal(900) { Text(a.name, style = WrappedType.Big, color = Color.White, textAlign = Centered, maxLines = 2, overflow = TextOverflow.Ellipsis) }
     Spacer(Modifier.height(8.dp))
-    Reveal(1_300) { Text("${WrappedStats.plural(a.plays, "écoute")} · ${spaced(a.minutes)} min", style = WrappedType.Lead, color = WrappedSoft) }
+    Reveal(1_300) { Text("${WrappedStats.playsLabel(a.plays)} · ${spaced(a.minutes)} min", style = WrappedType.Lead, color = WrappedSoft) }
 }
 
 @Composable
 private fun ArtistsSlide(w: Wrapped) {
-    Kicker("Ton top artistes")
+    Kicker(stringResource(R.string.your_top_artists))
     Spacer(Modifier.height(20.dp))
     w.topArtists.forEachIndexed { i, a ->
         Reveal(250 + i * 220, rise = 36.dp, modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
@@ -393,7 +397,7 @@ private fun ArtistsSlide(w: Wrapped) {
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(a.name, style = Type.Title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(WrappedStats.plural(a.plays, "écoute"), style = Type.Body, color = WrappedSoft)
+                    Text(WrappedStats.playsLabel(a.plays), style = Type.Body, color = WrappedSoft)
                 }
             }
         }
@@ -403,7 +407,7 @@ private fun ArtistsSlide(w: Wrapped) {
 @Composable
 private fun TopTrackSlide(w: Wrapped) {
     val t = w.topTracks.first()
-    Kicker("Le titre que tu n'as pas pu lâcher")
+    Kicker(stringResource(R.string.the_track_you_couldnt_let_go_of))
     Spacer(Modifier.height(22.dp))
     Reveal(300) { Cover(t.track.cover, 230.dp, shape = RoundedCornerShape(20.dp)) }
     Spacer(Modifier.height(22.dp))
@@ -412,7 +416,7 @@ private fun TopTrackSlide(w: Wrapped) {
     Spacer(Modifier.height(14.dp))
     Reveal(1_300) {
         Text(
-            "${t.plays} fois", style = Type.Label, color = Color.Black,
+            trn(R.plurals.n_times, t.plays), style = Type.Label, color = Color.Black,
             modifier = Modifier.clip(Radius.Pill).background(Color.White).padding(horizontal = 14.dp, vertical = 6.dp),
         )
     }
@@ -420,7 +424,7 @@ private fun TopTrackSlide(w: Wrapped) {
 
 @Composable
 private fun TracksSlide(w: Wrapped) {
-    Kicker("Tes titres préférés")
+    Kicker(stringResource(R.string.your_favorite_tracks))
     Spacer(Modifier.height(20.dp))
     w.topTracks.forEachIndexed { i, t ->
         Reveal(250 + i * 220, rise = 36.dp, modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
@@ -439,7 +443,7 @@ private fun TracksSlide(w: Wrapped) {
 
 @Composable
 private fun HoursSlide(w: Wrapped) {
-    Kicker("Tu écoutes surtout")
+    Kicker(stringResource(R.string.you_mostly_listen))
     Spacer(Modifier.height(8.dp))
     Reveal(300) { Text(WrappedStats.hourLabel(w.peakHour), style = WrappedType.Display, color = Color.White) }
     Reveal(550) { Text(WrappedStats.dayPart(w.peakHour).label, style = WrappedType.Mid, color = Color.White) }
@@ -452,21 +456,21 @@ private fun HoursSlide(w: Wrapped) {
 
 @Composable
 private fun DaysSlide(w: Wrapped) {
-    Kicker("Ton jour favori")
+    Kicker(stringResource(R.string.your_favorite_day))
     Spacer(Modifier.height(8.dp))
     Reveal(300) { Text(WrappedStats.dayName(w.peakWeekday).replaceFirstChar { it.uppercase() }, style = WrappedType.Display.copy(fontSize = 52.sp), color = Color.White) }
     Spacer(Modifier.height(26.dp))
     BarChart(
         w.weekdays.map { it.toLong() }, highlight = w.peakWeekday.value - 1, accent = Color(0xFFFFD93D), modifier = Modifier.fillMaxWidth(), height = 130.dp,
-        labels = { "LMMJVSD"[it].toString() },
+        labels = { WrappedStats.dayInitial(DayOfWeek.of(it + 1)) },
     )
     Spacer(Modifier.height(26.dp))
-    Reveal(1_400) { Text("${WrappedStats.plural(w.activeDays, "jour")} d'écoute", style = WrappedType.Lead, color = Color.White, textAlign = Centered) }
-    if (w.longestStreak >= 2) Reveal(1_650) { Text("Ta plus longue série : ${w.longestStreak} jours d'affilée", style = Type.Body, color = WrappedSoft, textAlign = Centered) }
+    Reveal(1_400) { Text(trn(R.plurals.n_days_of_listening, w.activeDays), style = WrappedType.Lead, color = Color.White, textAlign = Centered) }
+    if (w.longestStreak >= 2) Reveal(1_650) { Text(stringResource(R.string.your_longest_streak_days_in_a_row, w.longestStreak), style = Type.Body, color = WrappedSoft, textAlign = Centered) }
     w.busiestDay?.let { d ->
         Reveal(1_900) {
             Text(
-                "Record : le ${WrappedPeriod.day(d)}, ${spaced(w.busiestDayMinutes)} min",
+                stringResource(R.string.record_min, WrappedPeriod.day(d), spaced(w.busiestDayMinutes)),
                 style = Type.Body, color = WrappedSoft, textAlign = Centered,
             )
         }
@@ -475,32 +479,32 @@ private fun DaysSlide(w: Wrapped) {
 
 @Composable
 private fun DiscoverSlide(w: Wrapped) {
-    Kicker("Ta curiosité t'a mené vers")
+    Kicker(stringResource(R.string.your_curiosity_led_you_to))
     Spacer(Modifier.height(10.dp))
     CountUp(w.newArtists.toLong(), WrappedType.Display.copy(fontSize = 84.sp))
-    Reveal(700) { Text(if (w.newArtists > 1) "nouveaux artistes" else "nouvel artiste", style = WrappedType.Mid, color = Color.White) }
+    Reveal(700) { Text(trn(R.plurals.n_new_artists, w.newArtists), style = WrappedType.Mid, color = Color.White) }
     Spacer(Modifier.height(18.dp))
-    Reveal(1_900) { Text("sur ${w.distinctArtists} artistes écoutés ${w.period.during}", style = WrappedType.Lead, color = WrappedSoft, textAlign = Centered) }
+    Reveal(1_900) { Text(trn(R.plurals.n_out_of_artists_you_listened_to, w.distinctArtists, w.period.during), style = WrappedType.Lead, color = WrappedSoft, textAlign = Centered) }
 }
 
 @Composable
 private fun MonthsSlide(w: Wrapped) {
     val best = w.monthlyMinutes.indices.maxByOrNull { w.monthlyMinutes[it] } ?: 0
-    Kicker("Ton mois d'or")
+    Kicker(stringResource(R.string.your_golden_month))
     Spacer(Modifier.height(8.dp))
-    Reveal(300) { Text(WrappedPeriod.MONTHS[best].replaceFirstChar { it.uppercase() }, style = WrappedType.Display.copy(fontSize = 52.sp), color = Color.White) }
-    Reveal(600) { Text("${spaced(w.monthlyMinutes[best])} minutes", style = WrappedType.Lead, color = WrappedSoft) }
+    Reveal(300) { Text(WrappedPeriod.monthName(best + 1).replaceFirstChar { it.uppercase() }, style = WrappedType.Display.copy(fontSize = 52.sp), color = Color.White) }
+    Reveal(600) { Text(stringResource(R.string.minutes, spaced(w.monthlyMinutes[best])), style = WrappedType.Lead, color = WrappedSoft) }
     Spacer(Modifier.height(26.dp))
     BarChart(
         w.monthlyMinutes, highlight = best, accent = Color(0xFF3EC5FF), modifier = Modifier.fillMaxWidth(), height = 150.dp,
-        labels = { "JFMAMJJASOND"[it].toString() },
+        labels = { WrappedStats.monthInitial(it + 1) },
     )
 }
 
 @Composable
 private fun PersonaSlide(w: Wrapped) {
     val p = w.persona
-    Kicker("Ton profil d'auditeur")
+    Kicker(stringResource(R.string.your_listener_profile))
     Spacer(Modifier.height(24.dp))
     val spin by rememberInfiniteTransition(label = "etoile").animateFloat(0f, 360f, infiniteRepeatable(tween(14_000, easing = LinearEasing)), label = "angle")
     Reveal(300) { Glyph(R.drawable.ic_sparkles_fill, Modifier.graphicsLayer { rotationZ = spin }, tint = Color.White, size = 72.dp) }
@@ -518,14 +522,14 @@ private fun FinalSlide(w: Wrapped, onQuiz: () -> Unit, onShare: () -> Unit, onCl
             Modifier.fillMaxWidth().clip(Radius.Panel).background(Color.Black.copy(alpha = 0.35f)).border(0.5.dp, Color.White.copy(alpha = 0.25f), Radius.Panel).padding(18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("Mon Wrapped · ${w.period.label}", style = Type.Label, color = WrappedSoft)
+            Text(stringResource(R.string.my_wrapped_of_period, w.period.label), style = Type.Label, color = WrappedSoft)
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Cover(a.cover, 64.dp, shape = CircleShape)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(a.name, style = Type.Title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("Artiste n°1", style = Type.Body, color = WrappedSoft)
+                    Text(stringResource(R.string.artist_no_1), style = Type.Body, color = WrappedSoft)
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -542,9 +546,9 @@ private fun FinalSlide(w: Wrapped, onQuiz: () -> Unit, onShare: () -> Unit, onCl
     Spacer(Modifier.height(22.dp))
     Reveal(500, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            PrimaryButton("Défier mes amis", onShare, Modifier.fillMaxWidth(), icon = R.drawable.ic_share_line)
-            GlassButton("Tester mon quiz", onQuiz, Modifier.fillMaxWidth(), icon = R.drawable.ic_sparkles_fill)
-            GlassButton("Fermer", onClose, Modifier.fillMaxWidth(), tint = Ink.Secondary)
+            PrimaryButton(stringResource(R.string.challenge_my_friends), onShare, Modifier.fillMaxWidth(), icon = R.drawable.ic_share_line)
+            GlassButton(stringResource(R.string.try_my_quiz), onQuiz, Modifier.fillMaxWidth(), icon = R.drawable.ic_sparkles_fill)
+            GlassButton(stringResource(R.string.close), onClose, Modifier.fillMaxWidth(), tint = Ink.Secondary)
         }
     }
 }

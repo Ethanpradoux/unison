@@ -1,5 +1,8 @@
 package fr.lulu.unison.youtube
 
+import androidx.annotation.StringRes
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.model.Track
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -8,11 +11,11 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 
-enum class SearchFilter(val label: String, internal val params: String) {
-    SONGS("Titres", "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D"),
-    ALBUMS("Albums", "EgWKAQIYAWoKEAkQChAFEAMQBA%3D%3D"),
-    ARTISTS("Artistes", "EgWKAQIgAWoKEAkQChAFEAMQBA%3D%3D"),
-    PLAYLISTS("Playlists", "EgeKAQQoAEABagoQAxAEEAoQCRAF"),
+enum class SearchFilter(@param:StringRes val label: Int, internal val params: String) {
+    SONGS(R.string.tracks, "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D"),
+    ALBUMS(R.string.albums, "EgWKAQIYAWoKEAkQChAFEAMQBA%3D%3D"),
+    ARTISTS(R.string.artists, "EgWKAQIgAWoKEAkQChAFEAMQBA%3D%3D"),
+    PLAYLISTS(R.string.playlists, "EgeKAQQoAEABagoQAxAEEAoQCRAF"),
 }
 
 /** Ce que YouTube Music propose autour d'un titre, avis par avis (voir [fr.lulu.unison.library.Recommend]). */
@@ -70,7 +73,7 @@ suspend fun MusicCatalog.fullCollection(browseId: String): CollectionPage {
 const val MAX_PAGES = 200
 
 /** La session YouTube manque ou n'est plus valable. */
-class YouTubeSignedOutException : Exception("Ta session YouTube n'est plus valable : déconnecte puis reconnecte ton compte.")
+class YouTubeSignedOutException : Exception(tr(R.string.your_youtube_session_is_no_longer_valid))
 
 /**
  * Catalogue YouTube Music. Le JSON est déjà décodé hors du fil principal ; sa lecture par [YtParser] (des

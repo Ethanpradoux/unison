@@ -1,5 +1,6 @@
 package fr.lulu.unison.ui.screens
 
+import androidx.compose.ui.res.stringResource
 import fr.lulu.unison.BuildConfig
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import android.accounts.Account
@@ -89,12 +90,11 @@ fun YouTubeAccountPanel(vm: AppViewModel) {
         val current = login
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(current?.account ?: "Tes playlists et les titres réservés aux adultes", style = Type.Row, color = Ink.Primary)
+                Text(current?.account ?: stringResource(R.string.your_playlists_and_age_restricted), style = Type.Row, color = Ink.Primary)
                 Text(
                     when {
-                        current != null -> "Connecté : sert aux titres que YouTube réserve aux adultes, et à importer tes playlists quand tu le demandes"
-                        else -> "Importe tes playlists, et écoute les titres que YouTube réserve aux comptes majeurs. La connexion passe par microG RE : " +
-                            "Unison ne voit jamais ton mot de passe."
+                        current != null -> stringResource(R.string.connected_used_for_tracks_youtube)
+                        else -> stringResource(R.string.import_your_playlists_and_listen_to)
                     },
                     style = Type.Caption, color = Ink.Tertiary,
                 )
@@ -107,25 +107,25 @@ fun YouTubeAccountPanel(vm: AppViewModel) {
         Spacer(Modifier.height(12.dp))
         when {
             current != null -> {
-                PrimaryButton("Importer mes playlists", import, Modifier.fillMaxWidth(), icon = R.drawable.ic_import_line)
+                PrimaryButton(stringResource(R.string.import_my_playlists), import, Modifier.fillMaxWidth(), icon = R.drawable.ic_import_line)
                 Spacer(Modifier.height(10.dp))
-                GlassButton("Déconnecter", vm::signOutYouTube, Modifier.fillMaxWidth())
+                GlassButton(stringResource(R.string.disconnect), vm::signOutYouTube, Modifier.fillMaxWidth())
             }
             microG != MicroGState.Installed -> YouTubeConnect(vm, thenPlaylists = false)
-            else -> GlassButton("Se connecter avec microG", connect, Modifier.fillMaxWidth(), enabled = signIn == YouTubeSignIn.Idle)
+            else -> GlassButton(stringResource(R.string.sign_in_with_microg), connect, Modifier.fillMaxWidth(), enabled = signIn == YouTubeSignIn.Idle)
         }
     }
 
     if (offer) Sheet(vm::declineYouTubeImport) {
         Column(Modifier.padding(horizontal = 22.dp, vertical = 8.dp)) {
-            Text("Compte connecté", style = Type.Heading, color = Ink.Primary)
+            Text(stringResource(R.string.account_connected), style = Type.Heading, color = Ink.Primary)
             Text(
-                "Veux-tu importer tes playlists et tes titres aimés de YouTube Music ? Tu choisiras lesquels.",
+                stringResource(R.string.do_you_want_to_import_your_youtube),
                 style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(top = 4.dp, bottom = 18.dp),
             )
-            PrimaryButton("Choisir mes playlists", import, Modifier.fillMaxWidth(), icon = R.drawable.ic_import_line)
+            PrimaryButton(stringResource(R.string.choose_my_playlists), import, Modifier.fillMaxWidth(), icon = R.drawable.ic_import_line)
             Spacer(Modifier.height(10.dp))
-            GlassButton("Plus tard", vm::declineYouTubeImport, Modifier.fillMaxWidth())
+            GlassButton(stringResource(R.string.later), vm::declineYouTubeImport, Modifier.fillMaxWidth())
         }
     }
 }
@@ -153,19 +153,19 @@ internal fun ConnectSteps(vm: AppViewModel, thenPlaylists: Boolean) {
     val signedIn = login != null
     Column(Modifier.fillMaxWidth()) {
         ConnectStep(
-            1, "Installer microG RE",
+            1, stringResource(R.string.install_microg_re),
             when (val s = state) {
-                MicroGState.Absent -> size?.let { "${it / 1_000_000} Mo, depuis sa page officielle" } ?: "Depuis sa page officielle"
-                is MicroGState.Downloading -> "Téléchargement et vérification…"
-                MicroGState.NeedsPermission -> "Android demande d'abord d'autoriser Unison à installer des apps"
-                MicroGState.Installing -> "Confirme l'installation quand Android le demande"
-                MicroGState.Installed -> "Installé"
+                MicroGState.Absent -> size?.let { stringResource(R.string.mb_from_its_official_page, it / 1_000_000) } ?: stringResource(R.string.from_its_official_page)
+                is MicroGState.Downloading -> stringResource(R.string.downloading_and_verifying)
+                MicroGState.NeedsPermission -> stringResource(R.string.android_first_asks_you_to_allow_unison)
+                MicroGState.Installing -> stringResource(R.string.confirm_the_installation_when_android)
+                MicroGState.Installed -> stringResource(R.string.installed)
                 is MicroGState.Failed -> s.message
             },
             done = ready || signedIn, now = !ready && !signedIn, progress = (state as? MicroGState.Downloading)?.progress,
         )
-        ConnectStep(2, "Choisir ton compte Google", login?.account ?: "Unison ne voit jamais ton mot de passe", done = signedIn, now = ready && !signedIn)
-        if (thenPlaylists) ConnectStep(3, "Choisir tes playlists", "Rien n'est importé sans ton accord", done = false, now = signedIn)
+        ConnectStep(2, stringResource(R.string.choose_your_google_account), login?.account ?: stringResource(R.string.unison_never_sees_your_password), done = signedIn, now = ready && !signedIn)
+        if (thenPlaylists) ConnectStep(3, stringResource(R.string.choose_your_playlists), stringResource(R.string.nothing_is_imported_without_your), done = false, now = signedIn)
     }
 }
 
@@ -181,21 +181,21 @@ internal fun ConnectButtons(vm: AppViewModel, onUseLink: (() -> Unit)? = null) {
     Column(wide) {
         when (state) {
             MicroGState.Absent ->
-                if (BuildConfig.FOSS) PrimaryButton("Ouvrir la page de microG", { runCatching { browser.openUri(MicroGRelease.PAGE) } }, wide)
-                else PrimaryButton("Installer microG RE", vm.microG::install, wide)
-            is MicroGState.Downloading -> GlassButton("Annuler", vm.microG::cancel, wide)
-            MicroGState.NeedsPermission -> PrimaryButton("Autoriser", { context.startActivity(vm.microG.permissionIntent()) }, wide)
-            MicroGState.Installing -> GlassButton("Installation…", {}, wide, enabled = false)
+                if (BuildConfig.FOSS) PrimaryButton(stringResource(R.string.open_the_microg_page), { runCatching { browser.openUri(MicroGRelease.PAGE) } }, wide)
+                else PrimaryButton(stringResource(R.string.install_microg_re), vm.microG::install, wide)
+            is MicroGState.Downloading -> GlassButton(stringResource(R.string.cancel), vm.microG::cancel, wide)
+            MicroGState.NeedsPermission -> PrimaryButton(stringResource(R.string.allow), { context.startActivity(vm.microG.permissionIntent()) }, wide)
+            MicroGState.Installing -> GlassButton(stringResource(R.string.installing), {}, wide, enabled = false)
             MicroGState.Installed ->
-                if (signIn != YouTubeSignIn.Idle) GlassButton("Connexion…", {}, wide, enabled = false)
-                else PrimaryButton("Choisir mon compte", connect, wide)
+                if (signIn != YouTubeSignIn.Idle) GlassButton(stringResource(R.string.signing_in), {}, wide, enabled = false)
+                else PrimaryButton(stringResource(R.string.choose_my_account), connect, wide)
             is MicroGState.Failed -> {
-                PrimaryButton("Réessayer", vm.microG::install, wide)
+                PrimaryButton(stringResource(R.string.try_again), vm.microG::install, wide)
                 Spacer(Modifier.height(10.dp))
-                GlassButton("Ouvrir la page de microG", { runCatching { browser.openUri(MicroGRelease.PAGE) } }, wide)
+                GlassButton(stringResource(R.string.open_the_microg_page), { runCatching { browser.openUri(MicroGRelease.PAGE) } }, wide)
             }
         }
-        if (onUseLink != null && state != MicroGState.Installed) TextButton("Utiliser plutôt un lien", onUseLink, wide.padding(top = 4.dp))
+        if (onUseLink != null && state != MicroGState.Installed) TextButton(stringResource(R.string.use_a_link_instead), onUseLink, wide.padding(top = 4.dp))
     }
 }
 

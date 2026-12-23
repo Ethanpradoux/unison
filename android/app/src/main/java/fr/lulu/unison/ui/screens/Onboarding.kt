@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -74,6 +75,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import fr.lulu.unison.i18n.tr
+import fr.lulu.unison.i18n.trn
 import fr.lulu.unison.update.GITHUB_RELEASES
 import fr.lulu.unison.importer.ImportUi
 import fr.lulu.unison.library.Recommend
@@ -136,7 +139,7 @@ fun OnboardingScreen(flow: OnboardingFlow, onb: OnboardingViewModel, vm: AppView
             if (step !in listOf(OnboardingStep.WELCOME, OnboardingStep.FOSS, OnboardingStep.UPDATES, OnboardingStep.DONE)) {
                 // Dans l'étape d'une source, on revient au choix des sources.
                 val inSource = step == OnboardingStep.IMPORT && from != null && importing == ImportUi.Idle
-                StepBar(flow, step, if (inSource) "Retour" else "Passer") { if (inSource) from = null else onb.skip() }
+                StepBar(flow, step, if (inSource) stringResource(R.string.back) else stringResource(R.string.skip)) { if (inSource) from = null else onb.skip() }
             }
             AnimatedContent(
                 step to account,
@@ -177,7 +180,7 @@ private fun StepBar(flow: OnboardingFlow, step: OnboardingStep, action: String, 
         UnisonRings(Modifier.width(42.dp).aspectRatio(RINGS_RATIO))
         Box(
             Modifier.weight(1f).padding(horizontal = 14.dp).height(4.dp).clip(Radius.Pill).background(Ink.FillStrong)
-                .semantics { contentDescription = "Étape $index sur ${steps.size}" },
+                .semantics { contentDescription = tr(R.string.step_of, index, steps.size) },
         ) { Box(Modifier.fillMaxWidth(progress).height(4.dp).clip(Radius.Pill).background(Ink.Accent)) }
         TextButton(action, onAction)
     }
@@ -246,13 +249,13 @@ private fun WelcomeStep(vm: AppViewModel, returning: Boolean, onStart: () -> Uni
                 UnisonRings(Modifier.width(230.dp).aspectRatio(RINGS_RATIO)) { clock.value }
                 Spacer(Modifier.height(36.dp))
                 Column(Modifier.rise({ clock.value }, 0.45f, 0.75f)) {
-                    if (returning) Heading(Onboarding.backTitle(profile?.name.orEmpty(), Build.MODEL), "Du nouveau : choisis l'allure de ton lecteur.", centered = true)
-                    else Heading("Bienvenue sur Unison", "Ta musique, seul ou à plusieurs.", centered = true)
+                    if (returning) Heading(Onboarding.backTitle(profile?.name.orEmpty(), Build.MODEL), stringResource(R.string.whats_new_choose_how_your_player_looks), centered = true)
+                    else Heading(stringResource(R.string.welcome_to_unison), stringResource(R.string.your_music_alone_or_together), centered = true)
                 }
             }
             Column(Modifier.rise({ clock.value }, 0.62f, 0.95f).padding(bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                PrimaryButton("Commencer", onStart, Modifier.fillMaxWidth())
-                if (!BuildConfig.FOSS && session == null && !returning) TextButton("J'ai déjà un compte Unison", onAccount, Modifier.padding(top = 4.dp)) else Spacer(Modifier.height(12.dp))
+                PrimaryButton(stringResource(R.string.get_started), onStart, Modifier.fillMaxWidth())
+                if (!BuildConfig.FOSS && session == null && !returning) TextButton(stringResource(R.string.i_already_have_a_unison_account), onAccount, Modifier.padding(top = 4.dp)) else Spacer(Modifier.height(12.dp))
             }
         }
     }
@@ -263,7 +266,7 @@ private fun AccountStep(vm: AppViewModel, onBack: () -> Unit, onSignedIn: () -> 
     val session by vm.account.session.collectAsStateWithLifecycle()
     LaunchedEffect(session != null) { if (session != null) onSignedIn() }
     Column(Modifier.fillMaxSize()) {
-        TopBar("Compte Unison", onBack = onBack)
+        TopBar(stringResource(R.string.unison_account), onBack = onBack)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.Gutter).padding(bottom = 24.dp)) { UnisonAccountPanel(vm) }
     }
 }
@@ -276,18 +279,18 @@ private fun FossStep(onNext: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = Space.Gutter)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Spacer(Modifier.height(32.dp))
-            Heading("Tu as la version FOSS", "Sans aucune bibliothèque propriétaire.")
+            Heading(stringResource(R.string.you_have_the_foss_version), stringResource(R.string.without_any_proprietary_library))
             Spacer(Modifier.height(20.dp))
-            FossPoint("Pas de compte, pas de serveur Unison", "Ta bibliothèque reste sur ton téléphone. La musique, les paroles et les imports passent par des services en ligne.")
-            FossPoint("Pas de Nearby", "La synchro avec Nearby ne fonctionnera pas.")
-            FossPoint("Pas de compte Unison", "La synchro entre appareils n'est pas disponible, et la sauvegarde de ta bibliothèque avec un compte Unison ne fonctionnera pas non plus.")
+            FossPoint(stringResource(R.string.no_account_no_unison_server), stringResource(R.string.your_library_stays_on_your_phone_music))
+            FossPoint(stringResource(R.string.no_nearby), stringResource(R.string.syncing_with_nearby_wont_work))
+            FossPoint(stringResource(R.string.no_unison_account), stringResource(R.string.syncing_between_devices_isnt_available))
         }
         Text(
-            "Tu as besoin de ces fonctionnalités ? Sinon, passe à la suite.", style = Type.Body, color = Ink.Secondary,
+            stringResource(R.string.need_these_features_if_not_just_move), style = Type.Body, color = Ink.Secondary,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
         )
-        GlassButton("Télécharger la version GitHub", { runCatching { browser.openUri(GITHUB_RELEASES) } }, Modifier.fillMaxWidth())
-        PrimaryButton("Passer à la suite", onNext, Modifier.fillMaxWidth().padding(vertical = 12.dp))
+        GlassButton(stringResource(R.string.download_the_github_version), { runCatching { browser.openUri(GITHUB_RELEASES) } }, Modifier.fillMaxWidth())
+        PrimaryButton(stringResource(R.string.move_on), onNext, Modifier.fillMaxWidth().padding(vertical = 12.dp))
     }
 }
 
@@ -306,12 +309,12 @@ private fun UpdatesStep(vm: AppViewModel, onNext: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = Space.Gutter)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Spacer(Modifier.height(32.dp))
-            Heading("Mises à jour automatiques ?", "Unison peut chercher les nouvelles versions sur GitHub et te proposer de les installer.")
+            Heading(stringResource(R.string.automatic_updates_question), stringResource(R.string.unison_can_look_for_new_versions_on))
             Spacer(Modifier.height(20.dp))
-            FossPoint("À savoir", "Ces mises à jour ne passent pas par les vérifications de F-Droid. Tu pourras changer d'avis dans les réglages, page À propos.")
+            FossPoint(stringResource(R.string.good_to_know), stringResource(R.string.these_updates_dont_go_through_f_droids))
         }
-        GlassButton("Activer", { choose(true) }, Modifier.fillMaxWidth())
-        GlassButton("Ne pas activer", { choose(false) }, Modifier.fillMaxWidth().padding(vertical = 12.dp))
+        GlassButton(stringResource(R.string.turn_on), { choose(true) }, Modifier.fillMaxWidth())
+        GlassButton(stringResource(R.string.dont_turn_on), { choose(false) }, Modifier.fillMaxWidth().padding(vertical = 12.dp))
     }
 }
 
@@ -330,27 +333,27 @@ private fun ProfileStep(vm: AppViewModel, onNext: () -> Unit) {
             Spacer(Modifier.height(12.dp))
             Avatar(name, color, size = 92.dp)
             Spacer(Modifier.height(16.dp))
-            Heading("C'est toi ?", "Tes amis verront ce nom en écoutant avec toi.", centered = true)
-            FieldLabel("Ton nom")
-            InputField(name, { name = it.take(24) }, "Nom affiché", R.drawable.ic_user_line, ImeAction.Done, onSubmit = done)
-            FieldLabel("Ta couleur")
+            Heading(stringResource(R.string.is_this_you), stringResource(R.string.your_friends_will_see_this_name_when), centered = true)
+            FieldLabel(stringResource(R.string.your_name))
+            InputField(name, { name = it.take(24) }, stringResource(R.string.display_name), R.drawable.ic_user_line, ImeAction.Done, onSubmit = done)
+            FieldLabel(stringResource(R.string.your_color))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 AvatarColors.forEachIndexed { i, c ->
                     Box(
                         Modifier.weight(1f, fill = false).padding(2.dp).size(36.dp).clip(CircleShape).background(Color(c))
                             .then(if (c == color) Modifier.border(3.dp, Ink.Canvas, CircleShape).border(1.5.dp, Color.White, CircleShape) else Modifier)
-                            .semantics { role = Role.RadioButton; selected = c == color; contentDescription = "Couleur ${i + 1}" }
+                            .semantics { role = Role.RadioButton; selected = c == color; contentDescription = tr(R.string.color_number, i + 1) }
                             .pressable { color = c },
                     )
                 }
             }
-            FieldLabel("Qualité du son")
+            FieldLabel(stringResource(R.string.sound_quality))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Quality.entries.forEach { q -> Chip(q.label, settings.quality == q, onClick = { vm.setQuality(q) }) }
             }
             Spacer(Modifier.height(16.dp))
         }
-        PrimaryButton("Continuer", done, Modifier.fillMaxWidth().padding(vertical = 12.dp))
+        PrimaryButton(stringResource(R.string.continue_button), done, Modifier.fillMaxWidth().padding(vertical = 12.dp))
     }
 }
 
@@ -364,14 +367,14 @@ private fun PlayerStep(vm: AppViewModel, onb: OnboardingViewModel, last: Boolean
     val full = picked ?: settings.fullCover
     Column(Modifier.fillMaxSize().padding(horizontal = Space.Gutter)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-            Heading("Ton lecteur", "Comment veux-tu voir les pochettes ?")
+            Heading(stringResource(R.string.your_player), stringResource(R.string.how_do_you_want_to_see_covers))
             PlayerCoverChoice(full, onPick = onb::pickCover, Modifier.padding(top = 24.dp))
             Text(
-                "Tu pourras changer d'avis dans les réglages, page Apparence.", style = Type.Body, color = Ink.Tertiary,
+                stringResource(R.string.you_can_change_your_mind_in_settings), style = Type.Body, color = Ink.Tertiary,
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
             )
         }
-        PrimaryButton(if (last) "C'est parti" else "Continuer", { vm.setFullCover(full); onb.next() }, Modifier.fillMaxWidth().padding(vertical = 12.dp))
+        PrimaryButton(if (last) stringResource(R.string.lets_go) else stringResource(R.string.continue_button), { vm.setFullCover(full); onb.next() }, Modifier.fillMaxWidth().padding(vertical = 12.dp))
     }
 }
 
@@ -405,15 +408,15 @@ private fun ImportStep(vm: AppViewModel, from: ImportFrom?, onFrom: (ImportFrom?
                     ImportFrom.YOUTUBE -> YouTubeStep(vm, onUseLink = { onFrom(ImportFrom.LINK) })
                     ImportFrom.LINK -> LinkStep(vm)
                     ImportFrom.FILE -> SourceStep(
-                        "Importer un fichier", "Pour Spotify, Apple Music et les autres.",
-                        buttons = { PrimaryButton("Choisir le fichier", pickFile, Modifier.fillMaxWidth()) },
+                        stringResource(R.string.import_a_file), stringResource(R.string.import_csv_detail_short),
+                        buttons = { PrimaryButton(stringResource(R.string.choose_the_file), pickFile, Modifier.fillMaxWidth()) },
                     ) {
-                        ConnectStep(1, "Exporter ta bibliothèque", "Avec TuneMyMusic, Exportify ou Soundiiz", done = false, now = true)
-                        ConnectStep(2, "Choisir le fichier CSV", "Favoris, playlists et artistes sont repris", done = false, now = true)
+                        ConnectStep(1, stringResource(R.string.export_your_library), stringResource(R.string.with_tunemymusic_exportify_or_soundiiz), done = false, now = true)
+                        ConnectStep(2, stringResource(R.string.choose_the_csv_file), stringResource(R.string.favorites_playlists_and_artists_are), done = false, now = true)
                     }
                 }
             }
-            if (running) PrimaryButton("Continuer pendant l'import", onNext, Modifier.fillMaxWidth().padding(horizontal = Space.Gutter, vertical = 12.dp))
+            if (running) PrimaryButton(stringResource(R.string.continue_during_the_import), onNext, Modifier.fillMaxWidth().padding(horizontal = Space.Gutter, vertical = 12.dp))
         }
     }
 }
@@ -422,13 +425,13 @@ private fun ImportStep(vm: AppViewModel, from: ImportFrom?, onFrom: (ImportFrom?
 private fun Sources(onPick: (ImportFrom) -> Unit, onNext: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = Space.Gutter)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Heading("Tu as déjà des playlists ?", "Unison les reprend, et tu choisis lesquelles.")
+            Heading(stringResource(R.string.already_have_playlists), stringResource(R.string.unison_brings_them_over_and_you_choose))
             Spacer(Modifier.height(20.dp))
-            SourceCard(R.drawable.ic_music_line, Color(0xFFE5344A), "YouTube Music", "Playlists et titres aimés de ton compte") { onPick(ImportFrom.YOUTUBE) }
-            SourceCard(R.drawable.ic_link_line, Color(0xFF7A4BE0), "Un lien", "Playlist YouTube Music ou Deezer") { onPick(ImportFrom.LINK) }
-            SourceCard(R.drawable.ic_import_line, Color(0xFF2F7FD8), "Un fichier CSV", "Spotify, Apple Music et les autres") { onPick(ImportFrom.FILE) }
+            SourceCard(R.drawable.ic_music_line, Color(0xFFE5344A), "YouTube Music", stringResource(R.string.playlists_and_liked_songs_from_your)) { onPick(ImportFrom.YOUTUBE) }
+            SourceCard(R.drawable.ic_link_line, Color(0xFF7A4BE0), stringResource(R.string.a_link), stringResource(R.string.youtube_music_or_deezer_playlist)) { onPick(ImportFrom.LINK) }
+            SourceCard(R.drawable.ic_import_line, Color(0xFF2F7FD8), stringResource(R.string.a_csv_file), stringResource(R.string.spotify_apple_music_and_others)) { onPick(ImportFrom.FILE) }
         }
-        GlassButton("Continuer sans importer", onNext, Modifier.fillMaxWidth().padding(vertical = 12.dp))
+        GlassButton(stringResource(R.string.continue_without_importing), onNext, Modifier.fillMaxWidth().padding(vertical = 12.dp))
     }
 }
 
@@ -453,14 +456,14 @@ private fun YouTubeStep(vm: AppViewModel, onUseLink: () -> Unit) {
     val microG by vm.microG.state.collectAsStateWithLifecycle()
     ImportOnceSignedIn(vm)
     SourceStep(
-        "Connecter YouTube Music",
+        stringResource(R.string.connect_youtube_music),
         when {
-            login != null -> "Ton compte est connecté. Choisis ce que tu veux importer."
-            microG == MicroGState.Installed -> "microG RE est prêt. Il ne reste que ton compte."
-            else -> "Il te manque une petite app gratuite, microG RE. Elle gère la connexion à Google."
+            login != null -> stringResource(R.string.your_account_is_connected_choose_what)
+            microG == MicroGState.Installed -> stringResource(R.string.microg_re_is_ready_all_thats_left)
+            else -> stringResource(R.string.youre_missing_a_small_free_app_microg)
         },
         buttons = {
-            if (login != null) PrimaryButton("Choisir mes playlists", vm::openYouTubeImport, Modifier.fillMaxWidth())
+            if (login != null) PrimaryButton(stringResource(R.string.choose_my_playlists), vm::openYouTubeImport, Modifier.fillMaxWidth())
             else ConnectButtons(vm, onUseLink)
         },
     ) { ConnectSteps(vm, thenPlaylists = true) }
@@ -471,9 +474,9 @@ private fun LinkStep(vm: AppViewModel) {
     var link by rememberSaveable { mutableStateOf("") }
     val submit = { if (link.isNotBlank()) vm.openImportLink(link) }
     SourceStep(
-        "Colle ton lien", "Une playlist publique YouTube Music ou Deezer, ou un profil Deezer public.",
-        buttons = { PrimaryButton("Continuer", submit, Modifier.fillMaxWidth(), enabled = link.isNotBlank()) },
-    ) { InputField(link, { link = it.take(500) }, "Colle le lien ici", R.drawable.ic_link_line, ImeAction.Go, submit) }
+        stringResource(R.string.paste_your_link), stringResource(R.string.import_link_detail_short),
+        buttons = { PrimaryButton(stringResource(R.string.continue_button), submit, Modifier.fillMaxWidth(), enabled = link.isNotBlank()) },
+    ) { InputField(link, { link = it.take(500) }, stringResource(R.string.paste_the_link_here), R.drawable.ic_link_line, ImeAction.Go, submit) }
 }
 
 /** L'étape d'une source : son contenu défile, ses boutons restent en bas. */
@@ -493,8 +496,8 @@ private fun SourceStep(title: String, detail: String, buttons: @Composable () ->
 @Composable
 private fun ImportLine(state: ImportUi) {
     val (text, fraction) = when (state) {
-        is ImportUi.Fetching -> "Import en cours · ${state.done} playlist${if (state.done > 1) "s" else ""} sur ${state.total}" to state.done.toFloat() / state.total.coerceAtLeast(1)
-        is ImportUi.Running -> "Import en cours · ${state.done} titres sur ${state.total}" to state.done.toFloat() / state.total.coerceAtLeast(1)
+        is ImportUi.Fetching -> trn(R.plurals.n_importing_of_playlists, state.done, state.total) to state.done.toFloat() / state.total.coerceAtLeast(1)
+        is ImportUi.Running -> stringResource(R.string.importing_of_tracks, state.done, state.total) to state.done.toFloat() / state.total.coerceAtLeast(1)
         else -> return
     }
     Text(text, style = Type.Caption, color = Ink.Secondary, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
@@ -521,34 +524,34 @@ private fun ArtistsStep(vm: AppViewModel, onb: OnboardingViewModel) {
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = Space.Gutter)) {
             Heading(
-                "Qui écoutes-tu ?",
+                stringResource(R.string.who_do_you_listen_to),
                 when {
-                    missing <= 0 -> "Parfait. Plus il y en a, mieux c'est."
-                    picks.isEmpty() -> "Choisis au moins $missing artiste${if (missing > 1) "s" else ""} pour préparer ton accueil."
-                    else -> "Encore $missing pour bien démarrer."
+                    missing <= 0 -> stringResource(R.string.perfect_the_more_the_better)
+                    picks.isEmpty() -> trn(R.plurals.n_pick_at_least_artists_to_prepare_your, missing)
+                    else -> stringResource(R.string.more_for_a_good_start, missing)
                 },
             )
-            InputField(query, { query = it.take(80) }, "Chercher un artiste", R.drawable.ic_search_line, ImeAction.Search, onSubmit = {}, modifier = Modifier.padding(top = 14.dp))
+            InputField(query, { query = it.take(80) }, stringResource(R.string.search_for_an_artist), R.drawable.ic_search_line, ImeAction.Search, onSubmit = {}, modifier = Modifier.padding(top = 14.dp))
             ImportLine(importing)
         }
         Box(Modifier.weight(1f)) {
             val found = results
             when {
-                query.isNotBlank() && found is Load.Failed -> Notice("Recherche impossible", detail = found.message, icon = R.drawable.ic_wifi_line, action = "Réessayer", onAction = { onb.search(query) })
+                query.isNotBlank() && found is Load.Failed -> Notice(stringResource(R.string.search_failed), detail = found.message, icon = R.drawable.ic_wifi_line, action = stringResource(R.string.try_again), onAction = { onb.search(query) })
                 query.isNotBlank() && found is Load.Ready ->
-                    if (found.value.isEmpty()) Notice("Aucun artiste trouvé", detail = "Vérifie l'orthographe du nom.", icon = R.drawable.ic_search_line)
+                    if (found.value.isEmpty()) Notice(stringResource(R.string.no_artist_found), detail = stringResource(R.string.check_the_spelling_of_the_name), icon = R.drawable.ic_search_line)
                     else ArtistGrid(found.value, chosen) { onb.toggle(it); query = "" }
                 query.isNotBlank() -> CenterBox(Modifier.fillMaxSize()) { Spinner() }
                 grid.isNotEmpty() -> ArtistGrid(grid, chosen, onb::toggle)
                 loading -> CenterBox(Modifier.fillMaxSize()) { Spinner() }
                 else -> Notice(
-                    "Artistes indisponibles", detail = "Vérifie ta connexion, ou passe : tu pourras les choisir plus tard depuis l'accueil.",
-                    icon = R.drawable.ic_wifi_line, action = "Réessayer", onAction = onb::loadArtists,
+                    stringResource(R.string.artists_unavailable), detail = stringResource(R.string.check_your_connection_or_skip_you_can),
+                    icon = R.drawable.ic_wifi_line, action = stringResource(R.string.try_again), onAction = onb::loadArtists,
                 )
             }
         }
         val button = Modifier.fillMaxWidth().padding(horizontal = Space.Gutter, vertical = 12.dp)
-        if (picks.isEmpty()) GlassButton("Continuer sans choisir", onb::next, button) else PrimaryButton("Continuer (${picks.size})", onb::next, button)
+        if (picks.isEmpty()) GlassButton(stringResource(R.string.continue_without_choosing), onb::next, button) else PrimaryButton(stringResource(R.string.continue_with_count, picks.size), onb::next, button)
     }
 }
 
@@ -609,10 +612,10 @@ private fun DoneStep(vm: AppViewModel, onb: OnboardingViewModel) {
                 Heading(
                     Onboarding.doneTitle(profile?.name.orEmpty(), Build.MODEL),
                     when {
-                        picks.isEmpty() -> "Ton accueil se remplira au fil de tes écoutes."
-                        mix != null -> "Ton premier mix part " + picks.take(2).joinToString(" et ") { Recommend.of(it.title) } + "."
-                        waiting -> "On prépare ton premier mix…"
-                        else -> "Tes mixes arrivent sur l'accueil dans un instant."
+                        picks.isEmpty() -> stringResource(R.string.your_home_screen_will_fill_up_as)
+                        mix != null -> stringResource(R.string.your_first_mix_starts_from, picks.take(2).joinToString(stringResource(R.string.and_between_artists)) { Recommend.of(it.title) })
+                        waiting -> stringResource(R.string.preparing_your_first_mix)
+                        else -> stringResource(R.string.your_mixes_will_arrive_on_the_home)
                     },
                     centered = true,
                 )
@@ -620,12 +623,12 @@ private fun DoneStep(vm: AppViewModel, onb: OnboardingViewModel) {
         }
         Column(Modifier.rise({ clock.value }, 0.62f, 0.95f).padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             when {
-                mix != null -> PrimaryButton("Écouter mon mix", { vm.playHomeMix(mix); onb.close() }, Modifier.fillMaxWidth(), icon = R.drawable.ic_play_fill)
+                mix != null -> PrimaryButton(stringResource(R.string.play_my_mix), { vm.playHomeMix(mix); onb.close() }, Modifier.fillMaxWidth(), icon = R.drawable.ic_play_fill)
                 waiting -> Spinner()
             }
             Spacer(Modifier.height(10.dp))
-            if (mix == null && !waiting) PrimaryButton("Voir l'accueil", onb::close, Modifier.fillMaxWidth())
-            else GlassButton("Voir l'accueil", onb::close, Modifier.fillMaxWidth())
+            if (mix == null && !waiting) PrimaryButton(stringResource(R.string.go_to_home_screen), onb::close, Modifier.fillMaxWidth())
+            else GlassButton(stringResource(R.string.go_to_home_screen), onb::close, Modifier.fillMaxWidth())
         }
     }
 }

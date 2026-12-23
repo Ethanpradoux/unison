@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -51,8 +52,8 @@ import fr.lulu.unison.ui.theme.Type
 @Composable
 internal fun PlayerCoverChoice(full: Boolean, onPick: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.widthIn(max = 360.dp).fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Option("Plein écran", true, full, Modifier.weight(1f)) { onPick(true) }
-        Option("Centrée", false, !full, Modifier.weight(1f)) { onPick(false) }
+        Option(stringResource(R.string.full_screen), true, full, Modifier.weight(1f)) { onPick(true) }
+        Option(stringResource(R.string.centered), false, !full, Modifier.weight(1f)) { onPick(false) }
     }
 }
 

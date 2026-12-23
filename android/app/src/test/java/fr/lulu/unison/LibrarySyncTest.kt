@@ -24,6 +24,8 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 class LibrarySyncTest {
+    init { FileTexts.french() }
+
     @get:Rule val tmp = TemporaryFolder()
 
     @Test fun firstSyncMergesBothSides() {

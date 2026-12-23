@@ -29,6 +29,8 @@ import org.junit.rules.TemporaryFolder
 import kotlin.random.Random
 
 class HomeReplayTest {
+    init { FileTexts.french() }
+
     @get:Rule val folder = TemporaryFolder()
     private val day = 24 * 3_600_000L
     private val now = 400 * day

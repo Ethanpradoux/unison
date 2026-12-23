@@ -1,5 +1,7 @@
 package fr.lulu.unison.source
 
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -18,7 +20,7 @@ import kotlin.coroutines.resumeWithException
 /** Échec d'une requête à une source. */
 sealed class AddonException(message: String) : IOException(message) {
     /** 404 : la source n'a pas ce titre (ou pas de manifest à cette adresse). Ce n'est pas une panne. */
-    class NotFound : AddonException("Introuvable dans la source")
+    class NotFound : AddonException(tr(R.string.not_found_in_the_source))
     /** Panne, délai dépassé, 5xx, 429 persistant : passager. */
     class Unavailable(reason: String) : AddonException(reason)
     /** La source refuse (4xx), répond hors format ou hors limites. */
@@ -53,7 +55,7 @@ class AddonClient(
         withContext(Dispatchers.IO) { fetch(url, maxBytes, retries, maxWaitMs, timeoutMs) }
 
     private suspend fun fetch(url: HttpUrl, maxBytes: Long, retries: Int, maxWaitMs: Long, timeoutMs: Long): String {
-        if (!rule.allows(url)) throw AddonException.Rejected("Adresse refusée par la sécurité des sources")
+        if (!rule.allows(url)) throw AddonException.Rejected(tr(R.string.address_blocked_by_source_security))
         var attempt = 0
         while (true) {
             val request = Request.Builder().url(url).get()
@@ -65,22 +67,22 @@ class AddonClient(
             val response = try {
                 call.await()
             } catch (e: SourceRefusedException) {
-                throw AddonException.Rejected(e.message ?: "Adresse refusée")
+                throw AddonException.Rejected(e.message ?: tr(R.string.address_refused))
             } catch (e: IOException) {
-                throw AddonException.Unavailable("Source injoignable")
+                throw AddonException.Unavailable(tr(R.string.source_unreachable))
             }
             val wait: Long = response.use { r ->
                 when {
                     r.code == 429 || r.code == 503 -> {
-                        if (attempt >= retries) throw AddonException.Unavailable("Source surchargée, réessaie plus tard")
+                        if (attempt >= retries) throw AddonException.Unavailable(tr(R.string.source_overloaded_try_again_later))
                         attempt++
                         retryAfterMs(r.header("Retry-After"))?.coerceIn(250, maxWaitMs) ?: (500L shl (attempt - 1)).coerceAtMost(maxWaitMs)
                     }
                     r.code == 404 -> throw AddonException.NotFound()
-                    r.code in 500..599 -> throw AddonException.Unavailable("La source est en panne (${r.code})")
-                    r.code in 300..399 -> throw AddonException.Rejected("Redirection refusée")
-                    r.code == 401 || r.code == 403 -> throw AddonException.Rejected("Accès refusé par la source (${r.code})")
-                    !r.isSuccessful -> throw AddonException.Rejected("La source refuse la requête (${r.code})")
+                    r.code in 500..599 -> throw AddonException.Unavailable(tr(R.string.the_source_is_down, r.code))
+                    r.code in 300..399 -> throw AddonException.Rejected(tr(R.string.redirect_refused))
+                    r.code == 401 || r.code == 403 -> throw AddonException.Rejected(tr(R.string.access_denied_by_the_source, r.code))
+                    !r.isSuccessful -> throw AddonException.Rejected(tr(R.string.the_source_refuses_the_request, r.code))
                     else -> return readLimited(r, maxBytes)
                 }
             }
@@ -90,15 +92,15 @@ class AddonClient(
 
     private fun readLimited(r: Response, maxBytes: Long): String {
         val body = r.body
-        if (body.contentLength() > maxBytes) throw AddonException.Rejected("Réponse trop volumineuse")
+        if (body.contentLength() > maxBytes) throw AddonException.Rejected(tr(R.string.response_too_large))
         val source = body.source()
         try {
-            if (source.request(maxBytes + 1)) throw AddonException.Rejected("Réponse trop volumineuse")
+            if (source.request(maxBytes + 1)) throw AddonException.Rejected(tr(R.string.response_too_large))
             return source.buffer.readUtf8()
         } catch (e: AddonException) {
             throw e
         } catch (e: IOException) {
-            throw AddonException.Unavailable("Réponse interrompue")
+            throw AddonException.Unavailable(tr(R.string.response_interrupted))
         }
     }
 

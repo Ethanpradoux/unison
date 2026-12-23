@@ -46,6 +46,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -54,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.lulu.unison.R
+import fr.lulu.unison.i18n.trackCountLabel
 import fr.lulu.unison.ui.AppViewModel
 import fr.lulu.unison.ui.LocalBottomInset
 import fr.lulu.unison.ui.LocalNav
@@ -108,9 +110,9 @@ fun MixCard(mixing: Boolean, onPlay: () -> Unit, modifier: Modifier = Modifier) 
         Glyph(R.drawable.ic_sparkles_fill, tint = Color.White, size = 30.dp)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text("Mix", style = Type.Heading, color = Color.White)
+            Text(stringResource(R.string.mix), style = Type.Heading, color = Color.White)
             Text(
-                "Tes favoris, playlists et albums, mélangés", style = Type.Body, color = Color.White.copy(alpha = 0.82f),
+                stringResource(R.string.your_favorites_playlists_and_albums), style = Type.Body, color = Color.White.copy(alpha = 0.82f),
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
         }
@@ -137,7 +139,7 @@ fun LibrarySearchScreen(vm: AppViewModel) {
 
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconBtn(R.drawable.ic_left_line, "Retour", nav.back)
+            IconBtn(R.drawable.ic_left_line, stringResource(R.string.back), nav.back)
             Row(
                 Modifier.weight(1f).height(50.dp).clip(Radius.Item).background(Ink.FillHover).padding(start = 14.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -145,7 +147,7 @@ fun LibrarySearchScreen(vm: AppViewModel) {
                 Glyph(R.drawable.ic_search_line, tint = Ink.Secondary, size = 20.dp)
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (query.isEmpty()) Text("Dans ta bibliothèque…", style = Type.Row, color = Ink.Tertiary)
+                    if (query.isEmpty()) Text(stringResource(R.string.in_your_library), style = Type.Row, color = Ink.Tertiary)
                     BasicTextField(
                         value = query,
                         onValueChange = vm::setLibraryQuery,
@@ -158,7 +160,7 @@ fun LibrarySearchScreen(vm: AppViewModel) {
                     )
                 }
                 if (query.isNotEmpty()) {
-                    IconBtn(R.drawable.ic_close_line, "Effacer", { vm.setLibraryQuery(""); runCatching { requester.requestFocus() } }, size = 42.dp, iconSize = 18.dp, tint = Ink.Secondary)
+                    IconBtn(R.drawable.ic_close_line, stringResource(R.string.clear_text), { vm.setLibraryQuery(""); runCatching { requester.requestFocus() } }, size = 42.dp, iconSize = 18.dp, tint = Ink.Secondary)
                 }
             }
         }
@@ -166,15 +168,15 @@ fun LibrarySearchScreen(vm: AppViewModel) {
         val list = hits
         when {
             list == null -> Notice(
-                "Cherche dans ta bibliothèque",
-                detail = "Un titre, un artiste, un album ou le nom d'une playlist : favoris, playlists, téléchargements et écoutes récentes.",
+                stringResource(R.string.search_your_library_prompt),
+                detail = stringResource(R.string.a_track_an_artist_an_album_or),
                 icon = R.drawable.ic_library_line,
             )
-            list.isEmpty() -> Notice("Rien dans ta bibliothèque", detail = "Aucun de tes titres ne correspond à « $query ».", icon = R.drawable.ic_search_line)
+            list.isEmpty() -> Notice(stringResource(R.string.nothing_in_your_library), detail = stringResource(R.string.none_of_your_tracks_match, query), icon = R.drawable.ic_search_line)
             else -> LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = LocalBottomInset.current + 24.dp)) {
                 item(key = "count") {
                     Text(
-                        if (list.size == 1) "1 titre" else "${list.size} titres",
+                        trackCountLabel(list.size),
                         style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(start = Space.Gutter, bottom = 4.dp),
                     )
                 }

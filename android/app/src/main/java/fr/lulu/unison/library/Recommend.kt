@@ -1,5 +1,7 @@
 package fr.lulu.unison.library
 
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import java.text.Normalizer
 import fr.lulu.unison.youtube.YtParser
 import kotlinx.coroutines.sync.withPermit
@@ -328,12 +330,12 @@ object Recommend {
     private val RETRY_PAUSES_MS = listOf(0L, 3_000L, 12_000L)
 
     /** « Proche d'Angèle », « Proche de Justice ». */
-    fun reason(artist: String): String = "Proche " + of(artist)
+    fun reason(artist: String): String = tr(R.string.similar_to, of(artist))
 
     /** « d'Angèle », « de Justice ». */
     fun of(artist: String): String {
         val first = Normalizer.normalize(artist.trim().take(1), Normalizer.Form.NFD).take(1).lowercase()
-        return if (first.isNotEmpty() && first in "aeiou") "d'$artist" else "de $artist"
+        return if (first.isNotEmpty() && first in "aeiou") tr(R.string.of_artist_vowel, artist) else tr(R.string.of_artist, artist)
     }
 
     /** Faut-il refaire la sélection ? Trop vieille, tirée de bien moins de goûts qu'on n'en connaît, ou la moitié a changé. */

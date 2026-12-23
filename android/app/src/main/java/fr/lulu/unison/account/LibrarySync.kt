@@ -1,5 +1,7 @@
 package fr.lulu.unison.account
 
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.model.Track
 import fr.lulu.unison.wrapped.PlayEventRow
 import kotlinx.coroutines.Dispatchers
@@ -112,7 +114,7 @@ class LibrarySync(
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            _ui.update { it.copy(error = if (e is IOException) "Serveur injoignable. Vérifie ta connexion." else e.message) }
+            _ui.update { it.copy(error = if (e is IOException) tr(R.string.cant_reach_the_server_check_your) else e.message) }
             false
         } finally {
             _ui.update { it.copy(busy = false) }
@@ -466,7 +468,7 @@ class LibrarySync(
         }
     }
 
-    private class Refused(table: String, val code: Int) : IllegalStateException("Le serveur a refusé la synchro ($table, erreur $code)")
+    private class Refused(table: String, val code: Int) : IllegalStateException(tr(R.string.the_server_refused_the_sync_error, table, code))
 
     private companion object {
         const val PAGE = 1000

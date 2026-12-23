@@ -1,5 +1,7 @@
 package fr.lulu.unison.library
 
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.model.Track
 import fr.lulu.unison.source.TrackMatcher
 import kotlinx.coroutines.CancellationException
@@ -343,7 +345,7 @@ class LocalMusic(
                 .replace(Regex("^\\d{1,3}\\s*[-.]\\s+"), "")
             val artist = base.substringBefore(" - ", "").trim()
             val title = if (artist.isEmpty()) base else base.substringAfter(" - ").trim()
-            return artist to title.ifEmpty { "Sans titre" }
+            return artist to title.ifEmpty { tr(R.string.untitled) }
         }
     }
 }

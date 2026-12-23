@@ -34,6 +34,8 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class ImportLinkTest {
+    init { FileTexts.french() }
+
     @Test fun recognisesPlaylistLinks() {
         assertEquals(ImportLink.YouTubePlaylist("PLab_c-1"), ImportLink.parse("Regarde https://music.youtube.com/playlist?list=PLab_c-1&si=x"))
         assertEquals(ImportLink.YouTubePlaylist("PL12"), ImportLink.parse("https://www.youtube.com/watch?v=khnokW3Mw24&list=PL12"))
@@ -68,6 +70,8 @@ class ImportLinkTest {
 }
 
 class DeezerListsTest {
+    init { FileTexts.french() }
+
     private fun withServer(vararg bodies: String, block: suspend (DeezerLists, MockWebServer) -> Unit) = MockWebServer().use { server ->
         bodies.forEach { server.enqueue(MockResponse(body = it)) }
         server.start()

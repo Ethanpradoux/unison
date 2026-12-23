@@ -1,5 +1,7 @@
 package fr.lulu.unison.net
 
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.model.JoinInfo
 import fr.lulu.unison.session.Msg
 import fr.lulu.unison.session.decodeMsg
@@ -43,7 +45,7 @@ class LanHost : HostTransport {
     private var server: WebSocketServer? = null
 
     override suspend fun start(): Pair<String?, Int?> = withContext(Dispatchers.IO) {
-        val ip = localIpv4() ?: throw TransportException("Aucun réseau Wi-Fi ou partage de connexion détecté")
+        val ip = localIpv4() ?: throw TransportException(tr(R.string.no_wi_fi_network_or_hotspot_detected))
         val port = ServerSocket(0).use { it.localPort }
         val started = CompletableDeferred<Unit>()
         val s = object : WebSocketServer(InetSocketAddress(port)) {
@@ -79,7 +81,7 @@ class LanHost : HostTransport {
             withTimeout(5_000) { started.await() }
         } catch (t: Throwable) {
             runCatching { s.stop(200) }
-            throw TransportException("Le serveur de session n'a pas pu démarrer", t)
+            throw TransportException(tr(R.string.the_session_server_couldnt_start), t)
         }
         ip to port
     }
@@ -104,7 +106,7 @@ private class ClientConnection(uri: URI) : Connection {
         override fun onOpen(handshake: ServerHandshake) { opened.complete(Unit) }
         override fun onMessage(message: String) { decodeMsg(message)?.let { incoming.trySend(it) } }
         override fun onClose(code: Int, reason: String?, remote: Boolean) {
-            opened.completeExceptionally(TransportException("Connexion fermée"))
+            opened.completeExceptionally(TransportException(tr(R.string.connection_closed)))
             incoming.close()
         }
         override fun onError(ex: Exception) {
@@ -137,7 +139,7 @@ class LanClient : ClientTransport {
             withTimeout(10_000) { conn.opened.await() }
         } catch (t: Throwable) {
             conn.close()
-            throw TransportException("Impossible de joindre ${info.hostName}. Êtes-vous sur le même Wi-Fi ?", t)
+            throw TransportException(tr(R.string.cant_reach_are_you_on_the_same, info.hostName), t)
         }
         conn
     }

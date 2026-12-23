@@ -1,5 +1,7 @@
 package fr.lulu.unison.source
 
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.net.Inet4Address
@@ -64,15 +66,15 @@ class SourcePolicy(private val debugLocal: Boolean) {
     /** Valide l'adresse saisie par l'utilisateur et la ramène à l'adresse de base de la source. */
     fun checkBase(input: String): BaseCheck {
         var text = input.trim()
-        if (text.isEmpty()) return BaseCheck.Refused("Adresse vide")
-        if (text.length > MAX_URL) return BaseCheck.Refused("Adresse trop longue")
+        if (text.isEmpty()) return BaseCheck.Refused(tr(R.string.empty_address))
+        if (text.length > MAX_URL) return BaseCheck.Refused(tr(R.string.address_too_long))
         if (!text.contains("://")) text = if (thisDeviceRegex.containsMatchIn(text)) "http://$text" else "https://$text"
-        val url = text.toHttpUrlOrNull() ?: return BaseCheck.Refused("Adresse invalide")
-        if (url.username.isNotEmpty() || url.password.isNotEmpty()) return BaseCheck.Refused("Adresse invalide : identifiants interdits dans l'adresse")
+        val url = text.toHttpUrlOrNull() ?: return BaseCheck.Refused(tr(R.string.invalid_address))
+        if (url.username.isNotEmpty() || url.password.isNotEmpty()) return BaseCheck.Refused(tr(R.string.invalid_address_credentials_arent))
         val onDevice = isThisDevice(url.host)
         val devHost = onDevice || (debugLocal && isDevHost(url.host))
-        if (url.scheme != "https" && !devHost) return BaseCheck.Refused("La source doit être en HTTPS, sauf si elle tourne sur ce téléphone (127.0.0.1)")
-        if (isLoopbackOrLinkLocal(url.host) && !devHost) return BaseCheck.Refused("Adresse locale refusée")
+        if (url.scheme != "https" && !devHost) return BaseCheck.Refused(tr(R.string.the_source_must_use_https_unless_it))
+        if (isLoopbackOrLinkLocal(url.host) && !devHost) return BaseCheck.Refused(tr(R.string.local_address_refused))
         val base = normalize(url)
         val local = devHost || (isIpLiteral(url.host) && isPrivateHost(url.host))
         return BaseCheck.Ok(base, HostRule(base.host, local = local, allowHttp = devHost, onDevice = onDevice))

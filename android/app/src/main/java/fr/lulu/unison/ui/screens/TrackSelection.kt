@@ -32,9 +32,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import fr.lulu.unison.R
+import fr.lulu.unison.i18n.trackCountLabel
 import fr.lulu.unison.model.Track
 import fr.lulu.unison.ui.AppViewModel
 import fr.lulu.unison.ui.LocalBottomInset
@@ -94,14 +96,14 @@ fun SelectionTopBar(selection: TrackSelection, selectable: List<Int>) {
     BackHandler { selection.clear() }
     val all = selectable.isNotEmpty() && selection.positions.containsAll(selectable)
     Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconBtn(R.drawable.ic_close_line, "Annuler la sélection", { selection.clear() })
+        IconBtn(R.drawable.ic_close_line, stringResource(R.string.clear_selection), { selection.clear() })
         val n = selection.positions.size
         Text(
-            if (n == 1) "1 titre" else "$n titres",
+            trackCountLabel(n),
             style = Type.Title, color = Ink.Primary, modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
         )
         Text(
-            if (all) "Aucun" else "Tout",
+            if (all) stringResource(R.string.select_no_track) else stringResource(R.string.select_every_track),
             style = Type.Button, color = Ink.Accent,
             modifier = Modifier.clip(Radius.Control).pressable { if (all) selection.clear() else selection.select(selectable) }
                 .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -135,13 +137,13 @@ fun BoxScope.SelectionActions(
                 .horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            SelectionAction(R.drawable.ic_play_fill, "Lire") { done { vm.playAll(chosen) } }
-            SelectionAction(R.drawable.ic_queue_line, "Ensuite") { done { vm.playAllNext(chosen) } }
-            SelectionAction(R.drawable.ic_add_line, "File") { done { vm.addAllToQueue(chosen) } }
-            SelectionAction(R.drawable.ic_library_line, "Playlist") { picking = chosen }
-            SelectionAction(R.drawable.ic_heart_line, "Favoris") { done { vm.toggleFavorites(chosen) } }
-            SelectionAction(R.drawable.ic_download_line, "Télécharger") { done { vm.download(chosen) } }
-            if (onRemove != null) SelectionAction(R.drawable.ic_delete_line, "Retirer") { done { onRemove(selection.positions.sorted()) } }
+            SelectionAction(R.drawable.ic_play_fill, stringResource(R.string.play)) { done { vm.playAll(chosen) } }
+            SelectionAction(R.drawable.ic_queue_line, stringResource(R.string.play_next_short)) { done { vm.playAllNext(chosen) } }
+            SelectionAction(R.drawable.ic_add_line, stringResource(R.string.queue)) { done { vm.addAllToQueue(chosen) } }
+            SelectionAction(R.drawable.ic_library_line, stringResource(R.string.playlist)) { picking = chosen }
+            SelectionAction(R.drawable.ic_heart_line, stringResource(R.string.favorites)) { done { vm.toggleFavorites(chosen) } }
+            SelectionAction(R.drawable.ic_download_line, stringResource(R.string.download)) { done { vm.download(chosen) } }
+            if (onRemove != null) SelectionAction(R.drawable.ic_delete_line, stringResource(R.string.remove)) { done { onRemove(selection.positions.sorted()) } }
         }
     }
     picking?.let { list -> PlaylistPicker(list, vm, onDismiss = { picking = null; selection.clear() }) }

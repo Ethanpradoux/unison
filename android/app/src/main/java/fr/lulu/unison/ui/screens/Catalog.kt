@@ -1,5 +1,6 @@
 package fr.lulu.unison.ui.screens
 
+import androidx.compose.ui.res.stringResource
 import fr.lulu.unison.library.PlayContext
 import androidx.compose.runtime.mutableStateOf
 import fr.lulu.unison.library.LibrarySearch
@@ -97,7 +98,7 @@ fun ItemCard(
         Box {
             Cover(item.thumbnail, width, shape = if (item is ArtistItem) CircleShape else Radius.Item)
             if (onPlay != null) IconBtn(
-                R.drawable.ic_play_fill, "Lire ${item.title}", onPlay, Modifier.align(Alignment.BottomEnd).padding(6.dp),
+                R.drawable.ic_play_fill, stringResource(R.string.play_title, item.title), onPlay, Modifier.align(Alignment.BottomEnd).padding(6.dp),
                 size = 38.dp, iconSize = 18.dp, tint = Color.White, background = Color.Black.copy(alpha = 0.6f),
             )
         }
@@ -139,14 +140,14 @@ private fun CollectionMenu(item: YtItem, vm: AppViewModel, onDismiss: () -> Unit
                 Text(item.subtitle, style = Type.Body, color = Ink.Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        SheetAction(R.drawable.ic_play_fill, "Lire") { vm.playCollection(id); onDismiss() }
-        SheetAction(R.drawable.ic_shuffle_line, "Lecture aléatoire") { vm.playCollection(id, shuffle = true); onDismiss() }
-        SheetAction(R.drawable.ic_queue_line, "Ajouter à la file") { vm.queueCollection(id); onDismiss() }
+        SheetAction(R.drawable.ic_play_fill, stringResource(R.string.play)) { vm.playCollection(id); onDismiss() }
+        SheetAction(R.drawable.ic_shuffle_line, stringResource(R.string.shuffle_play)) { vm.playCollection(id, shuffle = true); onDismiss() }
+        SheetAction(R.drawable.ic_queue_line, stringResource(R.string.add_to_queue)) { vm.queueCollection(id); onDismiss() }
         SheetAction(
             if (kept) R.drawable.ic_library_fill else R.drawable.ic_library_line,
-            if (kept) "Retirer de la bibliothèque" else "Ajouter à la bibliothèque", tint = if (kept) Ink.Accent else Ink.Primary,
+            if (kept) stringResource(R.string.remove_from_library) else stringResource(R.string.add_to_library), tint = if (kept) Ink.Accent else Ink.Primary,
         ) { vm.saveCollection(id); onDismiss() }
-        SheetAction(R.drawable.ic_right_line, "Ouvrir") { onDismiss(); nav.collection(id) }
+        SheetAction(R.drawable.ic_right_line, stringResource(R.string.open)) { onDismiss(); nav.collection(id) }
     }
 }
 
@@ -163,7 +164,7 @@ fun SectionBlock(content: Section, vm: AppViewModel) {
     val more = section.more
     SectionHeader(
         section.title,
-        action = if (more != null) "Tout voir" else null,
+        action = if (more != null) stringResource(R.string.see_all) else null,
         onAction = more?.let { ref -> { nav.more(ref, section.title) } },
     )
     val songs = section.items.filterIsInstance<SongItem>()
@@ -182,7 +183,7 @@ fun SectionBlock(content: Section, vm: AppViewModel) {
                     current = item.track.id == currentId,
                     playing = playing,
                     onMore = { nav.trackMenu(item.track) },
-                    trailing = { IconBtn(R.drawable.ic_more_line, "Plus d'options", { nav.trackMenu(item.track) }, size = 40.dp, iconSize = 20.dp, tint = Ink.Secondary) },
+                    trailing = { IconBtn(R.drawable.ic_more_line, stringResource(R.string.more_options), { nav.trackMenu(item.track) }, size = 40.dp, iconSize = 20.dp, tint = Ink.Secondary) },
                 )
             }
         }
@@ -204,7 +205,7 @@ fun SectionBlock(content: Section, vm: AppViewModel) {
 fun <T> LoadBox(load: Load<T>?, onRetry: (() -> Unit)? = null, content: @Composable (T) -> Unit) {
     when (load) {
         null, Load.Loading -> SkeletonRows(10, Modifier.fillMaxSize().statusBarsPadding().padding(top = 64.dp))
-        is Load.Failed -> Notice("Impossible de charger", detail = load.message, icon = R.drawable.ic_wifi_line, action = onRetry?.let { "Réessayer" }, onAction = onRetry)
+        is Load.Failed -> Notice(stringResource(R.string.couldnt_load), detail = load.message, icon = R.drawable.ic_wifi_line, action = onRetry?.let { stringResource(R.string.try_again) }, onAction = onRetry)
         is Load.Ready -> content(load.value)
     }
 }
@@ -238,7 +239,7 @@ fun CollectionHeader(
             }
         }
         Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            PrimaryButton("Tout lire", onPlay, icon = R.drawable.ic_play_fill, enabled = canPlay)
+            PrimaryButton(stringResource(R.string.play_all), onPlay, icon = R.drawable.ic_play_fill, enabled = canPlay)
             GlassButton(null, onShuffle, icon = R.drawable.ic_shuffle_line, enabled = canPlay)
             extra()
         }
@@ -312,7 +313,7 @@ fun CollectionScreen(browseId: String, vm: AppViewModel) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             if (selection.active) SelectionTopBar(selection, shown ?: tracks.indices.toList())
-            else SearchableTopBar(query, { query = it }, "Dans cette liste…", nav.back)
+            else SearchableTopBar(query, { query = it }, stringResource(R.string.in_this_list), nav.back)
             LoadBox(load, onRetry = { attempt++ }) { page ->
                 if (pickingPlaylist && page.isAlbum && page.tracks.isNotEmpty()) {
                     PlaylistPicker(page.tracks, vm, onDismiss = { pickingPlaylist = false })
@@ -322,7 +323,7 @@ fun CollectionScreen(browseId: String, vm: AppViewModel) {
                 val from = PlayContext.collection(browseId, page.title, page.artist.ifBlank { page.subtitle }, page.thumbnail, page.isAlbum)
                 LazyColumn(contentPadding = PaddingValues(bottom = LocalBottomInset.current + if (selection.active) 110.dp else 24.dp)) {
                     if (shown != null) {
-                        if (shown.isEmpty()) item { Notice("Aucun titre", detail = "Rien ne correspond à « $query » ici.", icon = R.drawable.ic_search_line) }
+                        if (shown.isEmpty()) item { Notice(stringResource(R.string.no_tracks), detail = stringResource(R.string.nothing_matches_here, query.orEmpty()), icon = R.drawable.ic_search_line) }
                         trackPanel(page.tracks, vm, snap.anchor.item?.track?.id, snap.anchor.playing, numbered = page.isAlbum, onMore = nav.trackMenu, shown = shown, selection = selection, from = from)
                         return@LazyColumn
                     }
@@ -349,12 +350,12 @@ fun CollectionScreen(browseId: String, vm: AppViewModel) {
                     }
                     if (page.isAlbum && page.tracks.isNotEmpty()) item {
                         GlassButton(
-                            "Ajouter l’album à une playlist", { pickingPlaylist = true },
+                            stringResource(R.string.add_album_to_a_playlist), { pickingPlaylist = true },
                             modifier = Modifier.fillMaxWidth().padding(horizontal = Space.Gutter).padding(bottom = 20.dp),
                             icon = R.drawable.ic_add_line,
                         )
                     }
-                    if (page.tracks.isEmpty()) item { Notice("Aucun titre lisible ici", icon = R.drawable.ic_music_line) }
+                    if (page.tracks.isEmpty()) item { Notice(stringResource(R.string.no_playable_tracks_here), icon = R.drawable.ic_music_line) }
                     trackPanel(page.tracks, vm, snap.anchor.item?.track?.id, snap.anchor.playing, numbered = page.isAlbum, onMore = nav.trackMenu, selection = selection, from = from)
                     itemsIndexed(page.related, key = { i, s -> "rel:$i:${s.title}" }) { _, section -> SectionBlock(section, vm) }
                 }
@@ -387,8 +388,8 @@ fun ArtistScreen(browseId: String, vm: AppViewModel) {
                             if (page.listeners.isNotBlank()) Text(page.listeners, style = Type.Label, color = Ink.Secondary, modifier = Modifier.padding(top = 4.dp))
                             val following = browseId in subscribed
                             Spacer(Modifier.height(12.dp))
-                            if (following) GlassButton("Abonné", { vm.toggleSubscription(browseId, page.name, page.thumbnail) }, icon = R.drawable.ic_check_line, tint = Ink.Accent)
-                            else PrimaryButton("S'abonner", { vm.toggleSubscription(browseId, page.name, page.thumbnail) }, icon = R.drawable.ic_user_add_line)
+                            if (following) GlassButton(stringResource(R.string.following), { vm.toggleSubscription(browseId, page.name, page.thumbnail) }, icon = R.drawable.ic_check_line, tint = Ink.Accent)
+                            else PrimaryButton(stringResource(R.string.follow), { vm.toggleSubscription(browseId, page.name, page.thumbnail) }, icon = R.drawable.ic_user_add_line)
                         }
                     }
                 }
@@ -397,9 +398,9 @@ fun ArtistScreen(browseId: String, vm: AppViewModel) {
                     if (songs.isNotEmpty() && songs.size == section.items.size && songs.all { it.track.album.isNotBlank() || it.track.durationMs > 0 }) {
                         item(key = "h:$at:${section.title}") {
                             Row(Modifier.padding(start = Space.Gutter, end = Space.Gutter, top = 20.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                PrimaryButton("Lire", { vm.playAll(songs.map { it.track }, from = from) }, icon = R.drawable.ic_play_fill)
-                                GlassButton("Radio", { vm.startRadio(songs.first().track) }, icon = R.drawable.ic_radio_line)
-                                section.more?.let { ref -> GlassButton("Tous les titres", { nav.more(ref, section.title) }) }
+                                PrimaryButton(stringResource(R.string.play), { vm.playAll(songs.map { it.track }, from = from) }, icon = R.drawable.ic_play_fill)
+                                GlassButton(stringResource(R.string.radio), { vm.startRadio(songs.first().track) }, icon = R.drawable.ic_radio_line)
+                                section.more?.let { ref -> GlassButton(stringResource(R.string.all_songs), { nav.more(ref, section.title) }) }
                             }
                         }
                         trackPanel(songs.map { it.track }, vm, snap.anchor.item?.track?.id, snap.anchor.playing, numbered = false, onMore = nav.trackMenu, subtitleOf = { it.album.ifBlank { it.artist } }, from = from)
@@ -409,7 +410,7 @@ fun ArtistScreen(browseId: String, vm: AppViewModel) {
                 }
                 if (page.description.isNotBlank()) {
                     item {
-                        SectionHeader("À propos")
+                        SectionHeader(stringResource(R.string.about))
                         GlassPanel(Modifier.padding(horizontal = Space.Gutter), padding = PaddingValues(16.dp)) {
                             Text(page.description, style = Type.Body, color = Ink.Secondary, maxLines = 8, overflow = TextOverflow.Ellipsis)
                         }
@@ -417,7 +418,7 @@ fun ArtistScreen(browseId: String, vm: AppViewModel) {
                 }
             }
         }
-        IconBtn(R.drawable.ic_left_line, "Retour", nav.back, Modifier.statusBarsPadding().padding(6.dp), background = Color.Black.copy(alpha = 0.35f))
+        IconBtn(R.drawable.ic_left_line, stringResource(R.string.back), nav.back, Modifier.statusBarsPadding().padding(6.dp), background = Color.Black.copy(alpha = 0.35f))
     }
 }
 
@@ -434,7 +435,7 @@ fun BrowseScreen(ref: BrowseRef, title: String, vm: AppViewModel) {
         TopBar(title, onBack = nav.back)
         LoadBox(load, onRetry = { attempt++ }) { sections ->
             val items = remember(sections) { sections.flatMap { it.items }.unique() }
-            if (items.isEmpty()) Notice("Rien à afficher", icon = R.drawable.ic_music_line)
+            if (items.isEmpty()) Notice(stringResource(R.string.nothing_to_show), icon = R.drawable.ic_music_line)
             else LazyColumn(contentPadding = PaddingValues(start = Space.Gutter, end = Space.Gutter, bottom = LocalBottomInset.current + 24.dp)) {
                 items(items.chunked(2), key = { row -> row.first().key }) { row ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly) {

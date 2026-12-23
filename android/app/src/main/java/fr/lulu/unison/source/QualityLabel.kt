@@ -1,5 +1,10 @@
 package fr.lulu.unison.source
 
+import androidx.annotation.StringRes
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.Texts
+import fr.lulu.unison.i18n.tr
+
 /** Ce que le décodeur reçoit réellement (lu dans le format d'ExoPlayer). */
 data class DecodedFormat(
     /** Type MIME de l'échantillon : audio/flac, audio/opus, audio/mp4a-latm… */
@@ -10,11 +15,14 @@ data class DecodedFormat(
 )
 
 /** Libellé de qualité affiché sur le lecteur. Rien n'est affiché pour une qualité standard ou inconnue. */
-enum class QualityTier(val label: String) {
-    HI_RES("Haute résolution"),
-    LOSSLESS("Sans perte"),
-    ATMOS("Dolby Atmos"),
-    HIGH("Haute qualité"),
+enum class QualityTier(@param:StringRes private val labelRes: Int) {
+    HI_RES(R.string.high_resolution),
+    LOSSLESS(R.string.lossless),
+    ATMOS(R.string.dolby_atmos),
+    HIGH(R.string.high_quality),
+    ;
+
+    val label: String get() = tr(labelRes)
 }
 
 /**
@@ -30,7 +38,7 @@ enum class QualityTier(val label: String) {
 object QualityLabel {
     const val HIGH_KBPS = 256
     /** Affiché pendant que la lecture passe de YouTube Music à la source choisie, avant que son format soit décodé. */
-    const val UPGRADING = "Augmentation de la qualité"
+    val UPGRADING get() = tr(R.string.upgrading_quality)
 
     fun of(decoded: DecodedFormat?, declared: StreamInfo? = null): QualityTier? {
         val mime = decoded?.mimeType?.lowercase() ?: return null
@@ -61,7 +69,7 @@ object QualityLabel {
         val kbps = decoded.bitrateKbps ?: declared?.bitrateKbps?.takeIf { matches }
         return listOfNotNull(
             name,
-            depth?.takeIf { lossless }?.let { "$it bits" },
+            depth?.takeIf { lossless }?.let { tr(R.string.bit_depth, it) },
             rate?.let { khz(it) },
             kbps?.takeIf { !lossless }?.let { "$it kbps" },
         ).joinToString(" · ")
@@ -72,13 +80,13 @@ object QualityLabel {
         val c = codec?.lowercase() ?: return null
         val name = when (c) { "flac" -> "FLAC"; "alac" -> "ALAC"; "pcm" -> "PCM"; "opus" -> "Opus"; "aac" -> "AAC"; "mp3" -> "MP3"; "vorbis" -> "Vorbis"; "eac3" -> "E-AC-3"; else -> return null }
         return if (c in setOf("flac", "alac", "pcm")) {
-            listOfNotNull(name + (bitDepth?.let { " $it bits" } ?: ""), sampleRateHz?.let { khz(it) }).joinToString(" · ")
+            listOfNotNull(name + (bitDepth?.let { tr(R.string.bit_depth_suffix, it) } ?: ""), sampleRateHz?.let { khz(it) }).joinToString(" · ")
         } else name + (bitrateKbps?.let { " $it kbps" } ?: "")
     }
 
     private fun khz(hz: Int): String {
         val k = hz / 1000.0
-        return (if (hz % 1000 == 0) "${hz / 1000}" else String.format(java.util.Locale.FRANCE, "%.1f", k)) + " kHz"
+        return (if (hz % 1000 == 0) "${hz / 1000}" else String.format(Texts.locale.value, "%.1f", k)) + " kHz"
     }
 
     private fun family(mime: String): String? = when {

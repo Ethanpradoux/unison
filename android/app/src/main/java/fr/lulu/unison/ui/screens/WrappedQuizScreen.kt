@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -81,8 +82,8 @@ fun WrappedQuizScreen(data: String, vm: AppViewModel) {
     val card = remember(data) { WrappedShare.decode(data) }
     if (card == null) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            TopBar("Quiz Wrapped", onBack = nav.back)
-            Notice("Lien illisible", detail = "Ce quiz est abîmé, ou il vient d'une version d'Unison trop récente. Demande à ton ami de le renvoyer.", icon = R.drawable.ic_link_line)
+            TopBar(stringResource(R.string.wrapped_quiz_page), onBack = nav.back)
+            Notice(stringResource(R.string.unreadable_link), detail = stringResource(R.string.this_quiz_is_damaged_or_it_comes), icon = R.drawable.ic_link_line)
         }
         return
     }
@@ -112,8 +113,8 @@ private fun Quiz(card: WrappedCard, onClose: () -> Unit) {
         }
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 24.dp).padding(bottom = LocalBottomInset.current + 12.dp)) {
             Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("QUIZ WRAPPED", style = Type.Caption, color = Color.White.copy(alpha = 0.75f), modifier = Modifier.weight(1f))
-                IconBtn(R.drawable.ic_close_line, "Fermer", onClose, tint = Color.White)
+                Text(stringResource(R.string.wrapped_quiz_banner), style = Type.Caption, color = Color.White.copy(alpha = 0.75f), modifier = Modifier.weight(1f))
+                IconBtn(R.drawable.ic_close_line, stringResource(R.string.close), onClose, tint = Color.White)
             }
             AnimatedContent(
                 targetState = stage to index,
@@ -160,20 +161,20 @@ private fun Quiz(card: WrappedCard, onClose: () -> Unit) {
 private fun IntroPage(card: WrappedCard, count: Int, onStart: () -> Unit) {
     val label = WrappedPeriod.parse(card.period)?.label.orEmpty()
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Reveal(0) { Text("Le quiz Wrapped de", style = WrappedType.Lead, color = WrappedSoft) }
+        Reveal(0) { Text(stringResource(R.string.the_wrapped_quiz_by), style = WrappedType.Lead, color = WrappedSoft) }
         Spacer(Modifier.height(8.dp))
-        Reveal(250) { Text(card.name, style = WrappedType.Display.copy(fontSize = 52.sp), color = Color.White, textAlign = TextAlign.Center, maxLines = 2) }
+        Reveal(250) { Text(card.displayName, style = WrappedType.Display.copy(fontSize = 52.sp), color = Color.White, textAlign = TextAlign.Center, maxLines = 2) }
         Spacer(Modifier.height(8.dp))
         Reveal(550) { Text(label, style = WrappedType.Mid, color = Color.White) }
         Spacer(Modifier.height(18.dp))
         Reveal(900) {
             Text(
-                "$count questions pour savoir si tu connais vraiment ses goûts.",
+                stringResource(R.string.questions_to_find_out_if_you_really, count),
                 style = WrappedType.Lead, color = WrappedSoft, textAlign = TextAlign.Center,
             )
         }
         Spacer(Modifier.height(34.dp))
-        Reveal(1_300, modifier = Modifier.fillMaxWidth()) { PrimaryButton("C'est parti", onStart, Modifier.fillMaxWidth()) }
+        Reveal(1_300, modifier = Modifier.fillMaxWidth()) { PrimaryButton(stringResource(R.string.lets_go), onStart, Modifier.fillMaxWidth()) }
     }
 }
 
@@ -188,7 +189,7 @@ private fun QuestionPage(
 ) {
     val answered = picked >= 0
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Text("Question ${index + 1} sur $count", style = Type.Label, color = WrappedSoft)
+        Text(stringResource(R.string.question_of, index + 1, count), style = Type.Label, color = WrappedSoft)
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             repeat(count) { k ->
@@ -215,13 +216,13 @@ private fun QuestionPage(
             Spacer(Modifier.height(14.dp))
             Reveal(0, rise = 14.dp, modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    (if (picked == q.answer) "Bien joué ! " else "Raté. ") + q.detail,
+                    if (picked == q.answer) stringResource(R.string.well_done, q.detail) else stringResource(R.string.wrong_answer_detail, q.detail),
                     style = WrappedType.Lead, color = Color.White,
                 )
             }
             Spacer(Modifier.height(16.dp))
             Reveal(150, modifier = Modifier.fillMaxWidth()) {
-                PrimaryButton(if (index + 1 >= count) "Voir mon score" else "Suivante", onNext, Modifier.fillMaxWidth())
+                PrimaryButton(if (index + 1 >= count) stringResource(R.string.see_my_score) else stringResource(R.string.next_question), onNext, Modifier.fillMaxWidth())
             }
         }
     }
@@ -274,7 +275,7 @@ private fun QuizOption(text: String, state: OptionState, onClick: () -> Unit) {
 @Composable
 private fun ResultPage(card: WrappedCard, score: Int, total: Int, onReplay: () -> Unit, onClose: () -> Unit) {
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Reveal(0) { Text("Ton score", style = WrappedType.Lead, color = WrappedSoft) }
+        Reveal(0) { Text(stringResource(R.string.your_score), style = WrappedType.Lead, color = WrappedSoft) }
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.Bottom) {
             CountUp(score.toLong(), WrappedType.Display.copy(fontSize = 96.sp), delayMs = 300, durationMs = 900)
@@ -284,12 +285,12 @@ private fun ResultPage(card: WrappedCard, score: Int, total: Int, onReplay: () -
         Spacer(Modifier.height(14.dp))
         Reveal(1_200) { Text(WrappedQuiz.verdict(score, total), style = WrappedType.Lead, color = Color.White, textAlign = TextAlign.Center) }
         Spacer(Modifier.height(6.dp))
-        Reveal(1_400) { Text("Quiz Wrapped de ${card.name}", style = Type.Body, color = WrappedSoft) }
+        Reveal(1_400) { Text(stringResource(R.string.s_wrapped_quiz, card.displayName), style = Type.Body, color = WrappedSoft) }
         Spacer(Modifier.height(32.dp))
         Reveal(1_700, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                PrimaryButton("Rejouer", onReplay, Modifier.fillMaxWidth(), icon = R.drawable.ic_refresh_line)
-                GlassButton("Terminer", onClose, Modifier.fillMaxWidth(), tint = Ink.Secondary)
+                PrimaryButton(stringResource(R.string.play_again), onReplay, Modifier.fillMaxWidth(), icon = R.drawable.ic_refresh_line)
+                GlassButton(stringResource(R.string.finish), onClose, Modifier.fillMaxWidth(), tint = Ink.Secondary)
             }
         }
     }

@@ -6,6 +6,8 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpUtil
 import androidx.media3.datasource.TransferListener
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import kotlin.math.min
 
 /**
@@ -67,7 +69,7 @@ class ChunkedDataSource(
     }
 
     private fun openChunk(length: Long) {
-        val s = spec ?: error("Source fermée")
+        val s = spec ?: error(tr(R.string.source_closed))
         chunkLength = length
         chunkRead = 0
         upstream.open(s.subrange(position - s.position, length))

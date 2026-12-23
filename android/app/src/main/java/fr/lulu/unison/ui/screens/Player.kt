@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -67,6 +68,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.library.LocalTrackId
 import fr.lulu.unison.lyrics.Lyrics
 import fr.lulu.unison.model.Track
@@ -120,7 +122,7 @@ fun PlayerScreen(vm: AppViewModel, page: PlayerPage, onPage: (PlayerPage) -> Uni
     var menu by remember { mutableStateOf<Track?>(null) }
     menu?.let {
         TrackMenu(
-            it, vm, onDismiss = { menu = null }, inPlayer = true, sleepLabel = sleepLabel?.let { "Arrêt $it" },
+            it, vm, onDismiss = { menu = null }, inPlayer = true, sleepLabel = sleepLabel?.let { stringResource(R.string.stops, it) },
             // Le minuteur ne sert qu'en écoute seul : à plusieurs, une pause concernerait tout le monde.
             onSleepTimer = if (snap.shared) null else ({ sleepOpen = true }),
         )
@@ -225,16 +227,16 @@ fun PlayerScreen(vm: AppViewModel, page: PlayerPage, onPage: (PlayerPage) -> Uni
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     val tab = Modifier.weight(1f)
                     fun toggle(p: PlayerPage) = onPage(if (page == p) PlayerPage.Art else p)
-                    PlayerTab(if (page == PlayerPage.Lyrics) R.drawable.ic_lyrics_fill else R.drawable.ic_lyrics_line, "Paroles", page == PlayerPage.Lyrics, tab) { toggle(PlayerPage.Lyrics) }
+                    PlayerTab(if (page == PlayerPage.Lyrics) R.drawable.ic_lyrics_fill else R.drawable.ic_lyrics_line, stringResource(R.string.lyrics), page == PlayerPage.Lyrics, tab) { toggle(PlayerPage.Lyrics) }
                     PlayerTab(
-                        if (snap.shared) R.drawable.ic_group_fill else R.drawable.ic_group_line, if (snap.shared) "À ${snap.members.size}" else "Ensemble",
+                        if (snap.shared) R.drawable.ic_group_fill else R.drawable.ic_group_line, if (snap.shared) stringResource(R.string.group_of, snap.members.size) else stringResource(R.string.tab_together),
                         false, tab, tint = Ink.Accent.takeIf { snap.shared }, onClick = nav.together,
                     )
                     PlayerTab(
-                        if (remoteTarget != null) R.drawable.ic_headphone_fill else R.drawable.ic_headphone_line, "Appareil",
+                        if (remoteTarget != null) R.drawable.ic_headphone_fill else R.drawable.ic_headphone_line, stringResource(R.string.device),
                         false, tab, tint = Ink.Accent.takeIf { remoteTarget != null },
                     ) { devicesOpen = true }
-                    PlayerTab(R.drawable.ic_queue_line, "File", page == PlayerPage.Queue, tab) { toggle(PlayerPage.Queue) }
+                    PlayerTab(R.drawable.ic_queue_line, stringResource(R.string.queue), page == PlayerPage.Queue, tab) { toggle(PlayerPage.Queue) }
                 }
             }
         }
@@ -267,7 +269,7 @@ private fun Density.artPlace(width: Int, controlsTop: Int, statusBar: Int, sharp
 private fun Handle(onClose: () -> Unit) {
     Box(Modifier.fillMaxWidth().height(HANDLE), contentAlignment = Alignment.Center) {
         Box(
-            Modifier.size(width = 96.dp, height = HANDLE).semantics { contentDescription = "Réduire"; role = Role.Button }.pressable(onClick = onClose),
+            Modifier.size(width = 96.dp, height = HANDLE).semantics { contentDescription = tr(R.string.collapse); role = Role.Button }.pressable(onClick = onClose),
             contentAlignment = Alignment.Center,
         ) { Box(Modifier.size(width = 40.dp, height = 5.dp).clip(Radius.Pill).background(Color.White.copy(alpha = 0.6f))) }
     }
@@ -294,10 +296,10 @@ private fun Origin(vm: AppViewModel, sleepLabel: String?, onTimer: () -> Unit, o
             if (open != null) Glyph(R.drawable.ic_right_line, tint = Ink.Primary, size = 16.dp)
         }
         if (sleepLabel != null) Text(
-            "Arrêt $sleepLabel", style = Type.Caption, color = Ink.Accent, maxLines = 1,
+            stringResource(R.string.stops, sleepLabel), style = Type.Caption, color = Ink.Accent, maxLines = 1,
             modifier = Modifier.clip(Radius.Pill).semantics { role = Role.Button }.pressable(onClick = onTimer).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 12.dp, vertical = 4.dp),
         )
-        devices.firstOrNull { it.id == target }?.let { Text("Sur ${it.name}", style = Type.Caption, color = Ink.Accent, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp).clip(Radius.Pill).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 12.dp, vertical = 4.dp)) }
+        devices.firstOrNull { it.id == target }?.let { Text(stringResource(R.string.on_device, it.name), style = Type.Caption, color = Ink.Accent, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp).clip(Radius.Pill).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 12.dp, vertical = 4.dp)) }
     }
 }
 
@@ -337,7 +339,7 @@ private fun TitleRow(track: Track, vm: AppViewModel, title: TextStyle, artist: T
         Spacer(Modifier.width(12.dp))
         // Une instance par titre : passer à un titre déjà en favori ne rejoue pas l'animation.
         key(track.id) { HeartButton(track.id in favorites, onToggle = { vm.toggleFavorite(track) }) }
-        IconBtn(R.drawable.ic_more_line, "Plus d'options", onMenu)
+        IconBtn(R.drawable.ic_more_line, stringResource(R.string.more_options), onMenu)
     }
 }
 
@@ -347,10 +349,10 @@ private fun TitleRow(track: Track, vm: AppViewModel, title: TextStyle, artist: T
 private fun LyricsPage(vm: AppViewModel) {
     val ui by vm.lyrics.collectAsStateWithLifecycle()
     when (val l = ui) {
-        LyricsUi.Idle -> Notice("Rien ne joue", icon = R.drawable.ic_lyrics_line)
+        LyricsUi.Idle -> Notice(stringResource(R.string.nothing_is_playing), icon = R.drawable.ic_lyrics_line)
         is LyricsUi.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Spinner() }
         is LyricsUi.Missing -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Notice("Pas de paroles pour ce titre", detail = "Cherchées sur Apple Music (BetterLyrics, LyricsPlus), NetEase et LRCLIB.", icon = R.drawable.ic_lyrics_line)
+            Notice(stringResource(R.string.no_lyrics_for_this_track), detail = stringResource(R.string.searched_on_apple_music_betterlyrics), icon = R.drawable.ic_lyrics_line)
         }
         is LyricsUi.Ready -> if (l.lyrics.synced) SyncedLyrics(l.lyrics, vm) else PlainLyrics(l.lyrics)
     }
@@ -370,7 +372,7 @@ internal fun Modifier.fadeEdges(top: Float = 0.12f): Modifier = this
 @Composable
 private fun PlainLyrics(lyrics: Lyrics) {
     Column(Modifier.fillMaxSize().fadeEdges().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 24.dp)) {
-        Text("Paroles non synchronisées", style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(bottom = 14.dp))
+        Text(stringResource(R.string.lyrics_not_synced), style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(bottom = 14.dp))
         lyrics.lines.forEach { line ->
             Text(line.text, style = Type.Lyric.copy(fontSize = Type.Lyric.fontSize * 0.78f, lineHeight = Type.Lyric.lineHeight * 0.8f), color = Ink.Primary.copy(alpha = 0.86f), modifier = Modifier.padding(vertical = 5.dp))
         }

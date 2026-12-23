@@ -1,8 +1,10 @@
 package fr.lulu.unison.playback
 
 import android.util.Log
+import fr.lulu.unison.R
 import fr.lulu.unison.artists.RadioMix
 import fr.lulu.unison.artists.Subscriptions
+import fr.lulu.unison.i18n.tr
 import fr.lulu.unison.library.LocalTrackId
 import fr.lulu.unison.library.LibraryMix
 import fr.lulu.unison.library.Recommend
@@ -177,7 +179,7 @@ class AutoQueue(
         val found = catalog.search("${track.title} ${track.artist}", SearchFilter.SONGS).filterIsInstance<SongItem>().map { it.track }
         // À défaut du même enregistrement, le premier titre trouvé donne une radio proche.
         return (TrackMatcher.best(target, found) { TrackMatcher.Candidate(it.title, it.artist, it.durationMs) } ?: found.firstOrNull())?.id
-            ?: error("Aucun titre YouTube Music pour lancer la radio")
+            ?: error(tr(R.string.no_youtube_music_track_to_start_the))
     }
 
     private companion object {

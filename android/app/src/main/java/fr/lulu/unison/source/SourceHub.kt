@@ -1,5 +1,7 @@
 package fr.lulu.unison.source
 
+import fr.lulu.unison.R
+import fr.lulu.unison.i18n.tr
 import okhttp3.OkHttpClient
 import java.util.concurrent.ConcurrentHashMap
 
@@ -39,7 +41,7 @@ class SourceHub(
         if (updated != current) repository.update(id) { updated }
     }
 
-    suspend fun health(id: String): SourceHealth = source(id)?.health() ?: SourceHealth.Rejected("Source inconnue")
+    suspend fun health(id: String): SourceHealth = source(id)?.health() ?: SourceHealth.Rejected(tr(R.string.unknown_source))
 
     suspend fun inspect(input: String): ManifestSource.Companion.InspectResult =
         ManifestSource.inspect(input, policy, http, guard, userAgent, now)

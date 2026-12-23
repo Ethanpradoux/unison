@@ -1,5 +1,9 @@
 package fr.lulu.unison.ui.screens
 
+import androidx.compose.ui.res.stringResource
+import fr.lulu.unison.i18n.Texts
+import fr.lulu.unison.i18n.tr
+import fr.lulu.unison.i18n.trn
 import fr.lulu.unison.library.PlayContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -50,7 +54,7 @@ import fr.lulu.unison.ui.theme.Space
 import fr.lulu.unison.ui.theme.Ink
 import fr.lulu.unison.ui.theme.Type
 import kotlinx.coroutines.delay
-import java.util.Locale
+
 
 val DownloadsColors = listOf(androidx.compose.ui.graphics.Color(0xFF2E7DFF), androidx.compose.ui.graphics.Color(0xFF13254A))
 
@@ -76,15 +80,15 @@ fun DownloadsScreen(vm: AppViewModel) {
     val ready = done.map { it.track.toTrack() }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        TopBar("Téléchargements", onBack = nav.back) {
-            if (rows.isNotEmpty()) IconBtn(R.drawable.ic_delete_line, "Tout supprimer", { clearing = true }, tint = Ink.Secondary)
+        TopBar(stringResource(R.string.download_channel), onBack = nav.back) {
+            if (rows.isNotEmpty()) IconBtn(R.drawable.ic_delete_line, stringResource(R.string.delete_all), { clearing = true }, tint = Ink.Secondary)
         }
         LazyColumn(contentPadding = PaddingValues(bottom = LocalBottomInset.current + 24.dp)) {
             item {
                 GlassPanel(Modifier.fillMaxWidth().padding(horizontal = Space.Gutter), padding = PaddingValues(16.dp)) {
-                    Text("${plural(done.size, "titre")} sur ce téléphone", style = Type.Row, color = Ink.Primary)
-                    Text("${size(space.first)} utilisés · ${size(space.second)} libres", style = Type.Caption, color = Ink.Tertiary)
-                    if (!online) Text("Hors ligne : seuls les titres téléchargés se jouent.", style = Type.Caption, color = Ink.Accent, modifier = Modifier.padding(top = 6.dp))
+                    Text(trn(R.plurals.n_tracks_on_this_phone, done.size), style = Type.Row, color = Ink.Primary)
+                    Text(stringResource(R.string.used_free, size(space.first), size(space.second)), style = Type.Caption, color = Ink.Tertiary)
+                    if (!online) Text(stringResource(R.string.offline_only_downloaded_tracks_can_play), style = Type.Caption, color = Ink.Accent, modifier = Modifier.padding(top = 6.dp))
                     StorageBar(space.first, space.second)
                     Spacer(Modifier.height(12.dp))
                     Row(
@@ -92,12 +96,12 @@ fun DownloadsScreen(vm: AppViewModel) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                            Text("Wi-Fi uniquement", style = Type.Row, color = Ink.Primary)
+                            Text(stringResource(R.string.wi_fi_only), style = Type.Row, color = Ink.Primary)
                             Text(
                                 when {
-                                    !settings.downloadWifiOnly -> "Utilise aussi les données mobiles"
-                                    waiting && pending.isNotEmpty() -> "En attente d'un réseau Wi-Fi"
-                                    else -> "N'utilise pas les données mobiles"
+                                    !settings.downloadWifiOnly -> stringResource(R.string.also_uses_mobile_data)
+                                    waiting && pending.isNotEmpty() -> stringResource(R.string.waiting_for_a_wi_fi_network)
+                                    else -> stringResource(R.string.doesnt_use_mobile_data)
                                 },
                                 style = Type.Caption, color = Ink.Tertiary,
                             )
@@ -108,11 +112,11 @@ fun DownloadsScreen(vm: AppViewModel) {
             }
             item {
                 Row(Modifier.padding(horizontal = Space.Gutter, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PrimaryButton("Tout lire", { vm.playAll(ready, from = PlayContext.Downloads) }, icon = R.drawable.ic_play_fill, enabled = ready.isNotEmpty())
+                    PrimaryButton(stringResource(R.string.play_all), { vm.playAll(ready, from = PlayContext.Downloads) }, icon = R.drawable.ic_play_fill, enabled = ready.isNotEmpty())
                     GlassButton(null, { vm.playAll(ready, shuffle = true, from = PlayContext.Downloads) }, icon = R.drawable.ic_shuffle_line, enabled = ready.isNotEmpty())
                     if (pending.isNotEmpty()) {
                         GlassButton(
-                            if (paused) "Reprendre" else "Pause",
+                            if (paused) stringResource(R.string.resume) else stringResource(R.string.pause),
                             { if (paused) vm.resumeDownloads() else vm.pauseDownloads() },
                             icon = if (paused) R.drawable.ic_play_fill else R.drawable.ic_pause_fill,
                         )
@@ -121,18 +125,18 @@ fun DownloadsScreen(vm: AppViewModel) {
             }
             if (rows.isEmpty()) item {
                 Notice(
-                    "Aucun téléchargement", icon = R.drawable.ic_download_line,
-                    detail = "Choisis « Télécharger » dans le menu d'un titre, ou « Tout télécharger » sur tes favoris, une playlist ou un album.",
+                    stringResource(R.string.no_downloads), icon = R.drawable.ic_download_line,
+                    detail = stringResource(R.string.choose_download_in_a_tracks_menu_or),
                 )
             }
             if (pending.isNotEmpty()) {
-                item { Text("En cours", style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(start = Space.Gutter, top = 6.dp, bottom = 6.dp)) }
+                item { Text(stringResource(R.string.in_progress), style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(start = Space.Gutter, top = 6.dp, bottom = 6.dp)) }
                 items(pending, key = { "p" + it.track.trackId }) { row ->
                     Box(Modifier.animateItem()) { PendingRow(row, status[row.track.trackId]?.progress ?: 0f, paused, vm) }
                 }
             }
             if (done.isNotEmpty()) {
-                item { Text("Prêts hors ligne", style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(start = Space.Gutter, top = 14.dp, bottom = 6.dp)) }
+                item { Text(stringResource(R.string.ready_offline), style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(start = Space.Gutter, top = 14.dp, bottom = 6.dp)) }
                 items(done, key = { "d" + it.track.trackId }) { row ->
                     val track = row.track.toTrack()
                     TrackRow(
@@ -144,13 +148,13 @@ fun DownloadsScreen(vm: AppViewModel) {
                         onMore = { nav.trackMenu(track) },
                         onSwipe = { vm.playNext(track) },
                         modifier = Modifier.animateItem(),
-                        trailing = { IconBtn(R.drawable.ic_close_line, "Supprimer le téléchargement", { vm.removeDownload(track.id) }, size = 40.dp, iconSize = 18.dp, tint = Ink.Tertiary) },
+                        trailing = { IconBtn(R.drawable.ic_close_line, stringResource(R.string.delete_download), { vm.removeDownload(track.id) }, size = 40.dp, iconSize = 18.dp, tint = Ink.Tertiary) },
                     )
                 }
             }
         }
     }
-    if (clearing) Confirm("Supprimer tous les téléchargements ?", "Les titres restent dans ta bibliothèque, mais il faudra le réseau pour les écouter.", "Supprimer", onDismiss = { clearing = false }) {
+    if (clearing) Confirm(stringResource(R.string.delete_all_downloads), stringResource(R.string.the_tracks_stay_in_your_library_but), stringResource(R.string.delete), onDismiss = { clearing = false }) {
         clearing = false
         vm.removeDownloads(rows.map { it.track.trackId })
     }
@@ -160,22 +164,22 @@ fun DownloadsScreen(vm: AppViewModel) {
 private fun PendingRow(row: DownloadRow, progress: Float, allPaused: Boolean, vm: AppViewModel) {
     val track = row.track.toTrack()
     val state = when {
-        row.state == DownloadState.FAILED -> "Échec"
-        row.state == DownloadState.PAUSED -> "En pause"
-        allPaused -> "En pause"
-        row.state == DownloadState.DOWNLOADING -> "${(progress * 100).toInt()} %"
-        else -> "En attente"
+        row.state == DownloadState.FAILED -> stringResource(R.string.failed_state)
+        row.state == DownloadState.PAUSED -> stringResource(R.string.paused_state)
+        allPaused -> stringResource(R.string.paused_state)
+        row.state == DownloadState.DOWNLOADING -> stringResource(R.string.percent, (progress * 100).toInt())
+        else -> stringResource(R.string.waiting_state)
     }
     TrackRow(
         track, onClick = {},
         subtitle = "${track.artist} · $state",
         trailing = {
             when (row.state) {
-                DownloadState.FAILED -> IconBtn(R.drawable.ic_refresh_line, "Réessayer", { vm.download(listOf(track)) }, size = 40.dp, iconSize = 20.dp, tint = Ink.Secondary)
-                DownloadState.PAUSED -> IconBtn(R.drawable.ic_play_fill, "Reprendre", { vm.resumeDownload(track.id) }, size = 40.dp, iconSize = 20.dp, tint = Ink.Secondary)
-                else -> IconBtn(R.drawable.ic_pause_fill, "Mettre en pause", { vm.pauseDownload(track.id) }, size = 40.dp, iconSize = 20.dp, tint = Ink.Secondary)
+                DownloadState.FAILED -> IconBtn(R.drawable.ic_refresh_line, stringResource(R.string.try_again), { vm.download(listOf(track)) }, size = 40.dp, iconSize = 20.dp, tint = Ink.Secondary)
+                DownloadState.PAUSED -> IconBtn(R.drawable.ic_play_fill, stringResource(R.string.resume), { vm.resumeDownload(track.id) }, size = 40.dp, iconSize = 20.dp, tint = Ink.Secondary)
+                else -> IconBtn(R.drawable.ic_pause_fill, stringResource(R.string.pause_action), { vm.pauseDownload(track.id) }, size = 40.dp, iconSize = 20.dp, tint = Ink.Secondary)
             }
-            IconBtn(R.drawable.ic_close_line, "Annuler", { vm.removeDownload(track.id) }, size = 40.dp, iconSize = 18.dp, tint = Ink.Tertiary)
+            IconBtn(R.drawable.ic_close_line, stringResource(R.string.cancel), { vm.removeDownload(track.id) }, size = 40.dp, iconSize = 18.dp, tint = Ink.Tertiary)
         },
     )
 }
@@ -191,7 +195,7 @@ private fun formatOf(row: DownloadRow, sources: List<SourceConfig>): String? {
     val origin = when (row.sourceId) {
         SourceIds.YOUTUBE -> null
         "saavn" -> "JioSaavn" // Ancienne source intégrée : ses fichiers restent lisibles.
-        else -> sources.firstOrNull { it.id == row.sourceId }?.name ?: "source retirée"
+        else -> sources.firstOrNull { it.id == row.sourceId }?.name ?: tr(R.string.source_removed_label)
     }
     return listOfNotNull(format, origin).joinToString(" · ").ifBlank { null }
 }
@@ -205,10 +209,10 @@ private fun StorageBar(used: Long, free: Long) {
     }
 }
 
-private fun plural(n: Int, word: String) = if (n <= 1) "$n $word" else "$n ${word}s"
+
 
 private fun size(bytes: Long): String = when {
-    bytes >= 1L shl 30 -> String.format(Locale.FRANCE, "%.1f Go", bytes / (1L shl 30).toDouble())
-    bytes >= 1L shl 20 -> String.format(Locale.FRANCE, "%.0f Mo", bytes / (1L shl 20).toDouble())
-    else -> String.format(Locale.FRANCE, "%.0f Ko", bytes / 1024.0)
+    bytes >= 1L shl 30 -> tr(R.string.size_gb, "%.1f".format(Texts.locale.value, bytes / (1L shl 30).toDouble()))
+    bytes >= 1L shl 20 -> tr(R.string.size_mb, "%.0f".format(Texts.locale.value, bytes / (1L shl 20).toDouble()))
+    else -> tr(R.string.size_kb, "%.0f".format(Texts.locale.value, bytes / 1024.0))
 }

@@ -25,6 +25,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import fr.lulu.unison.R
@@ -49,7 +50,7 @@ fun SearchableTopBar(
 ) {
     if (query == null) {
         TopBar("", onBack = onBack) {
-            fr.lulu.unison.ui.components.GlassButton("Rechercher", { onQuery("") }, icon = R.drawable.ic_search_line)
+            fr.lulu.unison.ui.components.GlassButton(stringResource(R.string.search_action), { onQuery("") }, icon = R.drawable.ic_search_line)
             actions()
         }
         return
@@ -60,7 +61,7 @@ fun SearchableTopBar(
     val requester = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { requester.requestFocus() } }
     Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 6.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconBtn(R.drawable.ic_left_line, "Fermer la recherche", { onQuery(null) })
+        IconBtn(R.drawable.ic_left_line, stringResource(R.string.close_search), { onQuery(null) })
         Row(
             Modifier.weight(1f).height(46.dp).clip(Radius.Item).background(Ink.FillHover).padding(start = 14.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -81,7 +82,7 @@ fun SearchableTopBar(
                 )
             }
             if (query.isNotEmpty()) {
-                IconBtn(R.drawable.ic_close_line, "Effacer", { onQuery(""); runCatching { requester.requestFocus() } }, size = 38.dp, iconSize = 16.dp, tint = Ink.Secondary)
+                IconBtn(R.drawable.ic_close_line, stringResource(R.string.clear_text), { onQuery(""); runCatching { requester.requestFocus() } }, size = 38.dp, iconSize = 16.dp, tint = Ink.Secondary)
             }
         }
     }

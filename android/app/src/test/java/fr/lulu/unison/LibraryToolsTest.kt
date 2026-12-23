@@ -11,6 +11,8 @@ import org.junit.Test
 import kotlin.random.Random
 
 class LibraryToolsTest {
+    init { FileTexts.french() }
+
     private fun t(id: String, title: String, artist: String = "Artiste", album: String = "") = Track(id, title, artist, album)
 
     private val entries = listOf(

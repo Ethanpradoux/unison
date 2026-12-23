@@ -67,6 +67,7 @@ import fr.lulu.unison.youtube.Quality
 import fr.lulu.unison.library.AudioFolder
 import fr.lulu.unison.library.LocalMusic
 import android.Manifest
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
@@ -340,6 +341,7 @@ private fun LocalFilesPage(vm: AppViewModel) {
         return
     }
 
+    BackHandler(at.isNotEmpty()) { at = LocalMusic.parentOf(at) }
     val all = folders
     val chosen = settings.localFolders
     Label(if (at.isEmpty()) "Dossiers" else at.trimEnd('/'), top = 4.dp)

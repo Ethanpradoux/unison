@@ -1,8 +1,12 @@
 package fr.lulu.unison.ui.screens
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -61,6 +65,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
@@ -91,6 +96,7 @@ import fr.lulu.unison.ui.theme.Radius
 import fr.lulu.unison.ui.theme.Type
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 
 fun qrBitmap(text: String, size: Int = 720): Bitmap {
@@ -280,7 +286,17 @@ fun ScannerScreen(onResult: (String) -> Boolean, onClose: () -> Unit) {
     var granted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    val activity = LocalActivity.current
+    /** Refusée pour de bon : Android n'affiche plus sa demande, seul le chemin des réglages reste. */
+    var blocked by remember { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        granted = it
+        blocked = !it && activity?.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) == false
+    }
+    LifecycleResumeEffect(Unit) {
+        granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        onPauseOrDispose { }
+    }
     LaunchedEffect(Unit) { if (!granted) launcher.launch(Manifest.permission.CAMERA) }
     var hint by remember { mutableStateOf<String?>(null) }
 
@@ -298,7 +314,12 @@ fun ScannerScreen(onResult: (String) -> Boolean, onClose: () -> Unit) {
             Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Unison a besoin de l'appareil photo pour scanner le QR code.", style = Type.Body, color = Ink.Secondary, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(16.dp))
-                PrimaryButton("Autoriser", onClick = { launcher.launch(Manifest.permission.CAMERA) })
+                if (blocked) PrimaryButton("Ouvrir les réglages d'Android", onClick = {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(Uri.fromParts("package", context.packageName, null)),
+                    )
+                })
+                else PrimaryButton("Autoriser", onClick = { launcher.launch(Manifest.permission.CAMERA) })
             }
         }
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 10.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -320,8 +341,11 @@ private fun CameraPreview(onCode: (String) -> Boolean) {
         BarcodeScanning.getClient(BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build())
     }
     var handled by remember { mutableStateOf(false) }
+    /** Écran fermé : la caméra, longue à s'ouvrir, ne doit plus démarrer. */
+    val closed = remember { AtomicBoolean(false) }
     DisposableEffect(Unit) {
         onDispose {
+            closed.set(true)
             runCatching { ProcessCameraProvider.getInstance(context).get().unbindAll() }
             executor.shutdown(); scanner.close()
         }
@@ -336,6 +360,7 @@ private fun CameraPreview(onCode: (String) -> Boolean) {
             }
             val providerFuture = ProcessCameraProvider.getInstance(ctx)
             providerFuture.addListener({
+                if (closed.get()) return@addListener
                 val provider = providerFuture.get()
                 val preview = Preview.Builder().build().also { it.surfaceProvider = view.surfaceProvider }
                 val analysis = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()

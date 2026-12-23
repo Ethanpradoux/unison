@@ -167,3 +167,7 @@ class NearbyClient(context: Context) : ClientTransport {
 
 /** Nom annoncé par l'hôte : « Prénom|sessionId ». */
 fun nearbyEndpointName(hostName: String, sessionId: String) = "${hostName.take(20)}|$sessionId"
+
+fun nearbyHost(context: Context, hostName: String, sessionId: String): HostTransport = NearbyHost(context, nearbyEndpointName(hostName, sessionId))
+
+fun nearbyClient(context: Context): ClientTransport = NearbyClient(context)

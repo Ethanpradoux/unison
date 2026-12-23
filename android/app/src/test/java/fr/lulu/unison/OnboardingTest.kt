@@ -39,12 +39,12 @@ class OnboardingTest {
         assertEquals(OnboardingFlow.RETURNING_ARTISTS, Onboarding.flowFor(libraryEmpty = false, needsTaste = true))
         for (flow in listOf(OnboardingFlow.RETURNING, OnboardingFlow.RETURNING_ARTISTS)) {
             assertTrue(flow.returning)
-            assertFalse(OnboardingStep.PROFILE in flow.steps || OnboardingStep.IMPORT in flow.steps)
+            assertFalse(OnboardingStep.PROFILE in flow.steps(false) || OnboardingStep.IMPORT in flow.steps(false))
         }
         // Le lecteur se choisit partout, sauf depuis la carte de l'accueil.
         for (flow in OnboardingFlow.entries) {
-            assertEquals(flow != OnboardingFlow.SHORT, OnboardingStep.PLAYER in flow.steps)
-            assertEquals(flow.steps.sorted(), flow.steps)
+            assertEquals(flow != OnboardingFlow.SHORT, OnboardingStep.PLAYER in flow.steps(false))
+            assertEquals(flow.steps(false).sorted(), flow.steps(false))
         }
     }
 
@@ -89,5 +89,13 @@ class OnboardingTest {
         val grid = listOf(a("1"))
         assertEquals(listOf("1", "9"), ids(Onboarding.insertSimilar(grid, "1", listOf(a("8"), a("9")), exclude = setOf("8"))))
         assertEquals(grid, Onboarding.insertSimilar(grid, "absent", listOf(a("8"))))
+    }
+
+    @Test fun `la version FOSS s'annonce juste après la bienvenue`() {
+        OnboardingFlow.entries.forEach { flow ->
+            val steps = flow.steps(true)
+            if (flow == OnboardingFlow.SHORT) assertEquals(flow.steps(false), steps)
+            else assertEquals(listOf(OnboardingStep.WELCOME, OnboardingStep.FOSS, OnboardingStep.UPDATES), steps.take(3))
+        }
     }
 }

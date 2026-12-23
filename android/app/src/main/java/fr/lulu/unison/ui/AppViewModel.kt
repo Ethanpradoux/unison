@@ -695,6 +695,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Menu développeur débloqué, et Wrapped ouvrable sans le minimum d'écoutes. */
     val devMode: StateFlow<Boolean> = graph.prefs.devMode.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val devWrappedNoMin: StateFlow<Boolean> = graph.prefs.devWrappedNoMin.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val autoUpdate: StateFlow<Boolean> = graph.prefs.autoUpdate.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    fun setAutoUpdate(on: Boolean) = viewModelScope.launch {
+        graph.prefs.setAutoUpdate(on)
+        if (on) updates.check() else updates.dismiss()
+    }
     fun setDevMode(on: Boolean) = viewModelScope.launch { graph.prefs.setDevMode(on) }
     fun setDevWrappedNoMin(on: Boolean) = viewModelScope.launch { graph.prefs.setDevWrappedNoMin(on) }
     /** Les Wrapped terminés sont de nouveau signalés comme nouveaux. */
@@ -1424,7 +1429,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // En dernier : tous les champs ci-dessus doivent exister avant le premier chargement.
     init {
-        if (!BuildConfig.DEBUG) { updates.clean(); updates.check() }
+        if (!BuildConfig.DEBUG) {
+            updates.clean()
+            viewModelScope.launch { if (!BuildConfig.FOSS || graph.prefs.autoUpdate.first()) updates.check() }
+        }
         viewModelScope.launch(Dispatchers.IO) { ApkSharer.clean(getApplication()) }
         loadHome()
         // Titres enregistrés avec « 1,8 M lectures » pour artiste : réparés une fois en ligne.

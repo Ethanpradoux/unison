@@ -1,5 +1,7 @@
 package fr.lulu.unison.ui.screens
 
+import fr.lulu.unison.BuildConfig
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import android.accounts.Account
 import android.accounts.AccountManager
 import android.annotation.SuppressLint
@@ -144,7 +146,9 @@ internal fun ConnectSteps(vm: AppViewModel, thenPlaylists: Boolean) {
     val state by vm.microG.state.collectAsStateWithLifecycle()
     val size by vm.microG.sizeBytes.collectAsStateWithLifecycle()
     val login by vm.youtubeLogin.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { vm.microG.refresh(); vm.microG.lookUp() }
+    LaunchedEffect(Unit) { if (!BuildConfig.FOSS) vm.microG.lookUp() }
+    // Au retour sur l'écran : microG a pu être installé entre-temps, hors d'Unison en version FOSS.
+    LifecycleResumeEffect(Unit) { vm.microG.refresh(); onPauseOrDispose { } }
     val ready = state == MicroGState.Installed
     val signedIn = login != null
     Column(Modifier.fillMaxWidth()) {
@@ -176,7 +180,9 @@ internal fun ConnectButtons(vm: AppViewModel, onUseLink: (() -> Unit)? = null) {
     val wide = Modifier.fillMaxWidth()
     Column(wide) {
         when (state) {
-            MicroGState.Absent -> PrimaryButton("Installer microG RE", vm.microG::install, wide)
+            MicroGState.Absent ->
+                if (BuildConfig.FOSS) PrimaryButton("Ouvrir la page de microG", { runCatching { browser.openUri(MicroGRelease.PAGE) } }, wide)
+                else PrimaryButton("Installer microG RE", vm.microG::install, wide)
             is MicroGState.Downloading -> GlassButton("Annuler", vm.microG::cancel, wide)
             MicroGState.NeedsPermission -> PrimaryButton("Autoriser", { context.startActivity(vm.microG.permissionIntent()) }, wide)
             MicroGState.Installing -> GlassButton("Installation…", {}, wide, enabled = false)

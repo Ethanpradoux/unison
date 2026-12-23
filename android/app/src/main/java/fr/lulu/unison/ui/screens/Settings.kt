@@ -3,6 +3,7 @@ package fr.lulu.unison.ui.screens
 import androidx.annotation.DrawableRes
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import fr.lulu.unison.update.GITHUB_RELEASES
 import fr.lulu.unison.ui.components.Glyph
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import fr.lulu.unison.BuildConfig
@@ -112,6 +114,7 @@ fun SettingsScreen(vm: AppViewModel) {
         TopBar("Réglages", onBack = nav.back)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.Gutter).padding(bottom = LocalBottomInset.current + 24.dp)) {
             val p = profile
+            if (BuildConfig.FOSS) FossCard()
             Row(
                 Modifier.fillMaxWidth().clip(Radius.Panel).background(Ink.Fill).border(0.5.dp, Ink.Hairline, Radius.Panel)
                     .pressable(scale = 0.985f) { nav.settingsPage(SettingsPage.Profile.route) }.padding(16.dp),
@@ -142,8 +145,10 @@ fun SettingsScreen(vm: AppViewModel) {
 
             Label("Bibliothèque")
             GlassPanel(Modifier.fillMaxWidth()) {
-                PageRow(SettingsPage.Unison, R.drawable.ic_user_line, account?.email ?: "Non connecté")
-                RowDivider()
+                if (!BuildConfig.FOSS) {
+                    PageRow(SettingsPage.Unison, R.drawable.ic_user_line, account?.email ?: "Non connecté")
+                    RowDivider()
+                }
                 PageRow(SettingsPage.Storage, R.drawable.ic_download_line, listOf(
                     if (settings.downloadWifiOnly) "Wi-Fi uniquement" else "Wi-Fi et données mobiles",
                     "cache de ${cacheLabel(settings.cacheMb)}",
@@ -186,6 +191,19 @@ fun SettingsScreen(vm: AppViewModel) {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 22.dp),
             )
         }
+    }
+}
+
+/** Rappelle, en tête des réglages, que la version FOSS n'a pas tout. */
+@Composable
+private fun FossCard() {
+    val browser = LocalUriHandler.current
+    Column(
+        Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(Radius.Panel).background(Ink.Fill).border(0.5.dp, Ink.Accent, Radius.Panel).padding(16.dp),
+    ) {
+        Text("Version FOSS", style = Type.Title, color = Ink.Primary)
+        Text("Pour toutes les fonctionnalités, on te conseille la version GitHub.", style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+        GlassButton("Voir sur GitHub", { runCatching { browser.openUri(GITHUB_RELEASES) } }, Modifier.fillMaxWidth())
     }
 }
 
@@ -439,6 +457,7 @@ private fun AboutPage(vm: AppViewModel) {
     val context = LocalContext.current
     val update by vm.updateState.collectAsStateWithLifecycle()
     val devMode by vm.devMode.collectAsStateWithLifecycle()
+    val autoUpdate by vm.autoUpdate.collectAsStateWithLifecycle()
     var taps by remember { mutableIntStateOf(0) }
     var lastTap by remember { mutableLongStateOf(0L) }
     GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
@@ -462,14 +481,18 @@ private fun AboutPage(vm: AppViewModel) {
                         UpdateState.Checking -> "Recherche d'une mise à jour…"
                         UpdateState.UpToDate -> "Tu as la dernière version"
                         is UpdateState.Available -> "Une nouvelle version est disponible"
-                        else -> "Mises à jour depuis GitHub"
+                        else -> if (BuildConfig.FOSS && !autoUpdate) "Mises à jour par F-Droid" else "Mises à jour depuis GitHub"
                     },
                     style = Type.Caption, color = Ink.Tertiary,
                 )
             }
-            GlassButton("Vérifier", { vm.updates.check(manual = true) }, enabled = update !is UpdateState.Checking)
+            if (!BuildConfig.FOSS || autoUpdate) GlassButton("Vérifier", { vm.updates.check(manual = true) }, enabled = update !is UpdateState.Checking)
         }
         Divider()
+        if (BuildConfig.FOSS) {
+            SwitchRow("Mises à jour automatiques", "Depuis GitHub. Elles ne passent pas par les vérifications de F-Droid.", autoUpdate) { vm.setAutoUpdate(!autoUpdate) }
+            Divider()
+        }
         GlassButton("Envoyer Unison à un ami", { vm.shareApp(context) }, Modifier.fillMaxWidth(), icon = R.drawable.ic_share_line)
         Spacer(Modifier.height(10.dp))
         GlassButton("Revoir la présentation", { nav.onboarding(OnboardingFlow.FULL) }, Modifier.fillMaxWidth(), icon = R.drawable.ic_sparkles_line)

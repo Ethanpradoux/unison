@@ -21,17 +21,6 @@
     <!-- Mise à jour intégrée : installer la nouvelle version téléchargée depuis GitHub -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-    <!-- Écoute à plusieurs sans Wi-Fi (Nearby Connections) -->
-    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
-    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
-    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
-    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
-    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" />
-    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
-    <!-- Nearby n'a plus besoin de la localisation depuis Android 13 (minSdk) : jamais demandée. -->
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="32" tools:replace="android:maxSdkVersion" />
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="32" tools:replace="android:maxSdkVersion" />
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
@@ -52,12 +41,6 @@
         android:networkSecurityConfig="@xml/network_security_config"
         android:usesCleartextTraffic="false"
         tools:targetApi="36">
-
-        <!-- Scanner de QR code fourni par les services Google Play : le modèle s'installe avec l'app,
-             au lieu d'être embarqué dans l'APK (environ 20 Mo de moins). -->
-        <meta-data
-            android:name="com.google.mlkit.vision.DEPENDENCIES"
-            android:value="barcode" />
 
         <!-- Connexion au compte YouTube par microG RE (titres réservés aux adultes) : microG ne connecte à
              YouTube que YouTube Music. Unison s'y présente donc comme lui, comme les applis patchées Morphe et
@@ -83,20 +66,6 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="unison" android:host="join" />
-            </intent-filter>
-            <!-- Email confirmation link of a Unison account (App Link, verified by unison.lthb.fr/.well-known/assetlinks.json) -->
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="unison.lthb.fr" android:pathPrefix="/auth/confirm" />
-            </intent-filter>
-            <!-- The same session, handed over by the confirmation page when the App Link did not open the app -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="unison" android:host="auth" />
             </intent-filter>
             <!-- Quiz d'un Wrapped partagé par un ami -->
             <intent-filter>

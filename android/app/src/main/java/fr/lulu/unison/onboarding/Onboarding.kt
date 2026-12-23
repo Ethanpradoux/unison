@@ -3,12 +3,12 @@ package fr.lulu.unison.onboarding
 import fr.lulu.unison.youtube.ArtistItem
 
 /** Les écrans de la présentation, dans l'ordre. */
-enum class OnboardingStep { WELCOME, PROFILE, PLAYER, IMPORT, ARTISTS, DONE }
+enum class OnboardingStep { WELCOME, FOSS, UPDATES, PROFILE, PLAYER, IMPORT, ARTISTS, DONE }
 
 /** Les écrans montrés, selon ce que l'app sait déjà. */
-enum class OnboardingFlow(val steps: List<OnboardingStep>) {
+enum class OnboardingFlow(private val common: List<OnboardingStep>) {
     /** App neuve. */
-    FULL(OnboardingStep.entries),
+    FULL(OnboardingStep.entries - listOf(OnboardingStep.FOSS, OnboardingStep.UPDATES)),
     /** App neuve, compte retrouvé dès la bienvenue : son profil et sa bibliothèque arrivent par la synchro. */
     SIGNED_IN(listOf(OnboardingStep.WELCOME, OnboardingStep.PLAYER, OnboardingStep.ARTISTS, OnboardingStep.DONE)),
     /** App déjà utilisée avant que la présentation existe : seulement ce qu'elle ne connaît pas. */
@@ -18,6 +18,11 @@ enum class OnboardingFlow(val steps: List<OnboardingStep>) {
     SHORT(listOf(OnboardingStep.ARTISTS, OnboardingStep.DONE));
 
     val returning: Boolean get() = this == RETURNING || this == RETURNING_ARTISTS
+
+    /** La version FOSS s'annonce et demande son accord pour les mises à jour, juste après la bienvenue. */
+    fun steps(foss: Boolean): List<OnboardingStep> =
+        if (!foss || common.first() != OnboardingStep.WELCOME) common
+        else listOf(OnboardingStep.WELCOME, OnboardingStep.FOSS, OnboardingStep.UPDATES) + common.drop(1)
 }
 
 /** Ce qu'on fait de la présentation à l'ouverture de l'app. */

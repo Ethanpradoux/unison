@@ -166,7 +166,7 @@ class ImportMatcherTest {
 }
 
 /**
- * Import « en vrai » contre YouTube Music : UNISON_LIVE=1 ./gradlew testDebugUnitTest --tests '*LiveImport*'
+ * Import « en vrai » contre YouTube Music : UNISON_LIVE=1 ./gradlew testGithubDebugUnitTest --tests '*LiveImport*'
  * UNISON_IMPORT_CSV=/chemin/fichier.csv mesure le taux de correspondance sur un fichier complet (lu comme données).
  */
 class LiveImportTest {
@@ -193,7 +193,7 @@ class LiveImportTest {
 }
 
 /**
- * Lecture d'un vrai export, sans réseau : UNISON_IMPORT_CSV=/chemin/fichier.csv ./gradlew testDebugUnitTest --tests '*LocalCsvFile*'
+ * Lecture d'un vrai export, sans réseau : UNISON_IMPORT_CSV=/chemin/fichier.csv ./gradlew testGithubDebugUnitTest --tests '*LocalCsvFile*'
  * Chaque ligne du fichier doit être comptée exactement une fois (titre, artiste ou ignorée).
  */
 class LocalCsvFileTest {

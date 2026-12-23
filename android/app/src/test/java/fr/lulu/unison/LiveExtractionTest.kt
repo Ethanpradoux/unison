@@ -24,7 +24,7 @@ import org.junit.Test
 
 /**
  * Vérifie « en vrai » qu'on obtient un flux audio lisible depuis YouTube Music.
- * Ignoré par défaut : UNISON_LIVE=1 ./gradlew testDebugUnitTest --tests '*Live*'
+ * Ignoré par défaut : UNISON_LIVE=1 ./gradlew testGithubDebugUnitTest --tests '*Live*'
  */
 class LiveExtractionTest {
     @Test

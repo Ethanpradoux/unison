@@ -39,6 +39,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntOffset
+import fr.lulu.unison.BuildConfig
 import fr.lulu.unison.ui.components.PlayPauseButton
 import kotlinx.coroutines.launch
 import androidx.compose.animation.core.tween
@@ -310,6 +311,10 @@ private fun App(vm: AppViewModel, onboarding: OnboardingViewModel, incoming: Str
     fun join(raw: String): Boolean {
         val info = JoinInfo.parse(raw) ?: return false
         scanning = false; togetherOpen = true
+        if (BuildConfig.FOSS && info.transport == TransportKind.NEARBY) {
+            vm.toast("Cette session utilise Nearby, absent de la version FOSS. Demande une invitation « Sur le même Wi-Fi ».")
+            return true
+        }
         withTransportPermissions(info.transport) { vm.join(info) }
         return true
     }
@@ -318,7 +323,7 @@ private fun App(vm: AppViewModel, onboarding: OnboardingViewModel, incoming: Str
         val text = incoming ?: return@LaunchedEffect
         consumeIncoming()
         // Unison account email confirmation: sign in and show the account page.
-        if (fr.lulu.unison.account.EmailLink.matches(text)) {
+        if (!BuildConfig.FOSS && fr.lulu.unison.account.EmailLink.matches(text)) {
             // Pendant la présentation, on y reste : elle passe seule à la suite une fois le compte connecté.
             if (onboarding.gate.value !is OnboardingGate.Open) navController.navigate("settings/unison") { launchSingleTop = true }
             vm.completeEmailLink(text)

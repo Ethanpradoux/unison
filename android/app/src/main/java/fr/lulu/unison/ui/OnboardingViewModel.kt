@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import fr.lulu.unison.BuildConfig
 import fr.lulu.unison.UnisonApp
 import fr.lulu.unison.importer.ImportArtists
 import fr.lulu.unison.library.SubscriptionRow
@@ -101,14 +102,14 @@ class OnboardingViewModel(app: Application, private val saved: SavedStateHandle)
         setChecked(emptySet())
         setRefused(emptySet())
         clearSearch()
-        go(flow.steps.first())
+        go(flow.steps(BuildConfig.FOSS).first())
         saved[FLOW] = flow.name
         _gate.value = OnboardingGate.Open(flow)
-        if (OnboardingStep.ARTISTS in flow.steps) loadArtists()
+        if (OnboardingStep.ARTISTS in flow.steps(BuildConfig.FOSS)) loadArtists()
     }
 
     fun next() {
-        val steps = (_gate.value as? OnboardingGate.Open)?.flow?.steps ?: return
+        val steps = (_gate.value as? OnboardingGate.Open)?.flow?.steps(BuildConfig.FOSS) ?: return
         if (_step.value == OnboardingStep.ARTISTS) follow()
         go(steps.getOrNull(steps.indexOf(_step.value) + 1) ?: return close())
     }
@@ -121,7 +122,7 @@ class OnboardingViewModel(app: Application, private val saved: SavedStateHandle)
 
     /** Écran précédent. Depuis la fin ou le premier écran d'une version courte, on sort. */
     fun back() {
-        val steps = (_gate.value as? OnboardingGate.Open)?.flow?.steps ?: return
+        val steps = (_gate.value as? OnboardingGate.Open)?.flow?.steps(BuildConfig.FOSS) ?: return
         val i = steps.indexOf(_step.value)
         if (_step.value == OnboardingStep.DONE || i <= 0) close() else go(steps[i - 1])
     }
@@ -262,7 +263,7 @@ class OnboardingViewModel(app: Application, private val saved: SavedStateHandle)
     private fun setRefused(ids: Set<String>) { refused = ids; saved[REFUSED] = ArrayList(ids) }
 
     // Reprise après la mort de l'app : la grille n'est pas gardée, seulement les choix.
-    init { if ((_gate.value as? OnboardingGate.Open)?.flow?.steps?.contains(OnboardingStep.ARTISTS) == true) loadArtists() }
+    init { if ((_gate.value as? OnboardingGate.Open)?.flow?.steps(BuildConfig.FOSS)?.contains(OnboardingStep.ARTISTS) == true) loadArtists() }
 
     private fun clearSearch() { searchJob?.cancel(); _results.value = null }
 

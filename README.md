@@ -157,8 +157,8 @@ On a computer, the same page has the desktop app: the AppImage, `.deb` or `.rpm`
 ```bash
 git clone https://github.com/LuckyTheCookie/unison.git
 cd unison/android
-./gradlew assembleDebug        # debug APK (installs next to the release as fr.lulu.unison.dev)
-./gradlew testDebugUnitTest    # unit tests
+./gradlew assembleGithubDebug  # debug APK (installs next to the release as fr.lulu.unison.dev)
+./gradlew testGithubDebugUnitTest testFdroidDebugUnitTest  # unit tests
 ```
 
 You need JDK 17 or newer and the Android SDK (platform 37).
@@ -177,7 +177,7 @@ keyPassword=…
 then:
 
 ```bash
-./gradlew assembleRelease
+./gradlew assembleGithubRelease  # or assembleFdroidRelease (FOSS, no Google libraries)
 ```
 
 Without this file the build simply isn't signed with your key.

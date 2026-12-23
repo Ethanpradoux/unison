@@ -2,7 +2,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use unison_audio::Sink;
 use unison_core::model::*;
-use unison_core::protocol::Cmd;
+use futures_util::{SinkExt, StreamExt};
+use tokio_tungstenite::tungstenite::Message;
+use unison_core::protocol::{Cmd, Msg, PROTOCOL};
 use unison_library::Library;
 use unison_session::{Config, Controller};
 
@@ -60,5 +62,57 @@ fn host_and_guest_share_queue() {
     assert_ne!(solo.session_id, host.snapshot().session_id);
     assert!(unison_session::together::keep_queue(&guest).is_err());
     assert!(wait(|| host.snapshot().members.len() == 1, 5), "départ non vu");
+    unison_session::host_stop(&host);
+}
+
+type Raw = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+/// Connexion brute, comme celle d'une autre app : renvoie aussi la réponse de l'hôte.
+async fn raw(info: &unison_core::protocol::JoinInfo, id: &str) -> (Raw, Msg) {
+    let (mut ws, _) = tokio_tungstenite::connect_async(format!("ws://127.0.0.1:{}/", info.port.unwrap())).await.unwrap();
+    let hello = Msg::Hello { device_id: id.into(), name: id.into(), color: 1, secret: info.secret.clone(), v: PROTOCOL };
+    ws.send(Message::Text(hello.encode().into())).await.unwrap();
+    let Some(Ok(Message::Text(t))) = ws.next().await else { panic!("pas de réponse") };
+    let msg = Msg::decode(t.as_str()).unwrap();
+    (ws, msg)
+}
+
+/// Un invité revenu par une nouvelle connexion n'est pas éjecté quand l'ancienne se termine.
+#[test]
+fn reconnected_guest_stays() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let host = ctl(&rt, "host-dev", "Hôte");
+    rt.block_on(async {
+        let info = unison_session::host_start(&host).await.unwrap();
+        let (mut old, _) = raw(&info, "g").await;
+        let (mut new, _) = raw(&info, "g").await;
+        // L'hôte ferme lui-même l'ancienne connexion.
+        let closed = tokio::time::timeout(Duration::from_secs(5), async { while let Some(Ok(_)) = old.next().await {} });
+        assert!(closed.await.is_ok(), "ancienne connexion restée ouverte");
+        drop(old);
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(host.snapshot().members.len(), 2, "invité éjecté");
+        host.dispatch(Cmd::AddMany { tracks: vec![t("a")], play_next: false, auto: false });
+        let got = tokio::time::timeout(Duration::from_secs(5), async {
+            while let Some(Ok(m)) = new.next().await {
+                if let Message::Text(t) = m && let Some(Msg::State { snapshot }) = Msg::decode(t.as_str()) && snapshot.anchor.item.is_some() { return true; }
+            }
+            false
+        });
+        assert_eq!(got.await, Ok(true), "la nouvelle connexion ne reçoit plus rien");
+    });
+    unison_session::host_stop(&host);
+}
+
+/// Un invité qui porte l'identifiant de l'hôte (app copiée) est refusé, l'hôte reste dans la liste.
+#[test]
+fn guest_with_host_id_is_rejected() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let host = ctl(&rt, "host-dev", "Hôte");
+    let info = rt.block_on(unison_session::host_start(&host)).unwrap();
+    let (_ws, reply) = rt.block_on(raw(&info, "host-dev"));
+    assert!(matches!(reply, Msg::Rejected { .. }));
+    let members = host.snapshot().members;
+    assert!(members.len() == 1 && members[0].is_host);
     unison_session::host_stop(&host);
 }

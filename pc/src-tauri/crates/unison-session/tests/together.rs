@@ -48,6 +48,11 @@ fn host_and_guest_share_queue() {
     assert_eq!(host.snapshot().queue[0].added_by, "guest-dev");
     assert_eq!(guest.snapshot().anchor.item.as_ref().unwrap().track.id, "a");
 
+    // Un nom changé pendant la session se voit chez l'invité.
+    host.update_me("Salon", 7);
+    assert!(wait(|| guest.snapshot().members.iter().any(|m| m.name == "Salon" && m.color == 7), 5), "nom non diffusé");
+    assert_eq!(guest.snapshot().host_name, "Salon");
+
     // Un mauvais code est refusé.
     let guest2 = ctl(&rt, "g2", "Intrus");
     let bad = uri.replace("&k=", "&k=zzzz");

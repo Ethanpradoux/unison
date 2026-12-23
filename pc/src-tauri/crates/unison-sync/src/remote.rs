@@ -228,6 +228,34 @@ fn trimmed(mut s: SessionSnapshot) -> SessionSnapshot {
     s
 }
 
+/// Titres gardés avant celui touché, pour pouvoir y revenir.
+const BEFORE_SENT: usize = HISTORY_SENT;
+
+/// La commande telle qu'on l'envoie : le serveur refuse un message trop gros, donc une très longue liste est réduite
+/// autour du titre choisi (ou tirée au sort en aléatoire).
+pub fn fitted(cmd: Cmd) -> Cmd {
+    match cmd {
+        Cmd::PlayAll { mut tracks, shuffle: true, .. } if tracks.len() > QUEUE_SENT => {
+            use rand::seq::SliceRandom;
+            tracks.shuffle(&mut rand::rng());
+            tracks.truncate(QUEUE_SENT);
+            Cmd::PlayAll { tracks, index: 0, shuffle: true }
+        }
+        Cmd::PlayAll { mut tracks, index, shuffle } if tracks.len() > QUEUE_SENT => {
+            let i = (index.max(0) as usize).min(tracks.len() - 1);
+            let from = i.saturating_sub(BEFORE_SENT).min(tracks.len() - QUEUE_SENT);
+            tracks.drain(..from);
+            tracks.truncate(QUEUE_SENT);
+            Cmd::PlayAll { tracks, index: (i - from) as i32, shuffle }
+        }
+        Cmd::AddMany { mut tracks, play_next, auto } => {
+            tracks.truncate(QUEUE_SENT);
+            Cmd::AddMany { tracks, play_next, auto }
+        }
+        other => other,
+    }
+}
+
 /// La lecture en cours dans `s`, si elle peut passer sur un autre appareil.
 fn movable(s: &SessionSnapshot) -> bool {
     s.anchor.playing && s.anchor.item.as_ref().is_some_and(|i| !unison_library::local::is_local(&i.track.id))
@@ -318,7 +346,7 @@ impl Remote {
 
     /// Envoie `cmd` à l'appareil `to`.
     pub fn send_cmd(&self, to: &str, cmd: Cmd) {
-        let _ = self.outbox.send(Message::Cmd { from: self.device.clone(), to: to.into(), cmd });
+        let _ = self.outbox.send(Message::Cmd { from: self.device.clone(), to: to.into(), cmd: fitted(cmd) });
     }
 
     /// Choisit où la musique se joue : `None` pour ici. La lecture en cours suit.

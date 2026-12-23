@@ -3,6 +3,7 @@
   import * as api from "../api";
   import { menu } from "../ui.svelte";
   import { player } from "../player.svelte";
+  import { downloadable, onYouTube } from "../format";
 
   let el: HTMLDivElement | undefined = $state();
   const pos = $derived.by(() => {
@@ -36,8 +37,8 @@
         {/each}
       </div>
     {/if}
-    <button onclick={() => run(() => { api.downloadTracks([t]); player.toast("Téléchargement lancé"); })}><Download size={17} />Télécharger</button>
-    <button onclick={() => menu.copyLink()}><Link size={17} />Copier le lien</button>
+    {#if downloadable(t.id)}<button onclick={() => run(() => { api.downloadTracks([t]); player.toast("Téléchargement lancé"); })}><Download size={17} />Télécharger</button>{/if}
+    {#if onYouTube(t.id)}<button onclick={() => menu.copyLink()}><Link size={17} />Copier le lien</button>{/if}
     {#if menu.extra.length}<div class="sep"></div>{/if}
     {#each menu.extra as x}
       <button class:danger={x.danger} onclick={() => run(x.run)}>{x.label}</button>

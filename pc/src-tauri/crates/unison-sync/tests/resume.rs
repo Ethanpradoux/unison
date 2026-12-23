@@ -29,6 +29,18 @@ fn changes_are_sent_at_once_and_progress_from_time_to_time() {
     assert!(!p.due(&playing("a", 4_000, false), 600_000), "toujours en pause");
 }
 
+#[test]
+fn closing_does_not_overwrite_a_newer_listen_elsewhere() {
+    let mut p = Publisher::default();
+    assert!(!p.due_at_exit(&playing("a", 30_000, false), 0), "rien joué ici");
+    assert!(p.due_at_exit(&playing("a", 500, true), 0));
+    p.sent(playing("a", 0, true), 0);
+    assert!(p.due_at_exit(&playing("a", 4_000, true), 4_000), "la lecture s'arrête");
+    p.sent(playing("a", 4_000, false), 4_000);
+    assert!(!p.due_at_exit(&playing("a", 4_000, false), 900_000), "pause déjà dite");
+    assert!(p.due_at_exit(&playing("a", 60_000, false), 900_000), "déplacé pendant la pause");
+}
+
 fn remote(device: &str, position_ms: i64, playing: bool, changed_at: i64) -> Remote {
     Remote { device: device.into(), device_name: "téléphone".into(), track: track("a"), position_ms, playing, changed_at }
 }

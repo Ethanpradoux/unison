@@ -10,7 +10,8 @@ use unison_core::session_logic::system_now;
 use unison_core::sleep_timer::SleepTimer;
 use unison_library::*;
 use unison_net::account::Outcome;
-use unison_session::SleepStatus;
+use unison_session::{Controller, SleepStatus};
+use unison_sync::remote::Remote;
 use unison_net::innertube::SearchFilter;
 use unison_net::parser::{ArtistPage, CollectionPage, Section, YtItem};
 use unison_net::saavn;
@@ -85,11 +86,25 @@ pub fn snapshot(s: State<'_, AppState>) -> SessionSnapshot {
 
 #[tauri::command]
 pub fn dispatch(s: State<'_, AppState>, cmd: Cmd) {
+    route(&s.remote, &s.ctl, cmd);
+}
+
+/// La lecture montrée à l'écran : celle de l'appareil qu'on pilote, sinon celle d'ici.
+pub fn shown_anchor(remote: &Remote, ctl: &Controller) -> PlayAnchor {
+    match remote.target() {
+        Some(_) => remote.mirrored().unwrap_or_default().anchor,
+        None => ctl.anchor().0,
+    }
+}
+
+/// Une commande de l'interface, des touches média ou de la zone de notification : elle va à l'appareil qu'on pilote,
+/// sinon au lecteur d'ici.
+pub fn route(remote: &Remote, ctl: &Controller, cmd: Cmd) {
     if matches!(cmd, Cmd::BlindAnswer { .. }) {
-        s.ctl.dispatch(cmd);
+        ctl.dispatch(cmd);
         return;
     }
-    match s.remote.target() {
+    match remote.target() {
         Some(device) => {
             // Un fichier de ce disque ne peut pas se jouer sur l'autre appareil : on ne l'ajoute pas à sa file.
             let cmd = match cmd {
@@ -103,9 +118,9 @@ pub fn dispatch(s: State<'_, AppState>, cmd: Cmd) {
                 }
                 other => other,
             };
-            s.remote.send_cmd(&device, cmd)
+            remote.send_cmd(&device, cmd)
         }
-        None => s.ctl.dispatch(cmd),
+        None => ctl.dispatch(cmd),
     }
 }
 
@@ -275,10 +290,12 @@ pub async fn account_delete(s: State<'_, AppState>) -> R<()> {
 
 #[tauri::command]
 pub fn set_name(s: State<'_, AppState>, name: String, color: i32) -> Settings {
-    s.settings.update(|c| {
+    let out = s.settings.update(|c| {
         c.name = name.trim().to_string();
         c.color = color;
-    })
+    });
+    s.ctl.update_me(&out.name, out.color);
+    out
 }
 
 // ---- bibliothèque ----

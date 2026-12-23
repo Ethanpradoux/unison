@@ -419,6 +419,28 @@ impl Controller {
         self.st.lock().unwrap().me.clone()
     }
 
+    /// Nouveau nom ou nouvelle couleur : visibles tout de suite, aussi par les invités. Chez un autre hôte, ils
+    /// serviront à la prochaine connexion.
+    pub fn update_me(&self, name: &str, color: i32) {
+        let snap = {
+            let mut st = self.st.lock().unwrap();
+            st.me.name = name.into();
+            st.me.color = color;
+            if matches!(st.role, Role::Guest) {
+                return;
+            }
+            let id = st.me.id.clone();
+            st.snap.host_name = name.into();
+            for m in st.snap.members.iter_mut().filter(|m| m.id == id) {
+                m.name = name.into();
+                m.color = color;
+            }
+            st.snap.version += 1;
+            st.snap.clone()
+        };
+        self.publish(snap);
+    }
+
     pub fn host_now(&self) -> i64 {
         let st = self.st.lock().unwrap();
         match st.role {

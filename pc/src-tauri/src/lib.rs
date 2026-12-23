@@ -22,6 +22,8 @@ pub struct AppState {
     pub ctl: Controller,
     pub account: Arc<unison_net::account::Account>,
     pub sync: Arc<unison_sync::Syncer>,
+    /// Ce que le compte sait de l'écoute d'ici.
+    pub share: Arc<tokio::sync::Mutex<unison_sync::resume::Publisher>>,
     pub remote: Arc<unison_sync::remote::Remote>,
     /// Le lecteur d'ici, tel que le contrôle à distance le manie.
     pub remote_player: Arc<dyn unison_sync::remote::Player>,
@@ -40,6 +42,8 @@ pub struct AppState {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // En premier : une deuxième Unison écrirait dans les mêmes fichiers. Elle montre celle qui tourne déjà.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| reveal(app)))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
@@ -60,12 +64,12 @@ pub fn run() {
             let controlling_ui = controlling.clone();
             let ui: unison_session::UiSink = Arc::new(move |ev: UiEvent| {
                 presence_ui.on_event(&ev);
+                if controlling_ui.load(Ordering::Relaxed) && matches!(ev, UiEvent::State { .. } | UiEvent::Position { .. }) {
+                    return;
+                }
                 #[cfg(any(target_os = "linux", windows))]
                 if let Some(m) = mpris_ui.get() {
                     m.on_event(&ev);
-                }
-                if controlling_ui.load(Ordering::Relaxed) && matches!(ev, UiEvent::State { .. } | UiEvent::Position { .. }) {
-                    return;
                 }
                 let _ = handle.emit("unison", ev);
             });
@@ -84,10 +88,6 @@ pub fn run() {
                 ui,
                 rt,
             )?;
-            #[cfg(any(target_os = "linux", windows))]
-            if let Some(m) = mpris::Mpris::new(ctl.clone(), main_hwnd(app)) {
-                let _ = mpris.set(m);
-            }
             ctl.resolver.set_cookies_browser(Some(s.yt_cookies_browser.clone()));
             // Sans yt-dlp sur l'ordinateur, il est téléchargé ici ; les titres demandés d'ici là attendent la fin.
             if let Ok(guard) = ctl.resolver.installing().try_lock_owned() {
@@ -115,14 +115,19 @@ pub fn run() {
             let files = local.clone();
             std::thread::spawn(move || files.scan());
             let lyrics = LyricsRepository::new(ctl.yt.http().clone());
-            build_tray(app.handle(), ctl.clone())?;
             let account = Arc::new(unison_net::account::Account::new(data_dir.join("account.json")));
             let sync = Arc::new(unison_sync::Syncer::new(account.clone(), lib.clone(), data_dir.join("sync.json"), s.device_id.clone()));
             let remote = Arc::new(unison_sync::remote::Remote::new(account.clone(), &s.device_id, &device_name()));
+            build_tray(app.handle(), ctl.clone(), remote.clone())?;
+            #[cfg(any(target_os = "linux", windows))]
+            if let Some(m) = mpris::Mpris::new(ctl.clone(), remote.clone(), main_hwnd(app)) {
+                let _ = mpris.set(m);
+            }
             start_sync(app.handle().clone(), sync.clone(), remote.clone(), lib.clone());
-            start_playback_share(ctl.clone(), account.clone(), sync.clone());
+            let share: Arc<tokio::sync::Mutex<unison_sync::resume::Publisher>> = Default::default();
+            start_playback_share(ctl.clone(), account.clone(), sync.clone(), share.clone());
             let remote_player: Arc<dyn unison_sync::remote::Player> =
-                Arc::new(RemotePlayer { ctl: ctl.clone(), app: app.handle().clone(), controlling });
+                Arc::new(RemotePlayer { ctl: ctl.clone(), app: app.handle().clone(), controlling, #[cfg(any(target_os = "linux", windows))] mpris });
             let (r, player) = (remote.clone(), remote_player.clone());
             tauri::async_runtime::spawn(async move { r.run(player).await });
             // L'interface reçoit la liste des autres appareils quand elle change, sans la redemander sans cesse.
@@ -133,7 +138,7 @@ pub fn run() {
                     let _ = handle.emit("remote-status", commands::RemoteStatus { target: r.target(), devices: r.devices() });
                 }
             });
-            app.manage(AppState { account, sync, remote, remote_player, ctl, local, lib, lyrics, settings: store, downloads: downloads::Manager::new(data_dir.join("downloads")), jobs: Default::default(), presence, personal: Default::default(), palettes: Default::default() });
+            app.manage(AppState { account, sync, share, remote, remote_player, ctl, local, lib, lyrics, settings: store, downloads: downloads::Manager::new(data_dir.join("downloads")), jobs: Default::default(), presence, personal: Default::default(), palettes: Default::default() });
             commands::resume_downloads(app.handle(), &app.state::<AppState>());
             Ok(())
         })
@@ -264,7 +269,7 @@ pub fn run() {
 fn leave(app: &tauri::AppHandle) {
     let Some(state) = app.try_state::<AppState>() else { return };
     state.remote.leave();
-    let (ctl, sync) = (state.ctl.clone(), state.sync.clone());
+    let (ctl, sync, share) = (state.ctl.clone(), state.sync.clone(), state.share.clone());
     tauri::async_runtime::block_on(async move {
         let snap = ctl.snapshot();
         let publish = async {
@@ -272,8 +277,13 @@ fn leave(app: &tauri::AppHandle) {
             let now = unison_sync::resume::Playing {
                 track: item.track.clone(),
                 position_ms: snap.anchor.position_at(ctl.host_now()).max(0),
-                playing: false,
+                playing: snap.anchor.playing,
             };
+            // Déjà dit, ou rien joué ici : un autre appareil a pu écouter autre chose depuis, on ne l'efface pas.
+            if !share.lock().await.due_at_exit(&now, unison_core::session_logic::system_now()) {
+                return;
+            }
+            let now = unison_sync::resume::Playing { playing: false, ..now };
             let _ = sync.publish_playback(&now, &device_name()).await;
         };
         // Le temps aussi que le « au revoir » parte sur le canal.
@@ -333,6 +343,9 @@ struct RemotePlayer {
     ctl: Controller,
     app: tauri::AppHandle,
     controlling: Arc<AtomicBool>,
+    /// Les touches média montrent aussi l'appareil qu'on pilote.
+    #[cfg(any(target_os = "linux", windows))]
+    mpris: Arc<std::sync::OnceLock<mpris::Mpris>>,
 }
 
 impl RemotePlayer {
@@ -389,8 +402,13 @@ impl unison_sync::remote::Player for RemotePlayer {
             playing: snap.anchor.playing,
             loading: false,
         };
-        let _ = self.app.emit("unison", UiEvent::State { snapshot: snap });
-        let _ = self.app.emit("unison", position);
+        for ev in [UiEvent::State { snapshot: snap }, position] {
+            #[cfg(any(target_os = "linux", windows))]
+            if let Some(m) = self.mpris.get() {
+                m.on_event(&ev);
+            }
+            let _ = self.app.emit("unison", ev);
+        }
     }
 
     fn mine(&self) -> bool {
@@ -399,13 +417,12 @@ impl unison_sync::remote::Player for RemotePlayer {
 }
 
 /// Dit au compte ce qu'on écoute ici, pour pouvoir le reprendre sur un autre appareil.
-fn start_playback_share(ctl: Controller, account: Arc<unison_net::account::Account>, sync: Arc<unison_sync::Syncer>) {
+fn start_playback_share(ctl: Controller, account: Arc<unison_net::account::Account>, sync: Arc<unison_sync::Syncer>, share: Arc<tokio::sync::Mutex<unison_sync::resume::Publisher>>) {
     tauri::async_runtime::spawn(async move {
-        let mut publisher = unison_sync::resume::Publisher::default();
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(1)).await;
             if account.user_id().await.is_none() {
-                publisher = Default::default();
+                *share.lock().await = Default::default();
                 continue;
             }
             let (anchor, shared) = ctl.anchor();
@@ -417,9 +434,9 @@ fn start_playback_share(ctl: Controller, account: Arc<unison_net::account::Accou
                 playing: anchor.playing,
             };
             let at = unison_core::session_logic::system_now();
-            if publisher.due(&now, at) {
+            if share.lock().await.due(&now, at) {
                 match sync.publish_playback(&now, &device_name()).await {
-                    Ok(()) => publisher.sent(now, at),
+                    Ok(()) => share.lock().await.sent(now, at),
                     Err(e) => eprintln!("reprise de lecture : {e}"),
                 }
             }
@@ -442,7 +459,16 @@ async fn sync_and_notify(app: &tauri::AppHandle, sync: &unison_sync::Syncer, rem
     }
 }
 
-fn build_tray(app: &tauri::AppHandle, ctl: Controller) -> tauri::Result<()> {
+/// Montre la fenêtre, même réduite ou fermée dans la zone de notification.
+fn reveal(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+
+fn build_tray(app: &tauri::AppHandle, ctl: Controller, remote: Arc<unison_sync::remote::Remote>) -> tauri::Result<()> {
     use tauri::menu::{MenuBuilder, MenuItemBuilder};
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
     use unison_core::protocol::Cmd;
@@ -452,13 +478,6 @@ fn build_tray(app: &tauri::AppHandle, ctl: Controller) -> tauri::Result<()> {
     let prev = MenuItemBuilder::with_id("prev", "Précédent").build(app)?;
     let quit = MenuItemBuilder::with_id("quit", "Quitter").build(app)?;
     let menu = MenuBuilder::new(app).items(&[&show, &toggle, &prev, &next]).separator().item(&quit).build()?;
-    let reveal = |app: &tauri::AppHandle| {
-        if let Some(w) = app.get_webview_window("main") {
-            let _ = w.show();
-            let _ = w.unminimize();
-            let _ = w.set_focus();
-        }
-    };
     let mut b = TrayIconBuilder::with_id("unison").tooltip("Unison").menu(&menu).show_menu_on_left_click(false);
     if let Some(icon) = app.default_window_icon() {
         b = b.icon(icon.clone());
@@ -466,20 +485,17 @@ fn build_tray(app: &tauri::AppHandle, ctl: Controller) -> tauri::Result<()> {
     b.on_menu_event(move |app, ev| match ev.id().as_ref() {
         "show" => reveal(app),
         "toggle" => {
-            let playing = ctl.snapshot().anchor.playing;
-            ctl.dispatch(if playing { Cmd::Pause } else { Cmd::Resume });
+            let playing = commands::shown_anchor(&remote, &ctl).playing;
+            commands::route(&remote, &ctl, if playing { Cmd::Pause } else { Cmd::Resume });
         }
-        "next" => ctl.dispatch(Cmd::Skip),
-        "prev" => ctl.dispatch(Cmd::Previous),
+        "next" => commands::route(&remote, &ctl, Cmd::Skip),
+        "prev" => commands::route(&remote, &ctl, Cmd::Previous),
         "quit" => app.exit(0),
         _ => {}
     })
     .on_tray_icon_event(|tray, ev| {
         if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = ev {
-            if let Some(w) = tray.app_handle().get_webview_window("main") {
-                let _ = w.show();
-                let _ = w.set_focus();
-            }
+            reveal(tray.app_handle());
         }
     })
     .build(app)?;

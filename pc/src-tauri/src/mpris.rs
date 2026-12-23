@@ -1,10 +1,13 @@
 //! Touches média et lecteur affiché par le système : MPRIS sous Linux (waybar, KDE Connect, playerctl…), contrôles
 //! média de Windows (SMTC : touches du clavier, panneau du volume, écran de verrouillage).
 use souvlaki::{MediaControlEvent, MediaControls, MediaMetadata, MediaPlayback, MediaPosition, PlatformConfig, SeekDirection};
-use std::sync::Mutex;
+use crate::commands::{route, shown_anchor};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use unison_core::protocol::Cmd;
+use unison_core::session_logic::system_now;
 use unison_session::{Controller, UiEvent};
+use unison_sync::remote::Remote;
 
 struct Last {
     uid: Option<String>,
@@ -20,33 +23,32 @@ pub struct Mpris {
 
 impl Mpris {
     /// `hwnd` : fenêtre principale, obligatoire sous Windows, ignorée ailleurs.
-    pub fn new(ctl: Controller, hwnd: Option<*mut std::ffi::c_void>) -> Option<Mpris> {
+    pub fn new(ctl: Controller, remote: Arc<Remote>, hwnd: Option<*mut std::ffi::c_void>) -> Option<Mpris> {
         let mut controls = MediaControls::new(PlatformConfig { dbus_name: "unison", display_name: "Unison", hwnd }).ok()?;
-        let c = ctl.clone();
         controls
             .attach(move |e: MediaControlEvent| {
-                let snap = c.snapshot();
-                match e {
-                    MediaControlEvent::Play => c.dispatch(Cmd::Resume),
-                    MediaControlEvent::Pause => c.dispatch(Cmd::Pause),
-                    MediaControlEvent::Toggle => c.dispatch(if snap.anchor.playing { Cmd::Pause } else { Cmd::Resume }),
-                    MediaControlEvent::Next => c.dispatch(Cmd::Skip),
-                    MediaControlEvent::Previous => c.dispatch(Cmd::Previous),
-                    MediaControlEvent::Stop => c.dispatch(Cmd::Pause),
-                    MediaControlEvent::SetPosition(p) => c.dispatch(Cmd::Seek { position_ms: p.0.as_millis() as i64 }),
-                    MediaControlEvent::SeekBy(dir, d) => {
-                        let now = c.current_position().map(|p| p.1).unwrap_or(snap.anchor.position_ms);
-                        let delta = d.as_millis() as i64;
-                        let to = if matches!(dir, SeekDirection::Forward) { now + delta } else { now - delta };
-                        c.dispatch(Cmd::Seek { position_ms: to.max(0) });
-                    }
-                    MediaControlEvent::Seek(dir) => {
-                        let now = c.current_position().map(|p| p.1).unwrap_or(0);
-                        let to = if matches!(dir, SeekDirection::Forward) { now + 10_000 } else { now - 10_000 };
-                        c.dispatch(Cmd::Seek { position_ms: to.max(0) });
-                    }
-                    _ => {}
-                }
+                let anchor = shown_anchor(&remote, &ctl);
+                // Position du lecteur d'ici, ou celle estimée de l'appareil qu'on pilote.
+                let now = || match remote.target() {
+                    Some(_) => anchor.position_at(system_now()),
+                    None => ctl.current_position().map_or(anchor.position_ms, |p| p.1),
+                };
+                let seek = |dir: SeekDirection, delta: i64| {
+                    let to = if matches!(dir, SeekDirection::Forward) { now() + delta } else { now() - delta };
+                    Cmd::Seek { position_ms: to.max(0) }
+                };
+                let cmd = match e {
+                    MediaControlEvent::Play => Cmd::Resume,
+                    MediaControlEvent::Pause | MediaControlEvent::Stop => Cmd::Pause,
+                    MediaControlEvent::Toggle => if anchor.playing { Cmd::Pause } else { Cmd::Resume },
+                    MediaControlEvent::Next => Cmd::Skip,
+                    MediaControlEvent::Previous => Cmd::Previous,
+                    MediaControlEvent::SetPosition(p) => Cmd::Seek { position_ms: p.0.as_millis() as i64 },
+                    MediaControlEvent::SeekBy(dir, d) => seek(dir, d.as_millis() as i64),
+                    MediaControlEvent::Seek(dir) => seek(dir, 10_000),
+                    _ => return,
+                };
+                route(&remote, &ctl, cmd);
             })
             .ok()?;
         Some(Mpris { controls: Mutex::new(controls), last: Mutex::new(Last { uid: None, playing: false, pos_ms: 0, at: std::time::Instant::now() }) })

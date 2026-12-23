@@ -88,7 +88,7 @@
       {/each}
     </div>
 
-    {#each data.related as s (s.title)}
+    {#each data.related as s, i (s.title + i)}
       <Shelf title={s.title}>
         {#each s.items as it, i (i)}
           {#if it.type === "song"}{@const tr = songs(s.items)}<Card title={it.title} subtitle={it.artist} image={it.cover} onclick={() => player.play(tr, tr.findIndex((x) => x.id === it.id))} />

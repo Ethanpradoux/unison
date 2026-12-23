@@ -638,6 +638,46 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Page « Compte Unison » : une demande est en cours, et ce qu'il faut dire à l'utilisateur. */
+    data class AccountUi(val busy: Boolean = false, val message: String? = null)
+    private val _accountUi = MutableStateFlow(AccountUi())
+    val accountUi: StateFlow<AccountUi> = _accountUi.asStateFlow()
+
+    /**
+     * Ces demandes vont jusqu'au bout même si on quitte la page, tourne l'écran ou ferme l'app : arrêtées au milieu,
+     * elles laisseraient la bibliothèque à moitié effacée.
+     */
+    private fun accountAction(block: suspend () -> String?) {
+        if (_accountUi.value.busy) return
+        _accountUi.value = AccountUi(busy = true)
+        graph.scope.launch {
+            var message: String? = null
+            try {
+                message = block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("Unison", "compte", e)
+                message = "La demande n'a pas abouti. Réessaie."
+            } finally { _accountUi.value = AccountUi(message = message) }
+        }
+    }
+
+    fun signInUnison(email: String, password: String, create: Boolean) = accountAction {
+        when (val result = if (create) account.signUp(email, password) else account.signIn(email, password)) {
+            fr.lulu.unison.account.AccountResult.SignedIn -> null
+            fr.lulu.unison.account.AccountResult.ConfirmEmail -> "Regarde tes e-mails et ouvre le lien reçu sur ce téléphone : tu seras connecté automatiquement."
+            is fr.lulu.unison.account.AccountResult.Failed -> result.message
+        }
+    }
+    fun deleteUnisonAccount() = accountAction {
+        (account.deleteAccount() as? fr.lulu.unison.account.AccountResult.Failed)?.message ?: "Compte supprimé."
+    }
+    fun adoptLibrary(keepHere: Boolean) = accountAction { librarySync.adopt(keepHere); null }
+    fun signOutUnison() { graph.scope.launch { account.signOut() } }
+    fun syncLibrary() { graph.scope.launch { librarySync.run() } }
+    fun clearAccountMessage() { if (!_accountUi.value.busy) _accountUi.value = AccountUi() }
+
     /** Finishes signing in from the confirmation email link, then says how it went. */
     fun completeEmailLink(link: String) = viewModelScope.launch {
         when (val result = account.completeEmailLink(link)) {

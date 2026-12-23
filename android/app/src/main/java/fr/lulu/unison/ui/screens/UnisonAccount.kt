@@ -29,10 +29,11 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,7 +46,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import fr.lulu.unison.account.AccountResult
 import fr.lulu.unison.ui.AppViewModel
 import fr.lulu.unison.ui.components.GlassButton
 import fr.lulu.unison.ui.components.GlassPanel
@@ -53,7 +53,6 @@ import fr.lulu.unison.ui.components.PrimaryButton
 import fr.lulu.unison.ui.theme.Ink
 import fr.lulu.unison.ui.theme.Radius
 import fr.lulu.unison.ui.theme.Type
-import kotlinx.coroutines.launch
 
 /** Where the privacy policy lives (French; the page links to its English version). */
 private const val PRIVACY_URL = "https://unison.lthb.fr/confidentialite/"
@@ -62,35 +61,24 @@ private const val PRIVACY_URL = "https://unison.lthb.fr/confidentialite/"
 @Composable
 fun UnisonAccountPanel(vm: AppViewModel) {
     val session by vm.account.session.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
+    val ui by vm.accountUi.collectAsStateWithLifecycle()
+    val busy = ui.busy
+    val message = ui.message
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val uri = LocalUriHandler.current
-
-    fun submit(create: Boolean) {
-        busy = true
-        message = null
-        scope.launch {
-            val result = if (create) vm.account.signUp(email, password) else vm.account.signIn(email, password)
-            busy = false
-            when (result) {
-                AccountResult.SignedIn -> password = ""
-                AccountResult.ConfirmEmail -> message = "Regarde tes e-mails et ouvre le lien reçu sur ce téléphone : tu seras connecté automatiquement."
-                is AccountResult.Failed -> message = result.message
-            }
-        }
-    }
+    DisposableEffect(Unit) { onDispose { vm.clearAccountMessage() } }
+    LaunchedEffect(busy) { if (!busy) confirmDelete = false }
 
     val s = session
+    LaunchedEffect(s?.userId) { if (s != null) password = "" }
     if (s == null) {
         SignInForm(
             email = email, onEmail = { email = it.trim() }, password = password, onPassword = { password = it },
-            busy = busy, message = message, creating = creating, onMode = { creating = it; message = null },
-            onSubmit = { submit(creating) }, onPrivacy = { uri.openUri(PRIVACY_URL) },
+            busy = busy, message = message, creating = creating, onMode = { creating = it; vm.clearAccountMessage() },
+            onSubmit = { vm.signInUnison(email, password, creating) }, onPrivacy = { uri.openUri(PRIVACY_URL) },
         )
         return
     }
@@ -111,22 +99,23 @@ fun UnisonAccountPanel(vm: AppViewModel) {
                 // Ce téléphone était relié à un autre compte : on ne mélange rien sans demander.
                 Text(
                     "Ce téléphone a encore la bibliothèque d'un autre compte (favoris, playlists, historique). " +
-                        "Que veux-tu en faire ?",
+                        "Que veux-tu en faire ? L'effacer ne change rien sur l'autre compte, et laisse ici les albums enregistrés, " +
+                        "les artistes suivis et les téléchargements.",
                     style = Type.Caption, color = Ink.Secondary, modifier = Modifier.padding(top = 8.dp),
                 )
                 Spacer(Modifier.height(14.dp))
-                PrimaryButton("L'ajouter à ce compte", { scope.launch { vm.librarySync.adopt(keepHere = true) } }, Modifier.fillMaxWidth())
+                PrimaryButton("L'ajouter à ce compte", { vm.adoptLibrary(keepHere = true) }, Modifier.fillMaxWidth(), enabled = !busy)
                 Spacer(Modifier.height(10.dp))
-                GlassButton("L'effacer de ce téléphone", { scope.launch { vm.librarySync.adopt(keepHere = false) } }, Modifier.fillMaxWidth(), tint = Ink.Danger)
+                GlassButton("L'effacer de ce téléphone", { vm.adoptLibrary(keepHere = false) }, Modifier.fillMaxWidth(), tint = Ink.Danger, enabled = !busy)
                 Spacer(Modifier.height(10.dp))
             } else Text(
                 "Ton historique, tes favoris et tes playlists se synchronisent avec tes autres appareils.",
                 style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(top = 8.dp),
             )
             Spacer(Modifier.height(14.dp))
-            PrimaryButton("Synchroniser maintenant", { scope.launch { vm.librarySync.run() } }, Modifier.fillMaxWidth(), enabled = !sync.busy && !sync.otherAccount)
+            PrimaryButton("Synchroniser maintenant", { vm.syncLibrary() }, Modifier.fillMaxWidth(), enabled = !sync.busy && !sync.otherAccount)
             Spacer(Modifier.height(10.dp))
-            GlassButton("Se déconnecter", { scope.launch { vm.account.signOut() } }, Modifier.fillMaxWidth())
+            GlassButton("Se déconnecter", { vm.signOutUnison() }, Modifier.fillMaxWidth(), enabled = !busy)
             Spacer(Modifier.height(10.dp))
             if (!confirmDelete) {
                 GlassButton("Supprimer mon compte", { confirmDelete = true }, Modifier.fillMaxWidth(), tint = Ink.Danger, enabled = !busy)
@@ -137,15 +126,7 @@ fun UnisonAccountPanel(vm: AppViewModel) {
                     style = Type.Caption, color = Ink.Secondary,
                 )
                 Spacer(Modifier.height(10.dp))
-                GlassButton(if (busy) "Suppression…" else "Supprimer définitivement", {
-                    busy = true
-                    scope.launch {
-                        val result = vm.account.deleteAccount()
-                        busy = false
-                        confirmDelete = false
-                        message = if (result is AccountResult.Failed) result.message else "Compte supprimé."
-                    }
-                }, Modifier.fillMaxWidth(), tint = Ink.Danger, enabled = !busy)
+                GlassButton(if (busy) "Suppression…" else "Supprimer définitivement", { vm.deleteUnisonAccount() }, Modifier.fillMaxWidth(), tint = Ink.Danger, enabled = !busy)
                 Spacer(Modifier.height(10.dp))
                 GlassButton("Annuler", { confirmDelete = false }, Modifier.fillMaxWidth(), enabled = !busy)
             }

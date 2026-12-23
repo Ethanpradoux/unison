@@ -1,0 +1,11 @@
+Unison lit la musique de YouTube Music, seul ou à plusieurs.
+
+* Écouter ensemble : plusieurs téléphones sur le même Wi-Fi jouent le même titre au même instant
+* Playlists, favoris, téléchargements hors ligne et paroles
+* Import de playlists depuis YouTube Music, Deezer ou un fichier CSV
+* Lecture des fichiers audio déjà sur le téléphone
+* Bilans d'écoute mensuels et annuels
+
+Cette version F-Droid ne contient aucune bibliothèque propriétaire. Elle n'a ni compte Unison, ni synchro entre appareils, ni connexion Nearby : elles sont dans la version publiée sur GitHub.
+
+Unison n'est affilié ni à YouTube ni à Google.

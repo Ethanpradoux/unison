@@ -65,13 +65,13 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("release").takeIf { hasKeystore }
+            signingConfig = signingConfigs.findByName("release")?.takeIf { hasKeystore }
         }
         debug {
             // S'installe à côté de la v1 pendant le développement.
             applicationIdSuffix = ".dev"
             versionNameSuffix = "-dev"
-            signingConfig = signingConfigs.getByName("release").takeIf { hasKeystore }
+            signingConfig = signingConfigs.findByName("release")?.takeIf { hasKeystore }
         }
     }
 

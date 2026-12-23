@@ -196,7 +196,7 @@ private fun LocalList(
     val snap by vm.snapshot.collectAsStateWithLifecycle()
     var query by rememberSaveable(title) { mutableStateOf<String?>(null) }
     val shown = remember(tracks, query) { query?.let { LibrarySearch.within(it, tracks) } }
-    val selection = rememberTrackSelection()
+    val selection = rememberTrackSelection(tracks)
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             if (selection.active) SelectionTopBar(selection, shown ?: tracks.indices.toList())

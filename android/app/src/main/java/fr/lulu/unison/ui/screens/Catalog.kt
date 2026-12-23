@@ -308,7 +308,7 @@ fun CollectionScreen(browseId: String, vm: AppViewModel) {
     var query by rememberSaveable(browseId) { mutableStateOf<String?>(null) }
     val tracks = (load as? Load.Ready)?.value?.tracks.orEmpty()
     val shown = remember(tracks, query) { query?.let { LibrarySearch.within(it, tracks) } }
-    val selection = rememberTrackSelection()
+    val selection = rememberTrackSelection(tracks)
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             if (selection.active) SelectionTopBar(selection, shown ?: tracks.indices.toList())

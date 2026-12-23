@@ -160,8 +160,32 @@ struct Failure: Decodable, Error { let error: String }
         }
     }
     func toggle() { command(playback.playing ? "pause" : "resume") }
+    /// Toucher un titre : seul, on le lance avec ses voisins de liste ; à plusieurs, on l'ajoute à la file commune
+    /// plutôt que de couper ce que tout le monde écoute.
     func play(_ tracks: [Track], _ index: Int) {
+        guard tracks.indices.contains(index) else { return }
+        if playback.shared && playback.item != nil {
+            command("add", ["track": tracks[index].payload])
+            show("Ajouté à la file")
+        } else {
+            playAll(tracks, index)
+        }
+    }
+    /// Mix, radio : remplace la file, même à plusieurs (c'est une action explicite).
+    func playAll(_ tracks: [Track], _ index: Int = 0) {
         command("playAll", ["tracks": tracks.map(\.payload), "index": index])
+    }
+    /// Message court, qui s'efface tout seul.
+    private(set) var notice: String?
+    private var noticeId = 0
+    private func show(_ text: String) {
+        notice = text
+        noticeId += 1
+        let id = noticeId
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            if noticeId == id { notice = nil }
+        }
     }
     var mix: [Track] {
         var seen = Set<String>()

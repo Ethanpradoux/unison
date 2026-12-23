@@ -70,8 +70,8 @@
         </div>
         <div class="muted info">{plural(data.tracks.length, "titre", "titres")}{#if total} · {longDuration(total)}{/if}{#if data.info} · {data.info}{/if}</div>
         <div class="actions">
-          <button class="btn primary" onclick={() => player.play(data!.tracks, 0, false, ctx)} disabled={!data.tracks.length}><Play size={18} fill="currentColor" />Lire</button>
-          <button class="btn" onclick={() => player.play(data!.tracks, 0, true, ctx)} disabled={!data.tracks.length}><Shuffle size={17} />Aléatoire</button>
+          <button class="btn primary" onclick={() => player.playAll(data!.tracks, false, ctx)} disabled={!data.tracks.length}><Play size={18} fill="currentColor" />Lire</button>
+          <button class="btn" onclick={() => player.playAll(data!.tracks, true, ctx)} disabled={!data.tracks.length}><Shuffle size={17} />Aléatoire</button>
           <button class="btn" onclick={toggleSave}>{#if saved}<BookmarkCheck size={17} />Enregistré{:else}<BookmarkPlus size={17} />Enregistrer{/if}</button>
           {#if data.isAlbum && data.tracks.length}
             <PlaylistButton tracks={data.tracks} album={data.title} />
@@ -84,7 +84,7 @@
 
     <div class="list">
       {#each data.tracks as t, i (t.id + i)}
-        <TrackRow track={t} index={i} showAlbum={!data.isAlbum} showCover={!data.isAlbum ? true : false} onplay={() => player.play(data!.tracks, i, false, ctx)} />
+        <TrackRow track={t} index={i} showAlbum={!data.isAlbum} showCover={!data.isAlbum ? true : false} onplay={() => player.play(data!.tracks, i, ctx)} />
       {/each}
     </div>
 

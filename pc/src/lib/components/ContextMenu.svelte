@@ -19,7 +19,7 @@
 {#if menu.open && menu.track}
   {@const t = menu.track}
   <div class="menu glass" bind:this={el} style="left:{pos.x}px;top:{pos.y}px" onclick={(e) => e.stopPropagation()} role="menu" tabindex="-1" onkeydown={() => {}}>
-    <button onclick={() => run(() => player.play([t]))}><Play size={17} />Lire maintenant</button>
+    <button onclick={() => run(() => player.playAll([t]))}><Play size={17} />Lire maintenant</button>
     <button onclick={() => run(() => player.addNext(t))}><ListStart size={17} />Écouter juste après</button>
     <button onclick={() => run(() => player.addToQueue(t))}><ListPlus size={17} />Ajouter à la file</button>
     <button onclick={() => run(() => player.toggleFav(t))}><Heart size={17} fill={fav ? "currentColor" : "none"} />{fav ? "Retirer des favoris" : "Ajouter aux favoris"}</button>

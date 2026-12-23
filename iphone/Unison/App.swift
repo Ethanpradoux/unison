@@ -58,6 +58,12 @@ struct UnisonWindow: View {
             if let card, card.valid { music.expanded = false; quiz = card }
             else { music.error = "Lien Wrapped invalide ou incompatible." }
         }
+        .overlay(alignment: .top) {
+            if let notice = music.notice {
+                Text(notice).font(.subheadline.bold()).padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(.regularMaterial, in: .capsule).padding(.top, 8).allowsHitTesting(false)
+            }
+        }
         .overlay {
             if let card = quiz {
                 WrappedQuiz(card: card, close: { quiz = nil })
@@ -169,7 +175,7 @@ struct TrackMenu: View {
             Button("Radio", systemImage: "radio") {
                 Task {
                     if let tracks: [Track] = await music.read("radio", ["arg":song.id]), !tracks.isEmpty {
-                        music.play(tracks, 0)
+                        music.playAll(tracks)
                     }
                 }
             }

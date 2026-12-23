@@ -1,5 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import * as api from "./api";
+import { joinsQueue } from "./queue";
 import type { Cmd, Lyrics, PlayContext, SleepStatus, Snapshot, TogetherStatus, Track, UiEvent } from "./types";
 
 const empty: Snapshot = {
@@ -213,8 +214,24 @@ class PlayerStore {
     return api.dispatch(c);
   }
 
-  play(tracks: Track[], index = 0, shuffle = false, ctx: PlayContext | null = null) {
-    return api.playTracks(tracks, index, shuffle, ctx);
+  /**
+   * Toucher un titre : seul, on le lance avec ses voisins de liste ; à plusieurs, on l'ajoute à la file commune plutôt
+   * que de couper ce que tout le monde écoute.
+   */
+  play(tracks: Track[], index = 0, ctx: PlayContext | null = null) {
+    const t = tracks[index];
+    if (!t || !joinsQueue(this.snap)) return api.playTracks(tracks, index, false, ctx);
+    // Un double-clic compte pour un seul ajout.
+    const now = performance.now();
+    if (this.added?.id === t.id && now - this.added.at < 600) return;
+    this.added = { id: t.id, at: now };
+    return this.addToQueue(t);
+  }
+  private added?: { id: string; at: number };
+
+  /** « Lire », « Aléatoire » : remplace la file, même à plusieurs (c'est une action explicite). */
+  playAll(tracks: Track[], shuffle = false, ctx: PlayContext | null = null) {
+    return api.playTracks(tracks, 0, shuffle, ctx);
   }
 
   toggle() {

@@ -1020,6 +1020,9 @@ impl Controller {
     fn on_audio_event(&self, e: AudioEvent) {
         match e {
             AudioEvent::Loading { .. } => {}
+            AudioEvent::NoOutput { message } => {
+                (self.ui)(UiEvent::Error { message: format!("Aucun son : {message}. La lecture reprendra dès qu'une sortie audio sera disponible.") });
+            }
             AudioEvent::Started { token } => {
                 let mut advance: Option<String> = None;
                 let mut record: Option<(Track, Option<PlayContext>, bool)> = None;

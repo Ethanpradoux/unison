@@ -267,13 +267,17 @@ object EmailLink {
 
     fun matches(text: String): Boolean = text.startsWith(WEB) || text.startsWith(APP)
 
-    /** Parameters from the fragment (App Link) or the query string (unison://), or null for another link. */
+    /** Parameters from the fragment (App Link) or the query string (unison://), or null for another link or a damaged one. */
     fun params(link: String): Map<String, String>? {
         if (!matches(link)) return null
         val raw = link.substringAfter('#', "").ifEmpty { link.substringAfter('?', "") }
-        return raw.split('&').mapNotNull { pair ->
-            val name = pair.substringBefore('=', "")
-            if (name.isEmpty()) null else name to java.net.URLDecoder.decode(pair.substringAfter('='), "UTF-8")
-        }.toMap()
+        return try {
+            raw.split('&').mapNotNull { pair ->
+                val name = pair.substringBefore('=', "")
+                if (name.isEmpty()) null else name to java.net.URLDecoder.decode(pair.substringAfter('='), "UTF-8")
+            }.toMap()
+        } catch (e: IllegalArgumentException) {
+            null
+        }
     }
 }

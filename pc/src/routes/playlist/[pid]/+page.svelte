@@ -47,8 +47,8 @@
         {:else}<h1 class="clamp2">{info.name}</h1>{/if}
         <div class="muted">{plural(rows.length, "titre", "titres")}{#if total} · {longDuration(total)}{/if}</div>
         <div class="actions">
-          <button class="btn primary" onclick={() => player.play(tracks, 0, false, ctx)} disabled={!rows.length}><Play size={18} fill="currentColor" />Lire</button>
-          <button class="btn" onclick={() => player.play(tracks, 0, true, ctx)} disabled={!rows.length}><Shuffle size={17} />Aléatoire</button>
+          <button class="btn primary" onclick={() => player.playAll(tracks, false, ctx)} disabled={!rows.length}><Play size={18} fill="currentColor" />Lire</button>
+          <button class="btn" onclick={() => player.playAll(tracks, true, ctx)} disabled={!rows.length}><Shuffle size={17} />Aléatoire</button>
           <button class="icon-btn" onclick={() => (editing = !editing)} aria-label="Renommer"><Pencil size={18} /></button>
           <button class="icon-btn" onclick={remove} aria-label="Supprimer"><Trash2 size={18} /></button>
         </div>
@@ -60,7 +60,7 @@
           {#snippet children(i)}
             {@const r = rows[i]}
             {#key r.rowId}
-              <TrackRow track={r.track} index={i} onplay={() => player.play(tracks, i, false, ctx)} extra={[{ label: "Retirer de la playlist", danger: true, run: () => drop([r.rowId]) }]} removal={{ label: "Retirer de la playlist", item: r.rowId, run: drop }} />
+              <TrackRow track={r.track} index={i} onplay={() => player.play(tracks, i, ctx)} extra={[{ label: "Retirer de la playlist", danger: true, run: () => drop([r.rowId]) }]} removal={{ label: "Retirer de la playlist", item: r.rowId, run: drop }} />
             {/key}
           {/snippet}
         </TrackSearch>

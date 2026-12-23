@@ -4,6 +4,16 @@ use serde::{Deserialize, Serialize};
 pub const HALF_LIFE_MS: i64 = 7 * 24 * 3_600_000;
 pub const SESSION_GAP_MS: i64 = 30 * 60_000;
 
+/// Avant cette durée d'écoute, un titre est passé ou illisible : il n'entre pas dans l'historique.
+pub const HEARD_MS: i64 = 2_000;
+const LISTEN_MS: i64 = 30_000;
+
+/// Durée d'écoute à partir de laquelle un titre compte dans le Wrapped (même règle que sur Android) : 30 s, ou la
+/// moitié d'un titre plus court.
+pub fn listen_ms(duration_ms: i64) -> i64 {
+    if duration_ms <= 0 { LISTEN_MS } else { (duration_ms / 2).clamp(HEARD_MS, LISTEN_MS) }
+}
+
 pub fn at(heat: f64, heat_at: i64, now: i64) -> f64 {
     if heat <= 0.0 {
         return 0.0;

@@ -32,6 +32,16 @@ export function intColor(n: number): string {
   return "#" + (v & 0xffffff).toString(16).padStart(6, "0");
 }
 
+/** Vrai pour un titre de YouTube Music : un fichier local ou d'une autre source n'y a pas de page. */
+export function onYouTube(id: string): boolean {
+  return !id.includes(":");
+}
+
+/** Vrai si le titre peut être enregistré : pas un fichier déjà sur le disque, ni celui d'une source ajoutée. */
+export function downloadable(id: string): boolean {
+  return onYouTube(id) || id.startsWith("src:saavn::");
+}
+
 export function ytLink(id: string): string {
   return `https://music.youtube.com/watch?v=${id}`;
 }

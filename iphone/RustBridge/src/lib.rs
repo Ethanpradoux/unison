@@ -212,6 +212,10 @@ async fn request(v: Value) -> ResultValue {
                 json!(false)
             }
         }
+        "reopenAudio" => {
+            c.engine.reopen_output();
+            json!(true)
+        }
         "devices" => json!({"target":remote.target(),"devices":remote.devices()}),
         "choose" => {
             if !arg.is_empty() && !remote.devices().iter().any(|d| d.id == arg && d.pickable) {
@@ -320,7 +324,7 @@ async fn request(v: Value) -> ResultValue {
             if t.id.contains('/') {
                 return Err("Identifiant invalide".into());
             }
-            let path = files.dir.join(format!("{}.lyrics", t.id));
+            let path = unison_session::files::path(&files.dir, &t.id, "lyrics");
             if let Ok(bytes) = std::fs::read(&path) {
                 if let Ok(data) = serde_json::from_slice(&bytes) {
                     return Ok(data);
@@ -436,38 +440,24 @@ async fn request(v: Value) -> ResultValue {
             json!(true)
         }
         "csv" => {
-            use unison_core::csv_import::{parse, score};
-            use unison_net::parser::YtItem;
-            let entries = parse(arg);
+            let entries = unison_core::csv_import::parse(arg);
             if entries.is_empty() {
                 return Err("Aucun titre dans le CSV".into());
             }
-            let mut found = vec![];
-            let mut missing = vec![];
-            for row in entries {
-                let query = format!("{} {}", row.title, row.artist);
-                let best =
-                    c.yt.search(&query, SearchFilter::Songs)
-                        .await?
-                        .into_iter()
-                        .filter_map(|item| match item {
-                            YtItem::Song(t) => Some((score(&row, &t.title, &t.artist), t)),
-                            _ => None,
-                        })
-                        .filter(|(s, _)| *s >= 60)
-                        .max_by_key(|(s, _)| *s);
-                if let Some((_, t)) = best {
-                    found.push(t)
-                } else {
-                    missing.push(query)
-                }
+            let unison_net::import::Import { found, missing, failed } =
+                unison_net::import::find_all(&c.yt, entries).await;
+            if found.is_empty() && missing.is_empty() {
+                return Err("YouTube Music ne répond pas. Vérifie ta connexion, puis réessaie.".into());
             }
+            let names = |list: Vec<unison_core::csv_import::Entry>| -> Vec<String> {
+                list.into_iter().map(|row| format!("{} {}", row.title, row.artist)).collect()
+            };
             if pid > 0 {
                 db.append_to_playlist(pid, &found)?;
             } else {
                 db.add_favorites(&found)?;
             }
-            json!({"count":found.len(),"missing":missing})
+            json!({"count":found.len(),"missing":names(missing),"failed":names(failed)})
         }
         "favorite" => json!(db.toggle_favorite(&track()?)?),
         "create" => json!(db.create_playlist(arg)?),
@@ -498,13 +488,11 @@ async fn request(v: Value) -> ResultValue {
                     db.upsert_download(&t, 2, 0, 0, 0)?;
                 }
             } else if op == "delete" {
-                let _ = std::fs::remove_file(files.dir.join(format!("{}.lyrics", t.id)));
+                unison_session::files::remove(&files.dir, &t.id, "lyrics");
                 files.remove(&t.id);
                 db.delete_download(&t.id)?
             } else {
-                if t.id.starts_with("local:")
-                    || (t.id.starts_with("src:") && !t.id.starts_with("src:saavn::"))
-                {
+                if !unison_session::files::downloadable(&t.id) {
                     return Err("Téléchargement indisponible pour cette source".into());
                 }
                 let id = t.id.clone();
@@ -521,12 +509,13 @@ async fn request(v: Value) -> ResultValue {
                             let _ = progress_db.upsert_download(&song, 1, p.bytes, p.total, 140);
                         }
                         if p.state == 3 {
-                            let path = folder.join(format!("{}.lyrics", song.id));
+                            let audio = unison_session::files::path(&folder, &song.id, "m4a");
+                            let path = unison_session::files::path(&folder, &song.id, "lyrics");
                             let t = song.clone();
                             let repo = LyricsRepository::new(http.clone());
                             tokio::spawn(async move {
                                 if let Some(data) = repo.lyrics_for(&t).await {
-                                    if path.with_extension("m4a").exists() {
+                                    if audio.exists() {
                                         let _ = std::fs::write(
                                             path,
                                             serde_json::to_vec(&data).unwrap_or_default(),
@@ -540,7 +529,6 @@ async fn request(v: Value) -> ResultValue {
                     c.resolver.clone(),
                     (c.saavn.clone(), c.saavn_kbps()),
                     c.yt.clone(),
-                    c.yt.http().clone(),
                     t,
                 );
             }

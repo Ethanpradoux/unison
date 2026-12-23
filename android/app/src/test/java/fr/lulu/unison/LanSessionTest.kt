@@ -101,7 +101,14 @@ class LanSessionTest {
         val reply = withTimeout(5_000) { old.incoming.receive() }
         assertTrue(reply is Msg.Rejected && reply.reason.contains("à jour"))
         old.close()
-        assertEquals(1, host.snapshot.value.members.size)
+        // Une app copiée porte l'identifiant de l'hôte : l'accepter effacerait l'hôte de la liste.
+        try {
+            ClientSession.join(LanClient(), info, Member("host", "Copie", 0))
+            fail("aurait dû être refusé")
+        } catch (e: TransportException) {
+            assertTrue(e.message!!.contains("identifiant"))
+        }
+        assertTrue(host.snapshot.value.members.single().isHost)
         host.close()
     }
 }

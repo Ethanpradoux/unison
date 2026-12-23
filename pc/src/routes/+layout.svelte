@@ -20,6 +20,8 @@
     if (player.snap.blind) return;
     const el = e.target as HTMLElement;
     if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") return;
+    // Au clavier, Espace active le bouton où se trouve le focus. Après un clic, il reste « lecture / pause ».
+    if (e.code === "Space" && el.matches("button:focus-visible, select, summary:focus-visible, [role=button]:focus-visible")) return;
     if (e.code === "Space") { e.preventDefault(); player.toggle(); }
     else if (e.key === "ArrowRight" && e.ctrlKey) player.cmd({ t: "skip" });
     else if (e.key === "ArrowLeft" && e.ctrlKey) player.cmd({ t: "previous" });

@@ -26,6 +26,8 @@ import fr.lulu.unison.source.TrackUri
 import fr.lulu.unison.source.toRequest
 import fr.lulu.unison.youtube.ChunkedDataSource
 import fr.lulu.unison.youtube.YtParser
+import fr.lulu.unison.source.SourceIds
+import fr.lulu.unison.source.StreamInfo
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.CoroutineScope
@@ -48,6 +50,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
@@ -111,6 +114,8 @@ class Downloads(
     /** Vrai une fois la liste des titres téléchargés lue depuis la base (au démarrage, hors du fil principal). */
     val ready: StateFlow<Boolean> = _ready.asStateFlow()
     private val retried = HashSet<String>()
+    /** Titres dont le fichier n'est plus le même que celui commencé : à reprendre depuis le début. */
+    private val restart = ConcurrentHashMap.newKeySet<String>()
 
     val manager: DownloadManager = DownloadManager(
         context, databaseProvider, cache,
@@ -122,8 +127,13 @@ class Downloads(
             val id = ref.id
             val quality = runBlocking { prefs.settings.first() }.quality
             val stream = runBlocking { streams.resolve(ref, quality.toRequest(), StreamResolver.Purpose.DOWNLOAD) }
-            stream.loudnessDb?.let { loudness[id] = it }
-            scope.launch(Dispatchers.IO) { library.setDownloadFormat(id, stream) }
+            // Reprise avec une autre qualité ou une autre source : la suite ne se raccorderait pas au début enregistré.
+            if (spec.position > 0 && !sameFile(runBlocking { library.download(id) }, stream)) {
+                restart += id
+                throw IOException("Le fichier a changé depuis le début du téléchargement")
+            }
+            if (stream.loudnessDb == null) loudness -= id else loudness[id] = stream.loudnessDb
+            runBlocking { library.setDownloadFormat(id, stream) }
             spec.buildUpon().setUri(Uri.parse(stream.url)).setHttpRequestHeaders(stream.headers).build()
         },
         Executors.newFixedThreadPool(2),
@@ -303,7 +313,12 @@ class Downloads(
         activity.trySend(Unit)
         val id = d.request.id
         val state = stateOf(d.state, d.stopReason) ?: return
-        if (state == DownloadState.FAILED && retried.add(id)) {
+        if (state == DownloadState.FAILED && restart.remove(id)) {
+            scope.launch {
+                withContext(Dispatchers.IO) { cache.removeResource(cacheKey(id)) }
+                send { DownloadService.sendAddDownload(context, OfflineDownloadService::class.java, d.request, false) }
+            }
+        } else if (state == DownloadState.FAILED && retried.add(id)) {
             // Souvent une adresse de flux périmée : on la redemande une fois avant d'abandonner.
             streams.invalidate(id)
             send { DownloadService.sendAddDownload(context, OfflineDownloadService::class.java, d.request, false) }
@@ -363,6 +378,15 @@ class Downloads(
             DownloadState.QUEUED, DownloadState.DOWNLOADING -> Download.STOP_REASON_NONE
             DownloadState.PAUSED -> STOP_USER
             else -> null
+        }
+
+        /** Vrai si [stream] est le fichier déjà commencé dans [row], ou si son format n'a pas été noté. */
+        fun sameFile(row: DownloadRow?, stream: StreamInfo): Boolean = when {
+            row == null || (row.sourceId == SourceIds.YOUTUBE && row.itag == 0) -> true
+            row.sourceId != stream.sourceId -> false
+            row.sourceId == SourceIds.YOUTUBE -> row.itag == stream.itag
+            else -> row.codec == stream.codec && row.bitrateKbps == stream.bitrateKbps &&
+                row.sampleRate == stream.sampleRateHz && row.bitDepth == stream.bitDepth
         }
 
         /** Clé de cache d'un titre téléchargé : stable, quel que soit le format du flux. */

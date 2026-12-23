@@ -5,9 +5,9 @@ use futures_util::{SinkExt, StreamExt};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
+use tokio::sync::mpsc::{unbounded_channel, UnboundedSender, WeakUnboundedSender};
 use tokio_tungstenite::tungstenite::Message;
 use unison_core::model::*;
 use unison_core::protocol::{Cmd, JoinInfo, Msg, PROTOCOL};
@@ -34,9 +34,17 @@ pub struct Link {
 }
 
 enum Kind {
-    Host { peers: Arc<Mutex<HashMap<String, UnboundedSender<String>>>> },
+    Host { peers: Peers },
     Guest { out: UnboundedSender<String> },
 }
+
+/// Invités connectés : leur identifiant et la file d'envoi de leur connexion en cours.
+type Peers = Arc<Mutex<HashMap<String, UnboundedSender<String>>>>;
+
+/// Rythme des pings.
+const PING_EVERY: Duration = if cfg!(test) { Duration::from_millis(100) } else { Duration::from_secs(10) };
+/// Sans rien recevoir pendant ce temps, l'autre appareil est parti sans prévenir (veille, Wi-Fi coupé).
+const SILENCE: Duration = if cfg!(test) { Duration::from_millis(800) } else { Duration::from_secs(35) };
 
 const ALPHABET: &[u8] = b"abcdefghijkmnpqrstuvwxyz23456789";
 
@@ -93,9 +101,11 @@ pub(crate) fn broadcast(c: &Controller, snap: &SessionSnapshot) {
     }
 }
 
-pub(crate) fn send_cmd(c: &Controller, cmd: Cmd) {
-    if let Some(Link { kind: Kind::Guest { out }, .. }) = c.net.lock().unwrap().as_ref() {
-        let _ = out.send(Msg::Command { cmd }.encode());
+/// Relaie une commande à l'hôte. Faux si elle n'est pas partie : pendant une reconnexion, elle attend son retour.
+pub(crate) fn send_cmd(c: &Controller, cmd: Cmd) -> bool {
+    match c.net.lock().unwrap().as_ref() {
+        Some(Link { kind: Kind::Guest { out }, status, .. }) => out.send(Msg::Command { cmd }.encode()).is_ok() && matches!(status, Status::Guest { .. }),
+        _ => false,
     }
 }
 
@@ -127,7 +137,7 @@ pub async fn host_start(c: &Controller) -> Result<JoinInfo, String> {
     };
     let info = JoinInfo { session_id: sid.clone(), secret: secret.clone(), host_name: name, transport: TransportKind::Lan, host: Some(ip.clone()), port: Some(port) };
     let (stop_tx, stop_rx) = tokio::sync::watch::channel(false);
-    let peers: Arc<Mutex<HashMap<String, UnboundedSender<String>>>> = Default::default();
+    let peers: Peers = Default::default();
     {
         *c.net.lock().unwrap() = Some(Link { kind: Kind::Host { peers: peers.clone() }, stop: stop_tx, status: Status::Hosting { join_uri: info.to_uri(), host: ip, port } });
         c.st.lock().unwrap().role = Role::Host;
@@ -154,7 +164,17 @@ pub async fn host_start(c: &Controller) -> Result<JoinInfo, String> {
     Ok(info)
 }
 
-async fn host_peer(c: Controller, stream: TcpStream, peers: Arc<Mutex<HashMap<String, UnboundedSender<String>>>>, secret: String, mut stop: tokio::sync::watch::Receiver<bool>) {
+/// Oublie la connexion `mine` de `id`, sauf si l'invité est déjà revenu par une autre. Vrai s'il est parti.
+fn forget_peer(peers: &Peers, id: &str, mine: &WeakUnboundedSender<String>) -> bool {
+    let mut peers = peers.lock().unwrap();
+    let current = matches!((peers.get(id), mine.upgrade()), (Some(p), Some(m)) if p.same_channel(&m));
+    if current {
+        peers.remove(id);
+    }
+    current
+}
+
+async fn host_peer(c: Controller, stream: TcpStream, peers: Peers, secret: String, mut stop: tokio::sync::watch::Receiver<bool>) {
     let Ok(ws) = tokio_tungstenite::accept_async(stream).await else { return };
     let (mut sink, mut stream) = ws.split();
     let hello = match tokio::time::timeout(Duration::from_secs(10), stream.next()).await {
@@ -167,9 +187,16 @@ async fn host_peer(c: Controller, stream: TcpStream, peers: Arc<Mutex<HashMap<St
         let _ = sink.send(Message::Text(Msg::Rejected { reason: reason.into() }.encode().into())).await;
         return;
     }
+    // Une copie de l'app garde l'identifiant de l'original : l'accepter remplacerait l'hôte dans la liste.
+    if device_id == c.me().id {
+        let _ = sink.send(Message::Text(Msg::Rejected { reason: "Cet appareil a le même identifiant que l'hôte".into() }.encode().into())).await;
+        return;
+    }
     let member = Member { id: device_id.clone(), name: name.chars().take(20).collect(), color, is_host: false };
     let (tx, mut rx) = unbounded_channel::<String>();
-    peers.lock().unwrap().insert(device_id.clone(), tx.clone());
+    // Seule la liste garde la file d'envoi : la remplacer (invité revenu) termine l'ancienne connexion.
+    let mine = tx.downgrade();
+    peers.lock().unwrap().insert(device_id.clone(), tx);
     let m2 = member.clone();
     change_members(&c, |s| {
         s.members.retain(|m| m.id != m2.id);
@@ -177,26 +204,47 @@ async fn host_peer(c: Controller, stream: TcpStream, peers: Arc<Mutex<HashMap<St
     });
     let welcome = Msg::Welcome { member_id: device_id.clone(), snapshot: for_guest(c.snapshot(), &device_id) }.encode();
     if sink.send(Message::Text(welcome.into())).await.is_err() {
-        peers.lock().unwrap().remove(&device_id);
+        if forget_peer(&peers, &device_id, &mine) {
+            change_members(&c, |s| s.members.retain(|m| m.id != device_id));
+        }
         return;
     }
-    let writer = tokio::spawn(async move {
-        while let Some(t) = rx.recv().await {
-            if sink.send(Message::Text(t.into())).await.is_err() {
+    let mut writer = tokio::spawn(async move {
+        // Ping WebSocket : chaque client y répond tout seul, quelle que soit la version de l'app.
+        let mut ping = tokio::time::interval(PING_EVERY);
+        loop {
+            let m = tokio::select! {
+                t = rx.recv() => match t {
+                    Some(t) => Message::Text(t.into()),
+                    None => break,
+                },
+                _ = ping.tick() => Message::Ping(Default::default()),
+            };
+            if sink.send(m).await.is_err() {
                 break;
             }
         }
         let _ = sink.close().await;
     });
+    let mut heard = Instant::now();
     loop {
         tokio::select! {
-            _ = stop.changed() => break,
+            _ = stop.changed() => {
+                // `host_stop` remet lui-même la liste des membres.
+                writer.abort();
+                return;
+            }
+            _ = &mut writer => break,
+            _ = tokio::time::sleep_until((heard + SILENCE).into()) => break,
             m = stream.next() => {
+                heard = Instant::now();
                 match m {
                     Some(Ok(Message::Text(t))) => match Msg::decode(t.as_str()) {
                         Some(Msg::Command { cmd }) => c.apply_as(&device_id, cmd),
                         Some(Msg::Ping { client_time }) => {
-                            let _ = tx.send(Msg::Pong { client_time, host_time: system_now() }.encode());
+                            if let Some(tx) = mine.upgrade() {
+                                let _ = tx.send(Msg::Pong { client_time, host_time: system_now() }.encode());
+                            }
                         }
                         Some(Msg::Bye) => break,
                         _ => {}
@@ -208,8 +256,9 @@ async fn host_peer(c: Controller, stream: TcpStream, peers: Arc<Mutex<HashMap<St
         }
     }
     writer.abort();
-    peers.lock().unwrap().remove(&device_id);
-    change_members(&c, |s| s.members.retain(|m| m.id != device_id));
+    if forget_peer(&peers, &device_id, &mine) {
+        change_members(&c, |s| s.members.retain(|m| m.id != device_id));
+    }
 }
 
 pub fn host_stop(c: &Controller) {
@@ -346,7 +395,8 @@ async fn guest_loop(
 ) {
     let mut attempt = 0u32;
     loop {
-        let mut ping = tokio::time::interval(Duration::from_secs(10));
+        let mut ping = tokio::time::interval(PING_EVERY);
+        let mut heard = Instant::now();
         let dropped = loop {
             tokio::select! {
                 _ = stop.changed() => {
@@ -357,10 +407,13 @@ async fn guest_loop(
                 _ = ping.tick() => {
                     let _ = sink.send(Message::Text(Msg::Ping { client_time: system_now() }.encode().into())).await;
                 }
+                // L'hôte répond à chaque ping : ce silence veut dire que la connexion est morte.
+                _ = tokio::time::sleep_until((heard + SILENCE).into()) => break true,
                 Some(t) = out_rx.recv() => {
                     if sink.send(Message::Text(t.into())).await.is_err() { break true; }
                 }
                 m = stream.next() => {
+                    heard = Instant::now();
                     match m {
                         Some(Ok(Message::Text(t))) => match Msg::decode(t.as_str()) {
                             Some(Msg::State { snapshot }) => { attempt = 0; c.apply_snapshot(snapshot, true) }
@@ -381,13 +434,13 @@ async fn guest_loop(
         }
         // Connexion perdue : jusqu'à 6 tentatives, avec une attente qui s'allonge.
         let mut ok = false;
+        set_status(&c, Status::Joining);
         while attempt < 6 {
             attempt += 1;
             tokio::select! {
                 _ = stop.changed() => return,
                 _ = tokio::time::sleep(Duration::from_secs(attempt as u64)) => {}
             }
-            set_status(&c, Status::Joining);
             if let Ok((s, r)) = guest_connect(&c, &info, &out_tx, false).await {
                 sink = s;
                 stream = r;
@@ -472,5 +525,87 @@ pub fn leave(c: &Controller) {
         (c.ui)(UiEvent::Together { status: Status::Idle });
     } else {
         host_stop(c);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use unison_audio::Sink;
+
+    fn host(rt: &tokio::runtime::Runtime) -> Controller {
+        let me = Member { id: "host-dev".into(), name: "Hôte".into(), color: 1, is_host: true };
+        Controller::start(
+            crate::Config { sources: Arc::new(|_| None), me, yt_dlp: "false".into(), downloads_dir: None, sink: Sink::Discard { rate: 48_000 } },
+            Arc::new(unison_library::Library::in_memory().unwrap()),
+            Arc::new(|_| {}),
+            rt.handle().clone(),
+        )
+        .unwrap()
+    }
+
+    fn members(c: &Controller) -> usize {
+        c.snapshot().members.len()
+    }
+
+    /// Un invité qui se tait est retiré ; un autre qui ne fait que lire (sa bibliothèque répond aux pings) reste.
+    #[test]
+    fn silent_guest_is_removed() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let c = host(&rt);
+        rt.block_on(async {
+            let info = host_start(&c).await.unwrap();
+            let url = format!("ws://127.0.0.1:{}/", info.port.unwrap());
+            let mut links = vec![];
+            for id in ["muet", "vivant"] {
+                let (mut ws, _) = tokio_tungstenite::connect_async(&url).await.unwrap();
+                let hello = Msg::Hello { device_id: id.into(), name: id.into(), color: 1, secret: info.secret.clone(), v: PROTOCOL };
+                ws.send(Message::Text(hello.encode().into())).await.unwrap();
+                ws.next().await.unwrap().unwrap();
+                links.push(ws);
+            }
+            assert_eq!(members(&c), 3);
+            let mut alive = links.pop().unwrap();
+            let reader = tokio::spawn(async move { while let Some(Ok(_)) = alive.next().await {} });
+            for _ in 0..100 {
+                if members(&c) == 2 { break; }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            tokio::time::sleep(SILENCE * 2).await;
+            let ids: Vec<String> = c.snapshot().members.iter().map(|m| m.id.clone()).collect();
+            assert_eq!(ids, ["host-dev", "vivant"]);
+            reader.abort();
+        });
+    }
+
+    /// L'hôte ne répond plus : l'invité doit s'en apercevoir et tenter de revenir.
+    #[test]
+    fn guest_notices_silent_host() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let guest = host(&rt);
+        rt.block_on(async {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let info = JoinInfo { session_id: "s".into(), secret: "k".into(), host_name: "H".into(), transport: TransportKind::Lan, host: Some("127.0.0.1".into()), port: Some(port) };
+            let uri = info.to_uri();
+            let server = tokio::spawn(async move {
+                let (s, _) = listener.accept().await.unwrap();
+                let mut ws = tokio_tungstenite::accept_async(s).await.unwrap();
+                ws.next().await.unwrap().unwrap();
+                let welcome = Msg::Welcome { member_id: "host-dev".into(), snapshot: SessionSnapshot::default() };
+                ws.send(Message::Text(welcome.encode().into())).await.unwrap();
+                for _ in 0..8 {
+                    let Some(Ok(Message::Text(t))) = ws.next().await else { panic!() };
+                    let Some(Msg::Ping { client_time }) = Msg::decode(t.as_str()) else { panic!() };
+                    ws.send(Message::Text(Msg::Pong { client_time, host_time: client_time }.encode().into())).await.unwrap();
+                }
+                // Muet à partir d'ici, connexion ouverte.
+                tokio::time::timeout(Duration::from_secs(20), listener.accept()).await.is_ok()
+            });
+            join(&guest, &uri).await.unwrap();
+            assert!(server.await.unwrap(), "l'invité n'a pas tenté de revenir");
+            assert!(!guest.dispatch(Cmd::Skip), "annoncé comme parti alors que la connexion est perdue");
+            leave(&guest);
+        });
     }
 }

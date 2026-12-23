@@ -32,7 +32,12 @@ fn server(data: Arc<Vec<u8>>) -> (String, Arc<Mutex<Vec<usize>>>) {
                     return;
                 }
                 let head = format!("HTTP/1.1 206 Partial Content\r\ncontent-range: bytes {a}-{b}/{}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n", data.len(), b - a + 1);
-                let _ = socket.write_all(head.as_bytes()).and_then(|_| socket.write_all(&data[a..=b]));
+                // « /cut » s'arrête au milieu de chaque tranche ; « /stalled » se tait après 100 Ko de la deuxième.
+                let end = if request.starts_with("get /cut") { a + (b - a) / 2 } else if request.starts_with("get /stalled") && a > 0 { a + 100 * 1024 } else { b };
+                let _ = socket.write_all(head.as_bytes()).and_then(|_| socket.write_all(&data[a..=end]));
+                if request.starts_with("get /stalled") {
+                    let _ = socket.read(&mut buf);
+                }
             });
         }
     });
@@ -102,4 +107,26 @@ fn a_refusal_without_a_way_out_is_an_error() {
     let (url, _) = server(data);
     let mut source = HttpSource::open(url.replace("/a", "/refused"), vec![], None).unwrap();
     assert!(source.read_to_end(&mut vec![]).is_err());
+}
+
+#[test]
+fn a_cut_connection_continues_where_it_stopped() {
+    let data = sample(3 * 1024 * 1024);
+    let (url, _) = server(data.clone());
+    let mut source = HttpSource::open(url.replace("/a", "/cut"), vec![], Some(data.len() as u64)).unwrap();
+    let mut all = vec![];
+    source.read_to_end(&mut all).unwrap();
+    assert!(all == *data);
+}
+
+/// Sur un réseau lent, ce qui est déjà arrivé se joue sans attendre la fin de la tranche.
+#[test]
+fn received_bytes_are_readable_before_the_end_of_the_chunk() {
+    let data = sample(5 * 1024 * 1024);
+    let (url, _) = server(data.clone());
+    let mut source = HttpSource::open(url.replace("/a", "/stalled"), vec![], None).unwrap();
+    let start = std::time::Instant::now();
+    let at = 256 * 1024;
+    assert_eq!(read_at(&mut source, at, 90_000), data[at..at + 90_000]);
+    assert!(start.elapsed().as_secs() < 20, "a attendu toute la tranche");
 }

@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -143,7 +144,15 @@ class UpdateManager(
         _state.value = UpdateState.Idle
     }
 
-    fun cancelDownload() { job?.cancel(); _state.update { (it as? UpdateState.Downloading)?.let { d -> UpdateState.Available(d.release) } ?: it } }
+    fun cancelDownload() {
+        if (_state.value !is UpdateState.Downloading) return
+        val running = job
+        job = scope.launch {
+            // Attendre l'arrêt : le dernier morceau reçu remettrait sinon l'écran en téléchargement.
+            running?.cancelAndJoin()
+            _state.update { (it as? UpdateState.Downloading)?.let { d -> UpdateState.Available(d.release) } ?: it }
+        }
+    }
 
     /** Supprime les APK déjà téléchargés. */
     fun clean() { runCatching { dir.listFiles()?.forEach { it.delete() } } }

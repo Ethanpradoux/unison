@@ -92,6 +92,7 @@
       {#if report}
         <p class="rep"><b>{report.found}</b> / {report.total} titres importés.</p>
         {#if report.missing.length}<details><summary class="muted">{report.missing.length} introuvables</summary><ul>{#each report.missing.slice(0, 50) as m}<li class="muted">{m}</li>{/each}</ul></details>{/if}
+        {#if report.failed.length}<details open><summary class="muted">{report.failed.length} non cherchés, la connexion a coupé : réessaie pour ceux-là</summary><ul>{#each report.failed.slice(0, 50) as m}<li class="muted">{m}</li>{/each}</ul></details>{/if}
       {/if}
     </section>
 

@@ -90,6 +90,9 @@ pub struct Report {
     /// Cet ordinateur garde la bibliothèque d'un autre compte : rien n'a été synchronisé, il faut choisir (voir
     /// [`Syncer::adopt`]).
     pub other_account: bool,
+    /// Playlists que le serveur n'accepte pas (trop longues, ou trop nombreuses) : elles restent sur cet appareil, le
+    /// reste est synchronisé.
+    pub refused: Vec<String>,
 }
 
 impl Report {
@@ -156,7 +159,7 @@ impl Syncer {
             self.save(&state)?;
         }
         if due.playlists || self.playlists_changed(&state)? {
-            report.playlists = self.sync_playlists(&token, &mut state, &mut report.sent).await?;
+            report.playlists = self.sync_playlists(&token, &mut state, &mut report).await?;
             self.save(&state)?;
         }
         // Ce qu'on vient d'envoyer déplace les marques : la prochaine fois, cette partie sera relue une fois de plus.
@@ -411,7 +414,7 @@ impl Syncer {
 
     // ---- playlists ----
 
-    async fn sync_playlists(&self, token: &str, state: &mut State, sent: &mut bool) -> Result<usize, String> {
+    async fn sync_playlists(&self, token: &str, state: &mut State, report: &mut Report) -> Result<usize, String> {
         let remote_rows = self.get_all(token, "playlists", "id").await?;
         let by_id: BTreeMap<String, &Value> = remote_rows.iter().map(|r| (string(r, "id"), r)).collect();
         let remote: Vec<Remote> = remote_rows
@@ -435,8 +438,11 @@ impl Syncer {
                 PlaylistAction::Push { id, pid } => {
                     let (name, created_at, tracks) = &local[&pid];
                     let at = merge::changed_at(now, by_id.get(&id).map(|r| number(r, "changed_at")));
-                    self.push_playlist(token, &id, name, *created_at, tracks, at).await?;
-                    *sent = true;
+                    if !self.push_playlist(token, &id, name, *created_at, tracks, at).await? {
+                        report.refused.push(name.clone());
+                        continue;
+                    }
+                    report.sent = true;
                     state.playlists.insert(id, Linked { pid, signature: signature(name, tracks), changed_at: at });
                 }
                 PlaylistAction::Merge { id, pid } => {
@@ -455,9 +461,12 @@ impl Syncer {
                     let merged: Vec<Track> = merged_ids.iter().filter_map(|id| known.get(id.as_str()).map(|t| (*t).clone())).collect();
                     let at = merge::changed_at(now, Some(number(r, "changed_at")));
                     self.library.write_playlist(Some(pid), &merged_name, *created_at, &merged).map_err(text)?;
-                    self.push_playlist(token, &id, &merged_name, *created_at, &merged, at).await?;
-                    *sent = true;
                     changed += 1;
+                    if !self.push_playlist(token, &id, &merged_name, *created_at, &merged, at).await? {
+                        report.refused.push(merged_name);
+                        continue;
+                    }
+                    report.sent = true;
                     state.playlists.insert(id, Linked { pid, signature: signature(&merged_name, &merged), changed_at: at });
                 }
                 PlaylistAction::PushDeleted { id } => {
@@ -467,7 +476,7 @@ impl Syncer {
                         "deleted": true, "changed_at": merge::changed_at(now, Some(number(r, "changed_at"))),
                     });
                     self.upsert(token, "playlists", "user_id,id", "merge-duplicates", &[row]).await?;
-                    *sent = true;
+                    report.sent = true;
                     state.playlists.remove(&id);
                 }
                 PlaylistAction::Replace { id, pid } => {
@@ -495,13 +504,18 @@ impl Syncer {
         Ok(changed)
     }
 
-    async fn push_playlist(&self, token: &str, id: &str, name: &str, created_at: i64, tracks: &[Track], changed_at: i64) -> Result<(), String> {
+    /// Envoie une playlist ; faux si le serveur refuse son contenu, ce qui ne doit pas bloquer les autres.
+    async fn push_playlist(&self, token: &str, id: &str, name: &str, created_at: i64, tracks: &[Track], changed_at: i64) -> Result<bool, String> {
         let shared: Vec<Track> = tracks.iter().map(|t| Track { cover: shared_cover(&t.cover).to_owned(), ..t.clone() }).collect();
         let row = json!({
             "id": id, "name": cut(name, 300), "tracks": shared, "created_at": created_at,
             "deleted": false, "changed_at": changed_at,
         });
-        self.upsert(token, "playlists", "user_id,id", "merge-duplicates", &[row]).await
+        match self.post(token, "playlists", "user_id,id", "merge-duplicates", &[row]).await? {
+            // Contrainte de la table non respectée, ou quota atteint.
+            400 | 413 | 422 => Ok(false),
+            code => accepted("playlists", code).map(|_| true),
+        }
     }
 
     fn write_remote(&self, r: &Value, pid: Option<i64>, state: &mut State) -> Result<(), String> {
@@ -555,23 +569,30 @@ impl Syncer {
 
     async fn upsert(&self, token: &str, table: &str, conflict: &str, resolution: &str, rows: &[Value]) -> Result<(), String> {
         for chunk in rows.chunks(CHUNK) {
-            let res = self
-                .http
-                .post(format!("{}/{table}", self.rest))
-                .query(&[("on_conflict", conflict)])
-                .header("apikey", &self.key)
-                .header("Prefer", format!("resolution={resolution},return=minimal"))
-                .bearer_auth(token)
-                .json(chunk)
-                .send()
-                .await
-                .map_err(offline)?;
-            if !res.status().is_success() {
-                return Err(format!("Le serveur a refusé la synchro ({table}, erreur {})", res.status().as_u16()));
-            }
+            accepted(table, self.post(token, table, conflict, resolution, chunk).await?)?;
         }
         Ok(())
     }
+
+    /// Envoie des lignes et rend le code de réponse du serveur.
+    async fn post(&self, token: &str, table: &str, conflict: &str, resolution: &str, rows: &[Value]) -> Result<u16, String> {
+        let res = self
+            .http
+            .post(format!("{}/{table}", self.rest))
+            .query(&[("on_conflict", conflict)])
+            .header("apikey", &self.key)
+            .header("Prefer", format!("resolution={resolution},return=minimal"))
+            .bearer_auth(token)
+            .json(rows)
+            .send()
+            .await
+            .map_err(offline)?;
+        Ok(res.status().as_u16())
+    }
+}
+
+fn accepted(table: &str, code: u16) -> Result<(), String> {
+    if (200..300).contains(&code) { Ok(()) } else { Err(format!("Le serveur a refusé la synchro ({table}, erreur {code})")) }
 }
 
 fn offline(_: reqwest::Error) -> String {

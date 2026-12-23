@@ -10,7 +10,10 @@ import fr.lulu.unison.account.SyncStore
 import fr.lulu.unison.model.Track
 import fr.lulu.unison.wrapped.PlayEventRow
 import kotlinx.coroutines.runBlocking
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -259,5 +262,33 @@ class LibrarySyncTest {
         }
         assertTrue(state.readText().contains("user-a"))
         assertEquals(1, store.favs.size)
+    }
+
+    @Test fun aRefusedPlaylistDoesNotBlockTheOthers() = runBlocking {
+        val session = tmp.newFile("account.json")
+        session.writeText("""{"userId":"u","email":"b@b.fr","accessToken":"t","refreshToken":"r","expiresAt":99999999999999}""")
+        val state = tmp.newFile("sync.json")
+        val store = MemoryStore("phone")
+        listOf("refus 1", "Route", "refus 2").forEach { store.writePlaylist(null, it, 1, listOf(track("a"))) }
+        MockWebServer().use { server ->
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) = when {
+                    request.method == "GET" -> MockResponse(body = "[]")
+                    request.url.encodedPath.startsWith("/rpc/") -> MockResponse(code = 404)
+                    "refus" in request.body?.utf8().orEmpty() -> MockResponse(code = 413)
+                    else -> MockResponse(code = 201)
+                }
+            }
+            server.start()
+            val url = server.url("/").toString().trimEnd('/')
+            val sync = LibrarySync(state, Account(session, OkHttpClient(), url, "k"), store, OkHttpClient(), "phone", url, "k")
+            assertTrue(sync.run())
+            assertEquals(listOf("refus 1", "refus 2"), sync.ui.value.refused)
+            // Elles ne passent pas pour envoyées : l'essai suivant les représente.
+            assertTrue(state.readText().contains("Route") && !state.readText().contains("refus"))
+            assertTrue(sync.run())
+            assertEquals(2, sync.ui.value.refused.size)
+        }
+        assertEquals(3, store.lists.size)
     }
 }

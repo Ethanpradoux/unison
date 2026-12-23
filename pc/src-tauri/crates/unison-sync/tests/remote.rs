@@ -7,7 +7,7 @@ use tokio_tungstenite::tungstenite::Message as Frame;
 use unison_core::model::{PlayAnchor, QueueItem, SessionSnapshot, Track};
 use unison_core::protocol::Cmd;
 use unison_net::account::Account;
-use unison_sync::remote::{Action, Devices, Message, Player, Reaction, Remote, snapshot_due, state_due};
+use unison_sync::remote::{Action, Devices, Message, Player, Reaction, Remote, fitted, snapshot_due, state_due};
 use unison_sync::resume::Playing;
 
 fn track(id: &str) -> Track {
@@ -316,4 +316,25 @@ fn the_queue_is_only_sent_again_when_it_changes() {
     assert!(snapshot_due(Some(&sent), &queue("b", true), 1_000));
     assert!(snapshot_due(Some(&sent), &queue("a", false), 1_000));
     assert!(snapshot_due(Some(&(queue("a", false), 0)), &queue("a", false), 120_000));
+}
+
+#[test]
+fn a_huge_list_is_cut_around_the_chosen_track() {
+    let tracks: Vec<Track> = (0..1_000).map(|i| track(&i.to_string())).collect();
+    let sent = |index, shuffle| match fitted(Cmd::PlayAll { tracks: tracks.clone(), index, shuffle }) {
+        Cmd::PlayAll { tracks, index, .. } => (tracks.len(), tracks[index as usize].id.clone(), tracks),
+        _ => unreachable!(),
+    };
+    for chosen in [0, 5, 500, 990, 999] {
+        let (len, id, _) = sent(chosen, false);
+        assert_eq!((len, id), (200, chosen.to_string()));
+    }
+    assert_eq!(sent(500, false).2.last().unwrap().id, "679");
+    let (len, _, mixed) = sent(0, true);
+    assert_eq!(len, 200);
+    assert!(mixed.iter().any(|t| t.id.parse::<usize>().unwrap() >= 200), "tirés seulement du début");
+    let Cmd::AddMany { tracks: added, .. } = fitted(Cmd::AddMany { tracks: tracks.clone(), play_next: true, auto: false }) else { unreachable!() };
+    assert_eq!((added.len(), added[0].id.as_str()), (200, "0"));
+    let short = Cmd::PlayAll { tracks: tracks[..10].to_vec(), index: 3, shuffle: false };
+    assert_eq!(fitted(short.clone()), short);
 }

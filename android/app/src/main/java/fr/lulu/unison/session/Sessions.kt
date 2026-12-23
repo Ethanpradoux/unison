@@ -224,6 +224,10 @@ class HostSession(
         if (hello.v != JoinInfo.PROTOCOL) {
             runCatching { conn.send(Msg.Rejected("Mets Unison à jour pour rejoindre cette session")); conn.close() }; return
         }
+        // Une copie de l'app garde l'identifiant de l'original : l'accepter remplacerait l'hôte dans la liste.
+        if (hello.deviceId == me.id) {
+            runCatching { conn.send(Msg.Rejected("Cet appareil a le même identifiant que l'hôte")); conn.close() }; return
+        }
         val member = Member(hello.deviceId, hello.name.take(24).ifBlank { "Invité" }, hello.color)
         // Tant qu'on était seul, l'ancre suivait le lecteur de loin : on la remet d'aplomb avant de la partager.
         playerPosition()?.let { (uid, pos) -> reanchor(uid, pos) }

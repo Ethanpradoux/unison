@@ -19,7 +19,16 @@ pub struct Available {
 /// Fichier AppImage en cours d'exécution, si c'est ainsi qu'Unison a été lancé.
 #[cfg(not(windows))]
 fn appimage() -> Option<std::path::PathBuf> {
-    std::env::var_os("APPIMAGE").map(std::path::PathBuf::from).filter(|p| p.is_file())
+    let var = |name| std::env::var_os(name).map(std::path::PathBuf::from);
+    own_appimage(var("APPIMAGE")?, &var("APPDIR")?, &std::env::current_exe().ok()?).filter(|p| p.is_file())
+}
+
+/// `image`, si `exe` est bien dans son dossier monté : ces variables passent aussi aux programmes lancés par une autre
+/// AppImage, dont le fichier serait alors remplacé par Unison.
+#[cfg(not(windows))]
+fn own_appimage(image: std::path::PathBuf, mounted: &std::path::Path, exe: &std::path::Path) -> Option<std::path::PathBuf> {
+    let real = |p: &std::path::Path| p.canonicalize().unwrap_or_else(|_| p.into());
+    real(exe).starts_with(real(mounted)).then_some(image)
 }
 
 /// Vrai si `cmd args` réussit (sortie ignorée).
@@ -171,5 +180,18 @@ pub async fn install_update(app: AppHandle) -> Result<(), String> {
         _ => app.restart(),
         #[cfg(windows)]
         _ => Ok(()),
+    }
+}
+
+#[cfg(all(test, not(windows)))]
+mod tests {
+    use super::own_appimage;
+
+    #[test]
+    fn an_inherited_appimage_is_not_ours() {
+        let own = |exe: &str| own_appimage("/home/u/App.AppImage".into(), "/tmp/.mount_App".as_ref(), exe.as_ref());
+        assert!(own("/tmp/.mount_App/usr/bin/unison").is_some());
+        assert!(own("/usr/bin/unison").is_none());
+        assert!(own("/tmp/.mount_Apple/usr/bin/unison").is_none());
     }
 }

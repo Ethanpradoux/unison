@@ -1,5 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import * as api from "./api";
+import { downloadable } from "./format";
+import { joinsQueue } from "./queue";
 import type { Cmd, Lyrics, PlayContext, SleepStatus, Snapshot, TogetherStatus, Track, UiEvent } from "./types";
 
 const empty: Snapshot = {
@@ -213,8 +215,24 @@ class PlayerStore {
     return api.dispatch(c);
   }
 
-  play(tracks: Track[], index = 0, shuffle = false, ctx: PlayContext | null = null) {
-    return api.playTracks(tracks, index, shuffle, ctx);
+  /**
+   * Toucher un titre : seul, on le lance avec ses voisins de liste ; à plusieurs, on l'ajoute à la file commune plutôt
+   * que de couper ce que tout le monde écoute.
+   */
+  play(tracks: Track[], index = 0, ctx: PlayContext | null = null) {
+    const t = tracks[index];
+    if (!t || !joinsQueue(this.snap)) return api.playTracks(tracks, index, false, ctx);
+    // Un double-clic compte pour un seul ajout.
+    const now = performance.now();
+    if (this.added?.id === t.id && now - this.added.at < 600) return;
+    this.added = { id: t.id, at: now };
+    return this.addToQueue(t);
+  }
+  private added?: { id: string; at: number };
+
+  /** « Lire », « Aléatoire » : remplace la file, même à plusieurs (c'est une action explicite). */
+  playAll(tracks: Track[], shuffle = false, ctx: PlayContext | null = null) {
+    return api.playTracks(tracks, 0, shuffle, ctx);
   }
 
   toggle() {
@@ -232,14 +250,20 @@ class PlayerStore {
     return this.cmd({ t: "repeat", mode: next });
   }
 
-  addNext(t: Track) {
-    this.toast("Sera lu ensuite");
-    return this.cmd({ t: "add", track: t, playNext: true });
+  async addNext(t: Track) {
+    if (await this.cmd({ t: "add", track: t, playNext: true })) this.toast("Sera lu ensuite");
   }
 
-  addToQueue(t: Track) {
-    this.toast("Ajouté à la file");
-    return this.cmd({ t: "add", track: t });
+  async addToQueue(t: Track) {
+    if (await this.cmd({ t: "add", track: t })) this.toast("Ajouté à la file");
+  }
+
+  /** Enregistre les titres qui peuvent l'être, et dit combien. */
+  download(tracks: Track[]) {
+    const kept = tracks.filter((t) => downloadable(t.id));
+    if (!kept.length) return this.toast("Ces titres ne peuvent pas être téléchargés");
+    api.downloadTracks(kept);
+    this.toast(kept.length === 1 ? "Téléchargement lancé" : `Téléchargement de ${kept.length} titres`);
   }
 
   setVolume(v: number) {

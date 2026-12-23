@@ -10,7 +10,8 @@ use unison_core::session_logic::system_now;
 use unison_core::sleep_timer::SleepTimer;
 use unison_library::*;
 use unison_net::account::Outcome;
-use unison_session::SleepStatus;
+use unison_session::{Controller, SleepStatus};
+use unison_sync::remote::Remote;
 use unison_net::innertube::SearchFilter;
 use unison_net::parser::{ArtistPage, CollectionPage, Section, YtItem};
 use unison_net::saavn;
@@ -84,28 +85,42 @@ pub fn snapshot(s: State<'_, AppState>) -> SessionSnapshot {
 }
 
 #[tauri::command]
-pub fn dispatch(s: State<'_, AppState>, cmd: Cmd) {
-    if matches!(cmd, Cmd::BlindAnswer { .. }) {
-        s.ctl.dispatch(cmd);
-        return;
+pub fn dispatch(s: State<'_, AppState>, cmd: Cmd) -> bool {
+    route(&s.remote, &s.ctl, cmd)
+}
+
+/// La lecture montrée à l'écran : celle de l'appareil qu'on pilote, sinon celle d'ici.
+pub fn shown_anchor(remote: &Remote, ctl: &Controller) -> PlayAnchor {
+    match remote.target() {
+        Some(_) => remote.mirrored().unwrap_or_default().anchor,
+        None => ctl.anchor().0,
     }
-    match s.remote.target() {
+}
+
+/// Une commande de l'interface, des touches média ou de la zone de notification : elle va à l'appareil qu'on pilote,
+/// sinon au lecteur d'ici.
+pub fn route(remote: &Remote, ctl: &Controller, cmd: Cmd) -> bool {
+    if matches!(cmd, Cmd::BlindAnswer { .. }) {
+        return ctl.dispatch(cmd);
+    }
+    match remote.target() {
         Some(device) => {
             // Un fichier de ce disque ne peut pas se jouer sur l'autre appareil : on ne l'ajoute pas à sa file.
             let cmd = match cmd {
-                Cmd::Add { ref track, .. } if unison_library::local::is_local(&track.id) => return,
+                Cmd::Add { ref track, .. } if unison_library::local::is_local(&track.id) => return false,
                 Cmd::AddMany { mut tracks, play_next, auto } => {
                     tracks.retain(|t| !unison_library::local::is_local(&t.id));
                     if tracks.is_empty() {
-                        return;
+                        return false;
                     }
                     Cmd::AddMany { tracks, play_next, auto }
                 }
                 other => other,
             };
-            s.remote.send_cmd(&device, cmd)
+            remote.send_cmd(&device, cmd);
+            true
         }
-        None => s.ctl.dispatch(cmd),
+        None => ctl.dispatch(cmd),
     }
 }
 
@@ -275,10 +290,12 @@ pub async fn account_delete(s: State<'_, AppState>) -> R<()> {
 
 #[tauri::command]
 pub fn set_name(s: State<'_, AppState>, name: String, color: i32) -> Settings {
-    s.settings.update(|c| {
+    let out = s.settings.update(|c| {
         c.name = name.trim().to_string();
         c.color = color;
-    })
+    });
+    s.ctl.update_me(&out.name, out.color);
+    out
 }
 
 // ---- bibliothèque ----
@@ -537,14 +554,13 @@ pub fn download_tracks(app: tauri::AppHandle, s: State<'_, AppState>, tracks: Ve
 pub fn start_downloads(app: &tauri::AppHandle, s: &AppState, tracks: Vec<Track>) {
     let mut jobs = s.jobs.lock().unwrap();
     jobs.retain(|_, job| !job.inner().is_finished());
-    // Un fichier de l'ordinateur est déjà disponible hors ligne.
-    for t in tracks.into_iter().filter(|t| !t.id.starts_with(unison_library::local::PREFIX)) {
+    for t in tracks.into_iter().filter(|t| unison_session::files::downloadable(&t.id)) {
         // Déjà en cours : une deuxième tâche écrirait dans le même fichier.
         if jobs.contains_key(&t.id) {
             continue;
         }
         let (handle, id) = (app.clone(), t.id.clone());
-        s.downloads.enqueue(|task| { jobs.insert(id, tauri::async_runtime::spawn(task)); }, move |progress| { use tauri::Emitter; let _ = handle.emit("downloads", progress); }, s.lib.clone(), s.ctl.resolver.clone(), (s.ctl.saavn.clone(), s.ctl.saavn_kbps()), s.ctl.yt.clone(), s.ctl.yt.http().clone(), t);
+        s.downloads.enqueue(|task| { jobs.insert(id, tauri::async_runtime::spawn(task)); }, move |progress| { use tauri::Emitter; let _ = handle.emit("downloads", progress); }, s.lib.clone(), s.ctl.resolver.clone(), (s.ctl.saavn.clone(), s.ctl.saavn_kbps()), s.ctl.yt.clone(), t);
     }
 }
 
@@ -582,39 +598,22 @@ pub struct ImportReport {
     pub total: usize,
     pub found: usize,
     pub missing: Vec<String>,
+    /// Pas cherchés, faute de réponse de YouTube Music.
+    pub failed: Vec<String>,
 }
 
 /// Importe un CSV : chaque ligne est cherchée sur YouTube Music, puis ajoutée aux favoris ou à une playlist.
 #[tauri::command]
 pub async fn import_csv(s: State<'_, AppState>, text: String, playlist: Option<String>) -> R<ImportReport> {
-    use unison_core::csv_import::{parse, score};
-    let entries = parse(&text);
+    use unison_core::csv_import::Entry;
+    let entries = unison_core::csv_import::parse(&text);
     let total = entries.len();
     if total == 0 {
         return Err("Aucun titre trouvé dans ce fichier".into());
     }
-    let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(3));
-    let mut jobs = vec![];
-    for en in entries.iter().cloned() {
-        let (yt, sem) = (s.ctl.yt.clone(), sem.clone());
-        jobs.push(tokio::spawn(async move {
-            let _p = sem.acquire().await;
-            let hits = yt.search(&format!("{} {}", en.title, en.artist), SearchFilter::Songs).await.ok()?;
-            hits.into_iter()
-                .filter_map(|i| if let YtItem::Song(t) = i { Some(t) } else { None })
-                .map(|t| (score(&en, &t.title, &t.artist), t))
-                .filter(|(sc, _)| *sc >= 60)
-                .max_by_key(|(sc, _)| *sc)
-                .map(|(_, t)| t)
-        }));
-    }
-    let mut found: Vec<Track> = vec![];
-    let mut missing = vec![];
-    for (job, en) in jobs.into_iter().zip(entries.iter()) {
-        match job.await.ok().flatten() {
-            Some(t) => found.push(t),
-            None => missing.push(format!("{} — {}", en.title, en.artist)),
-        }
+    let unison_net::import::Import { found, missing, failed } = unison_net::import::find_all(&s.ctl.yt, entries).await;
+    if failed.len() == total {
+        return Err("YouTube Music ne répond pas. Vérifie ta connexion, puis réessaie.".into());
     }
     match playlist.filter(|n| !n.trim().is_empty()) {
         Some(name) => {
@@ -623,7 +622,8 @@ pub async fn import_csv(s: State<'_, AppState>, text: String, playlist: Option<S
         }
         None => s.lib.add_favorites(&found).map_err(e)?,
     }
-    Ok(ImportReport { total, found: found.len(), missing })
+    let names = |list: Vec<Entry>| list.into_iter().map(|en| format!("{} — {}", en.title, en.artist)).collect();
+    Ok(ImportReport { total, found: found.len(), missing: names(missing), failed: names(failed) })
 }
 
 #[tauri::command]

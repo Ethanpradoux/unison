@@ -91,6 +91,8 @@ fun UnisonAccountPanel(vm: AppViewModel) {
                     sync.busy -> "Synchronisation…"
                     sync.error != null -> sync.error!!
                     sync.lastAt == 0L -> "Connecté"
+                    sync.refused.isNotEmpty() ->
+                        "Bibliothèque à jour, sauf ces playlists, trop longues ou trop nombreuses pour le compte : ${sync.refused.joinToString()}"
                     else -> "Bibliothèque à jour"
                 },
                 style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(top = 4.dp),

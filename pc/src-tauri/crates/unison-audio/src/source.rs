@@ -10,6 +10,10 @@ use symphonia::core::io::MediaSource;
 const CHUNK: u64 = 2 * 1024 * 1024;
 /// La tranche qu'on attend avant le premier son.
 const FIRST: u64 = 256 * 1024;
+/// La tranche lue à la demande, loin du téléchargement : petite, car on l'attend.
+const WINDOW: u64 = 256 * 1024;
+/// Sans rien recevoir pendant ce temps, la connexion est perdue. Une tranche entière peut prendre plus longtemps.
+const SILENCE: std::time::Duration = std::time::Duration::from_secs(30);
 /// Ce qu'on garde au plus en mémoire par titre ; au-delà, on lit à la demande.
 const KEPT: u64 = 64 * 1024 * 1024;
 /// Jusqu'à cette distance devant le téléchargement, on l'attend ; plus loin, on va chercher directement.
@@ -51,11 +55,11 @@ struct Remote {
 }
 
 impl Remote {
-    /// La tranche de `size` octets à partir de `start`, et la taille totale si le serveur la dit. YouTube refuse
-    /// parfois la suite d'un titre à une adresse qui en a donné le début : on en demande alors une autre, une fois.
-    fn fetch(&self, start: u64, size: u64) -> io::Result<(Vec<u8>, Option<u64>)> {
+    /// Donne à `sink`, dès qu'ils arrivent, jusqu'à `size` octets à partir de `start`, et rend la taille totale si le
+    /// serveur la dit. Une coupure après le début n'est pas une erreur : la suite se redemande. YouTube refuse parfois la suite d'un titre à une adresse qui en a donné le début : on en demande alors une autre, une fois.
+    fn fetch(&self, start: u64, size: u64, sink: &mut dyn FnMut(&[u8])) -> io::Result<Option<u64>> {
         let used = self.link.lock().unwrap().clone();
-        let refused = match self.fetch_from(&used, start, size) {
+        let refused = match self.fetch_from(&used, start, size, sink) {
             Err(e) if e.kind() == io::ErrorKind::PermissionDenied => e,
             other => return other,
         };
@@ -70,20 +74,20 @@ impl Remote {
         }
         let fresh = link.clone();
         drop(link);
-        self.fetch_from(&fresh, start, size)
+        self.fetch_from(&fresh, start, size, sink)
     }
 
-    fn fetch_from(&self, link: &Link, start: u64, size: u64) -> io::Result<(Vec<u8>, Option<u64>)> {
+    fn fetch_from(&self, link: &Link, start: u64, size: u64, sink: &mut dyn FnMut(&[u8])) -> io::Result<Option<u64>> {
         let mut req = self.client.get(&link.url).header("Range", format!("bytes={}-{}", start, start + size - 1));
         for (k, v) in &link.headers {
             if !k.eq_ignore_ascii_case("range") {
                 req = req.header(k.as_str(), v.as_str());
             }
         }
-        let resp = req.send().map_err(io::Error::other)?;
+        let mut resp = req.send().map_err(io::Error::other)?;
         let status = resp.status();
         if status.as_u16() == 416 {
-            return Ok((vec![], None));
+            return Ok(None);
         }
         if status.as_u16() == 403 {
             return Err(io::Error::new(io::ErrorKind::PermissionDenied, format!("HTTP {status}")));
@@ -98,8 +102,20 @@ impl Remote {
             .and_then(|v| v.rsplit('/').next())
             .and_then(|v| v.parse::<u64>().ok())
             .or_else(|| (status.as_u16() == 200).then(|| resp.content_length()).flatten());
-        let bytes = resp.bytes().map_err(io::Error::other)?;
-        Ok((bytes.to_vec(), total))
+        let mut buf = vec![0; 64 * 1024];
+        let mut got = false;
+        loop {
+            match resp.read(&mut buf) {
+                Ok(0) => return Ok(total),
+                Ok(n) => {
+                    got = true;
+                    sink(&buf[..n]);
+                }
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                Err(_) if got => return Ok(total),
+                Err(e) => return Err(e),
+            }
+        }
     }
 }
 
@@ -113,15 +129,17 @@ fn download(remote: Remote, shared: Arc<Shared>, len: Option<u64>) {
             }
             head.data.len() as u64
         };
-        // Une erreur n'est pas perdue : la lecture ira chercher ces octets elle-même et la verra.
-        let part = if len.is_some_and(|l| next >= l) || next >= KEPT { None } else { remote.fetch(next, CHUNK).ok() };
-        let mut head = shared.head.lock().unwrap();
-        match part.filter(|(data, _)| !data.is_empty()) {
-            Some((data, _)) => head.data.extend_from_slice(&data),
-            None => head.done = true,
+        if len.is_none_or(|l| next < l) && next < KEPT {
+            // Une erreur n'est pas perdue : la lecture ira chercher ces octets elle-même et la verra.
+            let _ = remote.fetch(next, CHUNK, &mut |data| {
+                shared.head.lock().unwrap().data.extend_from_slice(data);
+                shared.more.notify_all();
+            });
         }
-        shared.more.notify_all();
-        if head.done {
+        let mut head = shared.head.lock().unwrap();
+        if head.data.len() as u64 == next {
+            head.done = true;
+            shared.more.notify_all();
             return;
         }
     }
@@ -146,11 +164,12 @@ impl HttpSource {
     pub fn open_renewable(link: Link, renew: Option<Renew>) -> io::Result<Self> {
         let known_len = link.len;
         let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_secs(30))
+            .timeout(SILENCE)
             .build()
             .map_err(io::Error::other)?;
         let remote = Remote { client, link: Arc::new(Mutex::new(link)), renew };
-        let (first, total) = remote.fetch(0, FIRST)?;
+        let mut first = vec![];
+        let total = remote.fetch(0, FIRST, &mut |data| first.extend_from_slice(data))?;
         let len = total.or(known_len);
         remote.link.lock().unwrap().len = len;
         let shared = Arc::new(Shared::default());
@@ -195,7 +214,9 @@ impl Read for HttpSource {
             None => {
                 let end = self.window_start + self.window.len() as u64;
                 if self.pos < self.window_start || self.pos >= end {
-                    self.window = self.remote.fetch(self.pos, CHUNK)?.0;
+                    let mut window = vec![];
+                    self.remote.fetch(self.pos, WINDOW, &mut |data| window.extend_from_slice(data))?;
+                    self.window = window;
                     self.window_start = self.pos;
                 }
                 let off = (self.pos - self.window_start) as usize;

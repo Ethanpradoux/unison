@@ -2,13 +2,24 @@ package fr.lulu.unison
 
 import fr.lulu.unison.lyrics.LyricsPlusProvider
 import fr.lulu.unison.lyrics.Ttml
+import fr.lulu.unison.lyrics.LyricsRepository
+import fr.lulu.unison.model.Track
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 
 class WordLyricsTest {
     private fun resource(name: String) = javaClass.classLoader!!.getResource("lyrics/$name")!!.readText()
@@ -56,6 +67,26 @@ class WordLyricsTest {
         assertEquals("One more time", lines.first().text)
         assertEquals(listOf("One ", "more ", "time"), lines.first().words!!.map { it.text })
         assertEquals(31_046L, lines.first().words!![1].startMs)
+    }
+}
+
+class LyricsSearchTest {
+    /** Une source répond tout de suite, les autres jamais : on n'attend pas les autres. */
+    @Test fun aPreciseAnswerDoesNotWaitForSlowSources() = runBlocking {
+        val ttml = """<tt xmlns="http://www.w3.org/ns/ttml"><body><div>""" + (1..4).joinToString("") {
+            """<p begin="$it.0" end="$it.9"><span begin="$it.0" end="$it.4">Un</span> <span begin="$it.5" end="$it.9">deux</span></p>"""
+        } + "</div></body></tt>"
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            if (chain.request().url.host != "lyrics-api.boidu.dev") {
+                while (!chain.call().isCanceled()) Thread.sleep(5)
+                throw IOException("annulé")
+            }
+            val body = buildJsonObject { put("ttml", ttml) }.toString()
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(body.toResponseBody()).build()
+        }.build()
+        // Bien moins que le délai accordé à chaque source (9 s).
+        val lyrics = withTimeout(5_000) { LyricsRepository(http).lyricsFor(Track("a", "Titre", "Artiste")) }
+        assertEquals("BetterLyrics", lyrics?.source)
     }
 }
 

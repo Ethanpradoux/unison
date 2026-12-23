@@ -1,13 +1,6 @@
 <div align="center">
 
-<img src="site/public/images/icon.svg" width="112" alt="Unison logo">
-
-# Unison
-
-**Same song. Same second.**
-
-A free and open-source music player for Android, Linux, Windows and iPhone,<br>
-with a shared queue, word-by-word lyrics and offline listening.
+<a href="https://github.com/LuckyTheCookie/unison/releases/latest"><img src="docs/readme/01-header.webp" width="100%" alt="Unison. Same song, same second. The free, open-source music player for Android, Linux, Windows and iPhone."></a>
 
 [![Latest release](https://img.shields.io/github/v/release/LuckyTheCookie/unison?style=for-the-badge&label=release&labelColor=1a0b3d&color=ff6fb5)](https://github.com/LuckyTheCookie/unison/releases/latest)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-b36bff?style=for-the-badge&labelColor=1a0b3d)](LICENSE)
@@ -19,20 +12,19 @@ with a shared queue, word-by-word lyrics and offline listening.
 
 [**Download**](#download) · [**Features**](#features) · [**Platforms**](#platforms) · [**Build**](#build-from-source) · [**License**](#license)
 
-<img src="docs/screenshots/hero.jpg" width="860" alt="Unison on a computer, with the Android home, player and lyrics screens in front">
-
 </div>
 
-## Download
+<a name="download"></a>
 
-<div align="center">
+<a href="https://github.com/LuckyTheCookie/unison/releases/latest"><img src="docs/readme/02-download.webp" width="100%" alt="Get Unison, free and without an account: Android APK (Android 13 or newer), Linux AppImage, deb or rpm, Windows installer, and iPhone (build and sign it yourself, iOS 26)."></a>
 
-[![Android](https://img.shields.io/badge/Android-APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/LuckyTheCookie/unison/releases/latest)
-[![Linux](https://img.shields.io/badge/Linux-AppImage%20%C2%B7%20deb%20%C2%B7%20rpm-FCC624?style=for-the-badge&logo=linux&logoColor=black)](https://github.com/LuckyTheCookie/unison/releases/latest)
-[![Windows](https://img.shields.io/badge/Windows-installer-0078D4?style=for-the-badge)](https://github.com/LuckyTheCookie/unison/releases/latest)
-[![iPhone](https://img.shields.io/badge/iPhone-build%20it%20yourself-555555?style=for-the-badge&logo=apple&logoColor=white)](iphone/README.md)
+<p align="center">
+<a href="https://github.com/LuckyTheCookie/unison/releases/latest"><b>Download the latest release</b></a> · <a href="iphone/README.md">Build for iPhone</a>
+</p>
 
-</div>
+<details>
+<summary><b>Which file should I pick?</b></summary>
+<br>
 
 | System | File to pick in the [latest release](https://github.com/LuckyTheCookie/unison/releases/latest) | Needs |
 |:--|:--|:--|
@@ -40,25 +32,6 @@ with a shared queue, word-by-word lyrics and offline listening.
 | **Linux** | `Unison-Music_X.Y.Z_amd64.AppImage`, `.deb` or `.rpm` | 64-bit x86 |
 | **Windows** | `Unison_X.Y.Z_x64-setup.exe` | Windows 10 or 11, 64-bit |
 | **iPhone** | Not in the releases: [build and sign it yourself](iphone/README.md) | iOS 26 |
-
-Unison is free, and you don't need an account to use it. The interface is in French.
-
-<details>
-<summary><b>Two Android versions: full or FOSS?</b></summary>
-<br>
-
-**Take the full version unless you want an app without Google's proprietary libraries.** Releases after 3.4.0 include both.
-
-| | Full (recommended) | FOSS |
-|:--|:--:|:--:|
-| File | `Unison-vX.Y.Z.apk` | `Unison-vX.Y.Z.fdroid.apk` |
-| Proprietary libraries | Nearby, ML Kit | None |
-| Listen together on the same Wi-Fi | ✅ | ✅ |
-| Listen together without Wi-Fi (Nearby) | ✅ | ❌ |
-| Unison account: library sync, backup and remote control | ✅ | ❌ |
-| Update check on GitHub | On | Off until you turn it on |
-
-Both use the same app identifier, so only one can be installed at a time.
 
 </details>
 
@@ -73,37 +46,21 @@ Both use the same app identifier, so only one can be installed at a time.
 
 </details>
 
-## Screenshots
+<a name="features"></a>
 
-<div align="center">
-<table>
-  <tr>
-    <td><img src="docs/screenshots/now-playing.png" width="200" alt="Player screen with the artwork colouring the background"></td>
-    <td><img src="docs/screenshots/lyrics.png" width="200" alt="Lyrics lighting up word by word"></td>
-    <td><img src="docs/screenshots/home.png" width="200" alt="Home screen with recommendations"></td>
-    <td><img src="docs/screenshots/search.png" width="200" alt="Search results"></td>
-  </tr>
-  <tr>
-    <td align="center"><b>Player</b></td>
-    <td align="center"><b>Lyrics</b></td>
-    <td align="center"><b>Home</b></td>
-    <td align="center"><b>Search</b></td>
-  </tr>
-</table>
-</div>
+<img src="docs/readme/03-home-player.webp" width="100%" alt="A home page that knows your music: recommendations worked out on your device. Gapless playback, automatic radio, bass booster and sleep timer.">
 
-## Features
+<img src="docs/readme/04-lyrics.webp" width="100%" alt="Each word of the lyrics lights up as it is sung. Tap a line to jump to it. Downloaded tracks keep their lyrics offline.">
 
-| | |
-|:--|:--|
-| 🎧&nbsp;**Listen&nbsp;together** | Show a QR code and your friends join your queue. Everyone hears the same moment, and everyone can add, reorder, skip or pause. |
-| 🎤&nbsp;**Lyrics** | Each word lights up as it is sung. Tap a line to jump to it. |
-| 📥&nbsp;**Offline** | Download tracks, albums and playlists, and keep listening in airplane mode. |
-| 📁&nbsp;**Your&nbsp;own&nbsp;files** | Play your MP3, M4A, FLAC, OGG and WAV files next to everything else. |
-| 🏠&nbsp;**Your&nbsp;home&nbsp;page** | Recommendations worked out on your device from what you listen to. |
-| 🧠&nbsp;**Blind&nbsp;test** | Turn a playlist into a quiz, alone or with friends. |
-| 🎁&nbsp;**Wrapped** | A recap every month and every year, with a quiz to send to your friends. |
-| 🔄&nbsp;**Optional&nbsp;account** | Sync favourites, playlists and history, and control one device from another. |
+<img src="docs/readme/05-desktop.webp" width="100%" alt="A desktop app for Linux and Windows, with media keys and your current track on Discord.">
+
+<img src="docs/readme/06-offline-files.webp" width="100%" alt="Download tracks, albums and playlists to listen in airplane mode. Play your own MP3, M4A, FLAC, OGG and WAV files too.">
+
+<img src="docs/readme/07-import-account.webp" width="100%" alt="Import a CSV on any device, and YouTube Music libraries or Deezer links on Android. An optional account syncs favourites, playlists and history.">
+
+<img src="docs/readme/08-blind-test-wrapped.webp" width="100%" alt="Turn a playlist into a blind test. Get a Wrapped of your listening every month and every year.">
+
+<img src="docs/readme/09-listen-together.webp" width="100%" alt="Listen together at the same instant: friends scan a QR code to join, and everyone can add, reorder, skip or pause.">
 
 <details>
 <summary><b>Listening together</b></summary>
@@ -138,7 +95,13 @@ Both use the same app identifier, so only one can be installed at a time.
 
 </details>
 
-## Platforms
+<a name="platforms"></a>
+
+<img src="docs/readme/10-platforms.webp" width="100%" alt="What works on Android, computers and iPhone. The same table is below as text.">
+
+<details>
+<summary><b>Platform table as text</b></summary>
+<br>
 
 | | Android | Linux / Windows | iPhone |
 |:--|:--:|:--:|:--:|
@@ -154,7 +117,32 @@ Both use the same app identifier, so only one can be installed at a time.
 
 <sub>¹ Full version only. ² With a `.deb` or `.rpm`, Unison opens the download page.</sub>
 
+</details>
+
+<img src="docs/readme/11-full-or-foss.webp" width="100%" alt="Two Android versions: the full one (recommended) and a FOSS one without proprietary libraries, Nearby or Unison account.">
+
+<details>
+<summary><b>Two Android versions: full or FOSS?</b></summary>
+<br>
+
+**Take the full version unless you want an app without Google's proprietary libraries.** Releases after 3.4.0 include both.
+
+| | Full (recommended) | FOSS |
+|:--|:--:|:--:|
+| File | `Unison-vX.Y.Z.apk` | `Unison-vX.Y.Z.fdroid.apk` |
+| Proprietary libraries | Nearby, ML Kit | None |
+| Listen together on the same Wi-Fi | ✅ | ✅ |
+| Listen together without Wi-Fi (Nearby) | ✅ | ❌ |
+| Unison account: library sync, backup and remote control | ✅ | ❌ |
+| Update check on GitHub | On | Off until you turn it on |
+
+Both use the same app identifier, so only one can be installed at a time.
+
+</details>
+
 More detail, in French: [desktop](pc/README.md) · [iPhone](iphone/README.md)
+
+<img src="docs/readme/12-open-source.webp" width="100%" alt="Open source, GPL-3.0. Android in Kotlin and Compose, desktop in Rust, Tauri and Svelte, iPhone in Swift and Rust.">
 
 ## Build from source
 

@@ -1,0 +1,1 @@
+The Android playback widget now shows a vinyl record that spins while music plays.

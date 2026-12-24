@@ -1,0 +1,1 @@
+Le widget de lecture Android affiche désormais un disque vinyle qui tourne pendant la lecture.

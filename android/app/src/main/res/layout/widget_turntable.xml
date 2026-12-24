@@ -9,16 +9,16 @@
     android:importantForAccessibility="noHideDescendants">
     <ImageView android:id="@+id/widget_vinyl_still"
         android:layout_width="match_parent" android:layout_height="match_parent"
-        android:alpha="0.55" android:src="@drawable/widget_vinyl" />
+        android:alpha="0.78" android:src="@drawable/widget_vinyl" />
     <ProgressBar android:id="@+id/widget_vinyl_spin"
         style="@android:style/Widget.Material.ProgressBar.Large"
         android:layout_width="match_parent" android:layout_height="match_parent"
-        android:alpha="0.55" android:visibility="gone"
+        android:alpha="0.78" android:visibility="gone"
         android:indeterminateOnly="true" android:indeterminateBehavior="repeat"
         android:indeterminateDrawable="@drawable/widget_vinyl_spin"
         android:indeterminateDuration="3600" android:interpolator="@android:anim/linear_interpolator" />
     <ImageView android:id="@+id/widget_arm"
         android:layout_width="60dp" android:layout_height="100dp"
-        android:layout_gravity="top|end" android:layout_marginTop="28dp" android:layout_marginEnd="40dp"
-        android:alpha="0.5" android:src="@drawable/widget_arm_off" />
+        android:layout_gravity="top|end" android:layout_marginTop="28dp" android:layout_marginEnd="35dp"
+        android:alpha="0.83" android:src="@drawable/widget_arm_off" />
 </FrameLayout>

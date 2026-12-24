@@ -76,23 +76,23 @@ class OnboardingViewModel(app: Application, private val saved: SavedStateHandle)
         if (decided || _gate.value != OnboardingGate.Undecided) return
         decided = true
         viewModelScope.launch {
-            var flow = OnboardingFlow.FULL
-            val start = try {
+            val flow = try {
+                // Seule la présentation a besoin de lire la bibliothèque avant le premier affichage.
+                if (Onboarding.start(graph.prefs.onboardingDone.first(), openedByLink) != OnboardingStart.OPEN) {
+                    _gate.value = OnboardingGate.Closed
+                    return@launch
+                }
                 val followed = graph.library.allSubscriptions().size
                 val history = graph.library.history.first().size
                 val empty = followed == 0 && history == 0 && graph.library.entries().isEmpty()
-                flow = Onboarding.flowFor(empty, Onboarding.needsTaste(followed, history, graph.library.favorites.first().size))
-                Onboarding.start(graph.prefs.onboardingDone.first(), openedByLink)
+                Onboarding.flowFor(empty, Onboarding.needsTaste(followed, history, graph.library.favorites.first().size))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "présentation ignorée", e)
-                OnboardingStart.LATER
+                null
             }
-            when (start) {
-                OnboardingStart.OPEN -> open(flow)
-                OnboardingStart.LATER, OnboardingStart.NEVER -> _gate.value = OnboardingGate.Closed
-            }
+            if (flow == null) _gate.value = OnboardingGate.Closed else open(flow)
         }
     }
 

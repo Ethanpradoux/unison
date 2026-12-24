@@ -91,6 +91,10 @@ internal object PlayerWidgetViews {
         // Le lanceur garde les vues d'un dessin à l'autre : tout est redit à chaque fois, même ce qui reprend sa valeur de départ.
         if (art.cover != null) setImageViewBitmap(R.id.widget_cover, art.cover) else setImageViewResource(R.id.widget_cover, R.drawable.widget_cover_empty)
         if (!small) if (art.backdrop != null) setImageViewBitmap(R.id.widget_backdrop, art.backdrop) else setImageViewResource(R.id.widget_backdrop, 0)
+        // La platine tourne avec la musique. Comme les boutons plus bas, elle n'existe pas dans toutes les mises en page.
+        setViewVisibility(R.id.widget_vinyl_spin, if (state.playing) View.VISIBLE else View.GONE)
+        setViewVisibility(R.id.widget_vinyl_still, if (state.playing) View.GONE else View.VISIBLE)
+        setImageViewResource(R.id.widget_arm, if (state.playing) R.drawable.widget_arm_on else R.drawable.widget_arm_off)
         // Ces boutons n'existent pas dans toutes les mises en page : Android ignore ceux qui manquent.
         for (id in intArrayOf(R.id.widget_prev, R.id.widget_play, R.id.widget_next, R.id.widget_heart)) {
             setViewVisibility(id, if (track == null) View.GONE else View.VISIBLE)

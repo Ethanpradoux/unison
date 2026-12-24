@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    La platine, en fond. Un widget ne peut pas lancer d'animation, mais une barre de progression sans fin tourne toute seule
+    chez le lanceur, sans réveiller l'app, et seulement quand le widget est à l'écran. À l'arrêt, le même disque, immobile.
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="196dp" android:layout_height="196dp"
+    android:layout_gravity="top|end" android:layout_marginTop="-22dp" android:layout_marginEnd="-34dp"
+    android:importantForAccessibility="noHideDescendants">
+    <ImageView android:id="@+id/widget_vinyl_still"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:alpha="0.55" android:src="@drawable/widget_vinyl" />
+    <ProgressBar android:id="@+id/widget_vinyl_spin"
+        style="@android:style/Widget.Material.ProgressBar.Large"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:alpha="0.55" android:visibility="gone"
+        android:indeterminateOnly="true" android:indeterminateBehavior="repeat"
+        android:indeterminateDrawable="@drawable/widget_vinyl_spin"
+        android:indeterminateDuration="3600" android:interpolator="@android:anim/linear_interpolator" />
+    <ImageView android:id="@+id/widget_arm"
+        android:layout_width="60dp" android:layout_height="100dp"
+        android:layout_gravity="top|end" android:layout_marginTop="28dp" android:layout_marginEnd="40dp"
+        android:alpha="0.5" android:src="@drawable/widget_arm_off" />
+</FrameLayout>
